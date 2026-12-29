@@ -1,0 +1,101 @@
+<UserControl x:Class="KinBar.App.HoverCards.TrayOverflowCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="172"
+             TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}">
+    <StackPanel>
+        <!-- Compact Header -->
+        <DockPanel Margin="2,0,2,4">
+            <Button x:Name="RefreshButton"
+                    DockPanel.Dock="Right"
+                    Style="{StaticResource KinIconButtonStyle}"
+                    Width="18" Height="18" Padding="0"
+                    ToolTip="Rescan hidden icons"
+                    Click="OnRefreshClick">
+                <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="8.5"
+                           Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+            </Button>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Hidden Icons"
+                           FontSize="10.5"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Border Background="{DynamicResource Kin.WellFillBrush}"
+                        BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="4,0"
+                        Margin="5,1,0,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="CountText"
+                               Text="—"
+                               FontFamily="{DynamicResource Kin.ReadoutFont}"
+                               Typography.NumeralAlignment="Tabular"
+                               FontSize="8"
+                               Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Compact Icon-Only Grid Well (Windows-style) -->
+        <Border Background="{DynamicResource Kin.WellFillBrush}"
+                BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="9"
+                Padding="3">
+            <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+                    <TextBlock x:Name="EmptyStateText"
+                               Text="Scanning…"
+                               FontSize="9.5"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               TextAlignment="Center"
+                               Margin="6,12" />
+
+                    <ItemsControl x:Name="TrayItemsList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="5" VerticalAlignment="Top" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Width="28"
+                                        Height="28"
+                                        Margin="1"
+                                        Padding="0"
+                                        Style="{StaticResource KinPillButtonStyle}"
+                                        Tag="{Binding}"
+                                        ToolTip="{Binding FullTooltip}"
+                                        AutomationProperties.Name="{Binding DisplayName}"
+                                        Click="OnTileClick"
+                                        PreviewMouseRightButtonUp="OnTileRightClick">
+                                    <Grid Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Image Source="{Binding Icon}"
+                                               Width="16" Height="16"
+                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                               Visibility="{Binding IconVisibility}" />
+                                        <Border Width="16" Height="16" CornerRadius="4"
+                                                Background="{DynamicResource Kin.SurfaceActiveBrush}"
+                                                BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                                                BorderThickness="1"
+                                                Visibility="{Binding MonogramVisibility}">
+                                            <TextBlock Text="{Binding Monogram}"
+                                                       FontSize="8.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Kin.AccentBrush}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </ScrollViewer>
+        </Border>
+    </StackPanel>
+</UserControl>

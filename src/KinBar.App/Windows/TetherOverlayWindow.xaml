@@ -1,0 +1,18 @@
+<Window x:Class="KinBar.App.Windows.TetherOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        IsHitTestVisible="False">
+    <Canvas x:Name="TetherCanvas" IsHitTestVisible="False">
+        <Path x:Name="TetherHalo" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.28" />
+        <Path x:Name="TetherCore" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0.92" />
+        <Ellipse x:Name="StartDot" Width="8" Height="8" />
+        <Ellipse x:Name="EndDot" Width="8" Height="8" />
+    </Canvas>
+</Window>

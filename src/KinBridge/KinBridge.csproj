@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <AssemblyName>KinBridge</AssemblyName>
+    <RootNamespace>KinBridge</RootNamespace>
+    <Description>Shared local named-pipe IPC, peer discovery, and theme sync library connecting KinBar and KinDeck.</Description>
+  </PropertyGroup>
+</Project>

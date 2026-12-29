@@ -1,0 +1,21 @@
+﻿<Window x:Class="KinBar.App.Windows.TrialWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:KinBar.App.Windows" Title="KinBar Setup" Width="470" SizeToContent="Height"
+ ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#071832" Foreground="White">
+ <Grid>
+  <Grid.Background><ImageBrush ImageSource="/KinBar.App;component/Assets/Dusk.png" Stretch="UniformToFill"/></Grid.Background>
+  <StackPanel Margin="14" Background="#B4071934">
+   <StackPanel Orientation="Horizontal" Margin="18,16,18,8">
+    <Image Source="/KinBar.App;component/Assets/KinBar.ico" Width="32" Height="32"/>
+    <TextBlock x:Name="Heading" Margin="12,0" Text="Temporary test" FontSize="21" FontWeight="SemiBold"/>
+   </StackPanel>
+   <TextBlock x:Name="Details" Margin="18,0,18,14" TextWrapping="Wrap" FontSize="14" LineHeight="21"
+    Text="Try the dock alongside your Windows taskbar. End the test to discard layout and theme changes, or install for your account and add KinBar to Start."/>
+   <local:StartupToggle x:Name="StartupOption" Visibility="Collapsed" Foreground="White" Margin="18,0,18,18"/>
+   <ProgressBar x:Name="Progress" Visibility="Collapsed" IsIndeterminate="True" Height="3" Margin="18,0,18,12"/>
+   <DockPanel Margin="18,0,18,18">
+    <Button x:Name="End" Style="{StaticResource KinPillButtonStyle}" Content="End test" Padding="18,9" Click="EndTest" HorizontalAlignment="Left"/>
+    <Button x:Name="Install" Style="{StaticResource KinPillButtonStyle}" Content="Complete install  →" Padding="18,9" Click="Complete" HorizontalAlignment="Right"/>
+   </DockPanel>
+  </StackPanel>
+ </Grid>
+</Window>

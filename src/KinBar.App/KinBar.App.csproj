@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ApplicationIcon>Assets\KinBar.ico</ApplicationIcon>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>KinBar.App</AssemblyName>
+    <RootNamespace>KinBar.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Description>KinBar v1 modular frosted-glass taskbar by CoreKin Technologies.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\KinBar.ico;Assets\Dusk.png" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoreKin.UI.Tokens\CoreKin.UI.Tokens.csproj" />
+    <ProjectReference Include="..\KinBar.Core\KinBar.Core.csproj" />
+    <ProjectReference Include="..\KinBridge\KinBridge.csproj" />
+  </ItemGroup>
+</Project>

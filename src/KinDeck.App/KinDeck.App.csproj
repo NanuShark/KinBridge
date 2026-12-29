@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>KinDeck.App</AssemblyName>
+    <RootNamespace>KinDeck.App</RootNamespace>
+    <Description>KinDeck desktop fences prototype by CoreKin Technologies.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoreKin.UI.Tokens\CoreKin.UI.Tokens.csproj" />
+    <ProjectReference Include="..\KinBridge\KinBridge.csproj" />
+  </ItemGroup>
+</Project>

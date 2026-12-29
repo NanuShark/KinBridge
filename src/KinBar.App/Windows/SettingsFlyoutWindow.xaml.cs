@@ -1,0 +1,506 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using CoreKin.UI.Tokens;
+using KinBar.Core.Interop;
+using KinBar.Core.Models;
+using KinBar.Core.Services;
+
+namespace KinBar.App.Windows;
+
+public partial class SettingsFlyoutWindow : Window
+{
+    private readonly KinBarConfig _config;
+    private readonly ThemeManager _themeManager;
+    private readonly CorinBridgeService _corin;
+    private readonly Action<ThemePreset> _setTheme;
+    private readonly Action<string?> _setDisplay;
+    private readonly Action<DockEdge> _setEdge;
+    private readonly Action<string, bool> _setWidgetEnabled;
+    private readonly Action<bool> _setSafePreview;
+    private readonly Action<bool> _setFullscreenHide;
+    private readonly Action<bool> _setCorinEnabled;
+    private readonly Action _relinkAll;
+    private readonly Action _resetLayout;
+    private readonly Action _exitApp;
+
+    private readonly Action _layoutChanged;
+    private IntPtr _hwnd;
+    private uint _acrylicTint = 0x06101B2Bu;
+    private bool _syncingGap;
+    private bool _syncingUtility;
+    private bool _switchingLayout;
+    private bool _allowClose;
+
+    public SettingsFlyoutWindow(
+        KinBarConfig config,
+        ThemeManager themeManager,
+        CorinBridgeService corin,
+        Action<ThemePreset> setTheme,
+        Action<DockEdge> setEdge,
+        Action<string?> setDisplay,
+        Action<string, bool> setWidgetEnabled,
+        Action metricsChanged,
+        Action layoutChanged,
+        Action<bool> setSafePreview,
+        Action<bool> setFullscreenHide,
+        Action<bool> setCorinEnabled,
+        Action relinkAll,
+        Action resetLayout,
+        Action exitApp)
+    {
+        InitializeComponent();
+        _layoutChanged = layoutChanged;
+        _metricsChanged = metricsChanged;
+        _config = config;
+        DataContext = config;
+        _themeManager = themeManager;
+        _corin = corin;
+        _setTheme = setTheme;
+        _setEdge = setEdge;
+        _setDisplay = setDisplay;
+        _setWidgetEnabled = setWidgetEnabled;
+        _setSafePreview = setSafePreview;
+        _setFullscreenHide = setFullscreenHide;
+        _setCorinEnabled = setCorinEnabled;
+        _relinkAll = relinkAll;
+        _resetLayout = resetLayout;
+        _exitApp = exitApp;
+
+        SyncUi();
+        SelectSettingsTab("Home");
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+        var source = HwndSource.FromHwnd(_hwnd);
+        if (source?.CompositionTarget is not null)
+        {
+            source.CompositionTarget.BackgroundColor = Colors.Transparent;
+        }
+        bool acrylic = DwmGlassHelper.ApplyAcrylicCapsuleChrome(_hwnd, useRoundedCorners: true, acrylicTintAbgr: _acrylicTint);
+        FlyoutBorder.SetResourceReference(
+            Border.BackgroundProperty,
+            acrylic ? "Kin.SurfaceElevatedBrush" : "Kin.SurfaceFallbackBrush");
+    }
+
+    public void UpdateAcrylicTint(uint tint)
+    {
+        _acrylicTint = tint;
+        if (_hwnd != IntPtr.Zero)
+        {
+            DwmGlassHelper.UpdateAcrylicTint(_hwnd, tint);
+        }
+    }
+
+    public void ShowNear(NativeMethods.RECT anchorRect, DockEdge edge, string? initialTab = null)
+    {
+        SelectSettingsTab(string.IsNullOrEmpty(initialTab) ? "Home" : initialTab);
+        SyncUi();
+        Show();
+        UpdateLayout();
+
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpi.DpiScaleX;
+        double hPx = (ActualHeight > 0 ? ActualHeight : 540) * dpi.DpiScaleY;
+
+        double targetX = anchorRect.Right - wPx;
+        double targetY = edge == DockEdge.Bottom
+            ? anchorRect.Top - hPx - 8 * dpi.DpiScaleY
+            : anchorRect.Bottom + 8 * dpi.DpiScaleY;
+
+        MonitorBounds primary = DwmGlassHelper.ForAnchor(anchorRect);
+        (double cx, double cy) = LayoutPersistenceService.ClampToAvailableMonitors(targetX, targetY, wPx, hPx, [primary]);
+
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, (int)Math.Round(cx), (int)Math.Round(cy), 0, 0, NativeMethods.SWP_NOSIZE);
+        }
+        PanelPerspective.AnimateEntrance(FlyoutBorder, edge, PanelMotion.Settings);
+        Activate();
+    }
+
+    public void ForceClose()
+    {
+        _allowClose = true;
+        Close();
+    }
+
+    private void CycleDisplay(object sender, RoutedEventArgs e)
+    {
+        var monitors = DwmGlassHelper.GetMonitors();
+        if (monitors.Count < 2) return;
+        int index = monitors.ToList().IndexOf(DwmGlassHelper.SelectDisplay(monitors, _config.DockDisplay));
+        var next = monitors[(index + 1) % monitors.Count];
+        Hide();
+        _setDisplay(next.IsPrimary ? null : next.DeviceName);
+    }
+
+    private string _activeSettingsTab = "Layout";
+
+    private static Brush Freeze(SolidColorBrush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
+    private void OnSettingsTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tab })
+        {
+            SelectSettingsTab(tab);
+            FrameworkElement? target = (((Button)sender).Content as string) switch
+            {
+                "Performance" => TelemetryHeading,
+                "Fusion" => LayoutHeading,
+                "Prism" when GlassOptions.IsVisible => GlassOptions,
+                "Dynamic Hub" => WidgetCenterCheck,
+                _ => null
+            };
+            target?.BringIntoView();
+        }
+    }
+
+    private void SelectSettingsTab(string tab)
+    {
+        if (_activeSettingsTab != tab) SettingsScroll.ScrollToTop();
+        _activeSettingsTab = tab;
+        HomePanel.Visibility = Tagline.Visibility = tab == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        TabLayoutPanel.Visibility = tab == "Layout" ? Visibility.Visible : Visibility.Collapsed;
+        TabAppearancePanel.Visibility = tab == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
+        TabWidgetsPanel.Visibility = tab == "Widgets" ? Visibility.Visible : Visibility.Collapsed;
+        TabSystemPanel.Visibility = tab == "System" ? Visibility.Visible : Visibility.Collapsed;
+
+        ThemeTokens tokens = _themeManager.CurrentTokens;
+        var activeFill = Freeze(new SolidColorBrush(Color.FromArgb(0x36, tokens.AccentColor.R, tokens.AccentColor.G, tokens.AccentColor.B)));
+        var activeBorder = TryFindResource("Kin.SubtleBorderBrush") as Brush ?? Freeze(new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)));
+
+        foreach (Button btn in SettingsTabs.Children)
+        {
+            bool selected = (string)btn.Tag == tab;
+            btn.Background = selected ? activeFill : Brushes.Transparent;
+            btn.BorderBrush = selected ? activeBorder : Brushes.Transparent;
+        }
+    }
+
+    private void SyncUi()
+    {
+        var monitors = DwmGlassHelper.GetMonitors();
+        DisplayBtn.Visibility = monitors.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        var display = DwmGlassHelper.SelectDisplay(monitors, _config.DockDisplay);
+        DisplayBtn.Content = $"Dock on {display.DeviceName.Replace(@"\\.\", "")} · Move to next display";
+        ThemeTokens tokens = _themeManager.CurrentTokens;
+        var activeBorder = Freeze(new SolidColorBrush(tokens.AccentColor));
+        var activeFill = Freeze(new SolidColorBrush(Color.FromArgb(0x30, tokens.AccentColor.R, tokens.AccentColor.G, tokens.AccentColor.B)));
+        var idleFill = TryFindResource("Kin.PillIdleBrush") as Brush ?? Freeze(new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)));
+        var idleBorder = TryFindResource("Kin.SubtleBorderBrush") as Brush ?? Freeze(new SolidColorBrush(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)));
+        SelectSettingsTab(_activeSettingsTab);
+
+        SetPillState(FreeformBtn, _config.FreeformLayout, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(SignatureBtn, !_config.FreeformLayout && _config.SignatureLayout, activeFill, activeBorder, idleFill, idleBorder);
+        Emphasis.IsChecked = _config.EmphasizeCenter;
+        Unified.IsEnabled = !_config.FreeformLayout;
+        Unified.IsChecked = !_config.UsesIslands;
+        SetPillState(FloatingBtn, !_config.FreeformLayout && !_config.SignatureLayout, activeFill, activeBorder, idleFill, idleBorder);
+        LockLayout.IsChecked = _config.LayoutLocked;
+        GapRow.Visibility = !_config.FreeformLayout && _config.FloatingLayout ? Visibility.Visible : Visibility.Collapsed;
+        _syncingGap = true;
+        GapSlider.Value = _config.IslandSpacing;
+        _syncingGap = false;
+        bool premium = _config.ActiveTheme == ThemePreset.PremiumGlass;
+        GlassOptions.Visibility = premium ? Visibility.Visible : Visibility.Collapsed;
+        SetPillState(ThemePremiumBtn, premium, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(HeightCompactBtn, _config.BarHeight <= 51, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(HeightSpaciousBtn, _config.BarHeight > 51, activeFill, activeBorder, idleFill, idleBorder);
+        foreach (var choice in new[] { SpinBtn, PulseBtn, OffBtn })
+            SetPillState(choice, _config.LaunchMotion == (string)choice.Tag, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(ThemeObsidianBtn, _config.ActiveTheme == ThemePreset.FrostedObsidian, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(ThemeStudioBtn, _config.ActiveTheme == ThemePreset.StudioMissionControl, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(ThemeAdaptiveBtn, _config.ActiveTheme == ThemePreset.AdaptiveGlass, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(EdgeBottomBtn, _config.DockEdge == DockEdge.Bottom, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(EdgeTopBtn, _config.DockEdge == DockEdge.Top, activeFill, activeBorder, idleFill, idleBorder);
+
+        WidgetDrawerCheck.IsChecked = _config.IsWidgetEnabled("drawer");
+        WidgetAppsCheck.IsChecked = _config.IsWidgetEnabled("apps");
+        WidgetCenterCheck.IsChecked = _config.IsWidgetEnabled("center");
+        WidgetSystemCheck.IsChecked = _config.IsWidgetEnabled("system");
+        WidgetAiCheck.IsChecked = _config.IsWidgetEnabled("ai");
+        WidgetNetworkCheck.IsChecked = _config.IsWidgetEnabled("network");
+        WidgetClockCheck.IsChecked = _config.IsWidgetEnabled("clock");
+
+        _syncingUtility = true;
+        string selectedUtility = string.Equals(_config.CenterUtility, "Clipboard", StringComparison.OrdinalIgnoreCase)
+            ? "KinDesk"
+            : _config.CenterUtility;
+        foreach (ComboBoxItem item in CenterUtilityCombo.Items)
+        {
+            if (string.Equals(item.Tag as string, selectedUtility, StringComparison.OrdinalIgnoreCase))
+            {
+                CenterUtilityCombo.SelectedItem = item;
+                break;
+            }
+        }
+        if (CenterUtilityCombo.SelectedItem is null && CenterUtilityCombo.Items.Count > 0)
+            CenterUtilityCombo.SelectedIndex = 0;
+        CustomUtilityInput.Text = _config.CenterUtilityCustomCommand;
+        CustomUtilityHint.Visibility = string.IsNullOrEmpty(CustomUtilityInput.Text) ? Visibility.Visible : Visibility.Collapsed;
+        CustomUtilityRow.Visibility = string.Equals(_config.CenterUtility, "Custom", StringComparison.OrdinalIgnoreCase)
+            ? Visibility.Visible : Visibility.Collapsed;
+        UserNameInput.Text = _config.UserDisplayName;
+        UserNameHint.Visibility = string.IsNullOrEmpty(UserNameInput.Text) ? Visibility.Visible : Visibility.Collapsed;
+        HoverPreviewsCheck.IsChecked = _config.HoverPreviews;
+        _syncingUtility = false;
+
+        SetPillState(PreviewBtn, _config.SafePreviewMode, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(ReplaceBtn, !_config.SafePreviewMode, activeFill, activeBorder, idleFill, idleBorder);
+        FullscreenHideCheck.IsChecked = _config.FullscreenAutoHide;
+        CorinToggleCheck.IsChecked = _config.CorinIntegrationEnabled;
+        CorinDetailsPanel.Visibility = _config.CorinIntegrationEnabled ? Visibility.Visible : Visibility.Collapsed;
+        CorinPipeText.Text = $@"Pipe: \\.\pipe\{_corin.PipeName}  ({_corin.CurrentStatus.StatusText})";
+        ModeBadgeText.Text = _config.SafePreviewMode ? "SAFE PREVIEW" : "REPLACEMENT";
+    }
+
+    private static void SetPillState(Button btn, bool active, Brush activeFill, Brush activeBorder, Brush idleFill, Brush idleBorder)
+    {
+        btn.Background = active ? activeFill : idleFill;
+        btn.BorderBrush = active ? activeBorder : idleBorder;
+    }
+
+    private void OnEmphasis(object sender, RoutedEventArgs e)
+    {
+        _config.EmphasizeCenter = Emphasis.IsChecked == true;
+        _layoutChanged();
+    }
+
+    private void OnSignature(object sender, RoutedEventArgs e)  => SetLayout(true);
+    private void OnUnified(object sender, RoutedEventArgs e) => SetLayout(_config.SignatureLayout, unified: Unified.IsChecked == true);
+    private void OnFloating(object sender, RoutedEventArgs e) => SetLayout(false);
+    private void OnFreeform(object sender, RoutedEventArgs e) => SetLayout(false, freeform: true);
+
+    private void SetLayout(bool signature, bool freeform = false, bool? unified = null)
+    {
+        _switchingLayout = true;
+        try
+        {
+            if (unified.HasValue) _config.FloatingLayout = !unified.Value;
+            _config.FreeformLayout = freeform;
+            _config.SignatureLayout = signature;
+            if (signature) _config.GetOrCreateLayoutState(_config.ActiveProfile, "center", 2).IsLinked = true;
+            _layoutChanged();
+            SyncUi();
+        }
+        finally
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                _switchingLayout = false;
+                if (IsVisible) Activate();
+            }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        }
+    }
+
+    private void OnLockLayout(object sender, RoutedEventArgs e)
+    {
+        _config.LayoutLocked = LockLayout.IsChecked == true;
+        _layoutChanged();
+    }
+
+    private void OnGapChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded || _syncingGap || (int)e.NewValue == _config.IslandSpacing) return;
+        _config.IslandSpacing = (int)e.NewValue;
+        _layoutChanged();
+    }
+
+    private void OnThemePremiumClick(object sender, RoutedEventArgs e) => SaveGlass(sender, e);
+    private void OnBarCompact(object sender, RoutedEventArgs e) { _config.BarHeight = 50; _layoutChanged(); SyncUi(); }
+    private void OnBarSpacious(object sender, RoutedEventArgs e) { _config.BarHeight = 54; _layoutChanged(); SyncUi(); }
+
+    private void OnExportTheme(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export KinBar Theme JSON",
+            Filter = "KinBar Theme (*.json)|*.json",
+            FileName = "kinbar-theme.json"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            _config.ApplyGlassOptions(_themeManager);
+            System.IO.File.WriteAllText(dlg.FileName, _themeManager.ExportThemeJson(_config.ActiveTheme));
+        }
+    }
+
+    private void OnImportTheme(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import KinBar Theme JSON",
+            Filter = "KinBar Theme (*.json)|*.json"
+        };
+        if (dlg.ShowDialog() == true &&
+            ThemeManager.TryParseThemeJson(System.IO.File.ReadAllText(dlg.FileName), out var dto) &&
+            dto is not null)
+        {
+            _config.GlassOpacity = Math.Clamp(dto.GlassOpacity, 0, 100);
+            _config.GlassAccent = dto.GlassAccent;
+            _config.WallpaperEdges = dto.WallpaperEdges;
+            _config.ReactiveLight = dto.ReactiveLight;
+            _config.CircadianGlass = dto.CircadianGlass;
+            _setTheme(dto.BasePreset);
+            SyncUi();
+        }
+    }
+    private void SaveGlass(object sender, RoutedEventArgs e)
+    {
+        _setTheme(ThemePreset.PremiumGlass);
+        SyncUi();
+    }
+
+    private void OnAccent(object sender, RoutedEventArgs e)
+    {
+        _config.GlassAccent = (string)((Button)sender).Tag;
+        SaveGlass(sender, e);
+    }
+
+    private void OnDisplayPreferenceChanged(object sender, RoutedEventArgs e) =>
+        _setTheme(_config.ActiveTheme);
+
+    private void OnMotion(object sender, RoutedEventArgs e)
+    {
+        _config.LaunchMotion = (string)((Button)sender).Tag;
+        _setTheme(_config.ActiveTheme);
+        SyncUi();
+    }
+
+    private void OnThemeObsidianClick(object sender, RoutedEventArgs e) { _setTheme(ThemePreset.FrostedObsidian); SyncUi(); }
+    private void OnThemeStudioClick(object sender, RoutedEventArgs e) { _setTheme(ThemePreset.StudioMissionControl); SyncUi(); }
+    private void OnThemeAdaptiveClick(object sender, RoutedEventArgs e) { _setTheme(ThemePreset.AdaptiveGlass); SyncUi(); }
+    private void OnEdgeBottomClick(object sender, RoutedEventArgs e) { _setEdge(DockEdge.Bottom); SyncUi(); }
+    private void OnEdgeTopClick(object sender, RoutedEventArgs e) { _setEdge(DockEdge.Top); SyncUi(); }
+
+    private readonly Action _metricsChanged;
+
+    public Action? OpenMonitor { get; set; }
+    private void OnOpenMonitor(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        OpenMonitor?.Invoke();
+    }
+
+    private void OnMetricChanged(object sender, RoutedEventArgs e) => _metricsChanged();
+
+    private void OnCenterUtilityChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _syncingUtility || CenterUtilityCombo.SelectedItem is not ComboBoxItem { Tag: string id }) return;
+        _config.CenterUtility = id;
+        CustomUtilityRow.Visibility = string.Equals(id, "Custom", StringComparison.OrdinalIgnoreCase)
+            ? Visibility.Visible : Visibility.Collapsed;
+        _metricsChanged();
+    }
+
+    private void OnCustomUtilityTextChanged(object sender, TextChangedEventArgs e) =>
+        CustomUtilityHint.Visibility = string.IsNullOrEmpty(CustomUtilityInput.Text) ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnCustomUtilityChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _syncingUtility) return;
+        string value = CustomUtilityInput.Text?.Trim() ?? string.Empty;
+        if (string.Equals(value, _config.CenterUtilityCustomCommand, StringComparison.Ordinal)) return;
+        _config.CenterUtilityCustomCommand = value;
+        _metricsChanged();
+    }
+
+    private void OnCustomUtilityKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        _config.CenterUtilityCustomCommand = CustomUtilityInput.Text?.Trim() ?? string.Empty;
+        _metricsChanged();
+    }
+
+    private void OnUserNameTextChanged(object sender, TextChangedEventArgs e) =>
+        UserNameHint.Visibility = string.IsNullOrEmpty(UserNameInput.Text) ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnUserNameChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _syncingUtility) return;
+        string value = UserNameInput.Text?.Trim() ?? string.Empty;
+        if (string.Equals(value, _config.UserDisplayName, StringComparison.Ordinal)) return;
+        _config.UserDisplayName = value;
+        _metricsChanged();
+    }
+
+    private void OnUserNameKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        _config.UserDisplayName = UserNameInput.Text?.Trim() ?? string.Empty;
+        _metricsChanged();
+    }
+
+    private void OnBrowseCustomUtility(object sender, RoutedEventArgs e)
+    {
+        _switchingLayout = true;
+        try
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Choose App or File for Main Center Utility",
+                Filter = "Applications & Shortcuts (*.exe;*.lnk;*.bat;*.cmd)|*.exe;*.lnk;*.bat;*.cmd|All Files (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                CustomUtilityInput.Text = dlg.FileName;
+                _config.CenterUtilityCustomCommand = dlg.FileName;
+                _metricsChanged();
+            }
+        }
+        finally
+        {
+            Dispatcher.InvokeAsync(() =>
+            {
+                _switchingLayout = false;
+                if (IsVisible) Activate();
+            }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        }
+    }
+
+    private void OnWidgetToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { Tag: string id } cb)
+        {
+            _setWidgetEnabled(id, cb.IsChecked == true);
+            SyncUi();
+        }
+    }
+
+    public void RefreshMode() => SyncUi();
+    private void OnPreview(object sender, RoutedEventArgs e) => _setSafePreview(true);
+    private void OnReplace(object sender, RoutedEventArgs e)
+    {
+        _setSafePreview(false);
+        SyncUi();
+    }
+    private void OnFullscreenHideChanged(object sender, RoutedEventArgs e) { _setFullscreenHide(FullscreenHideCheck.IsChecked == true); SyncUi(); }
+    private void OnCorinToggleChanged(object sender, RoutedEventArgs e) { _setCorinEnabled(CorinToggleCheck.IsChecked == true); SyncUi(); }
+    private async void OnTestPulseClick(object sender, RoutedEventArgs e) => await _corin.TriggerLocalTestPulseAsync();
+    private void OnRelinkAllClick(object sender, RoutedEventArgs e) { _relinkAll(); Hide(); }
+    private void OnResetLayoutClick(object sender, RoutedEventArgs e) { _resetLayout(); Hide(); }
+    private void OnExitClick(object sender, RoutedEventArgs e) => _exitApp();
+
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) Hide();
+    }
+
+    private void OnWindowDeactivated(object sender, EventArgs e)
+    {
+        if (!_allowClose && !_switchingLayout && IsVisible) Hide();
+    }
+}

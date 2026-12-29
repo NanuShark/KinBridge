@@ -1,0 +1,89 @@
+<UserControl x:Class="KinBar.App.HoverCards.ResourceGlanceCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="228"
+             TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}">
+    <StackPanel>
+        <DockPanel Margin="0,0,0,6">
+            <TextBlock x:Name="HeadlineText"
+                       DockPanel.Dock="Right"
+                       Text="—"
+                       FontFamily="{DynamicResource Kin.ReadoutFont}"
+                       Typography.NumeralAlignment="Tabular"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource Kin.AccentBrush}"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="TitleText"
+                       Text="CPU"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+        </DockPanel>
+
+        <TextBlock x:Name="DrivesSummaryText"
+                   Visibility="Collapsed"
+                   FontFamily="{DynamicResource Kin.ReadoutFont}"
+                   Typography.NumeralAlignment="Tabular"
+                   FontSize="9.5"
+                   Foreground="{DynamicResource Kin.TextSecondaryBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,6" />
+
+        <Border Background="{DynamicResource Kin.WellFillBrush}"
+                BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="9"
+                Padding="8,6">
+            <StackPanel>
+                <TextBlock x:Name="TopHeading"
+                           Text="TOP APPS"
+                           FontFamily="{DynamicResource Kin.ReadoutFont}"
+                           FontSize="8"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource Kin.TextMutedBrush}"
+                           Margin="0,0,0,4" />
+                <TextBlock x:Name="EmptyText"
+                           Text="Sampling…"
+                           FontSize="10"
+                           Foreground="{DynamicResource Kin.TextMutedBrush}"
+                           Margin="0,3" />
+                <ItemsControl x:Name="ConsumersList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right"
+                                               Text="{Binding Detail}"
+                                               FontFamily="{DynamicResource Kin.ReadoutFont}"
+                                               Typography.NumeralAlignment="Tabular"
+                                               FontSize="9.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Name}"
+                                               FontSize="10"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource Kin.TextSecondaryBrush}"
+                                               Margin="0,0,6,0" />
+                                </DockPanel>
+                                <Border Grid.Row="1" Height="2.5" CornerRadius="1.25" Background="#20FFFFFF" Margin="0,2,0,0" ClipToBounds="True">
+                                    <ProgressBar Maximum="100" Value="{Binding Percent, Mode=OneWay}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Kin.AccentBrush}" />
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Click ring for full diagnostics"
+                   FontSize="9"
+                   Foreground="{DynamicResource Kin.TextMutedBrush}"
+                   HorizontalAlignment="Center"
+                   Margin="0,6,0,0" />
+    </StackPanel>
+</UserControl>
