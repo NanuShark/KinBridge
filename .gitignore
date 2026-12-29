@@ -14,6 +14,8 @@ bld/
 [Oo]bj/
 [Oo]ut/
 publish/
+__pycache__/
+*.pyc
 
 # Visual Studio / Rider / VS Code user state
 .vs/

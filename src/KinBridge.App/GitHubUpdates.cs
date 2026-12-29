@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace KinBridge.Manager;
 
-internal sealed record ReleaseAsset(Version Number, bool Beta, string Tag, Uri Url, long Size, string Digest);
+internal sealed record ReleaseAsset(Version Number, bool Beta, string Tag, Uri Url, long Size, string Digest, Uri? SignatureUrl = null);
 internal sealed record AppReleaseStatus(
     string Name,
     Version? LatestVersion,
@@ -26,6 +26,8 @@ internal static class GitHubUpdates
     private const string Repo = "NanuShark/kinbridge";
     private const string Asset = "KinBridge-Setup.exe";
     private const long Limit = 1024L * 1024 * 1024;
+    private const long MaxSignatureBytes = 4096;
+    private static readonly Lazy<bool> ManagerAuthenticodeSigned = new(CheckManagerAuthenticodeSigned);
     private static readonly HttpClient Http = new(new HttpClientHandler
     {
         AllowAutoRedirect = false, UseCookies = false
@@ -59,7 +61,8 @@ internal static class GitHubUpdates
                 if (bytes is <= 0 or > Limit) continue;
                 var url = new Uri($"https://github.com/{Repo}/releases/download/{tag}/{Asset}");
                 if (item.GetProperty("browser_download_url").GetString() != url.AbsoluteUri) continue;
-                best = new(number, preview, tag, url, bytes, digest[7..]);
+                var sigUrl = FindSignatureUrl(release.GetProperty("assets"), tag, Asset);
+                best = new(number, preview, tag, url, bytes, digest[7..], sigUrl);
             }
         }
         return best;
@@ -115,7 +118,8 @@ internal static class GitHubUpdates
                 if (bytes is <= 0 or > Limit) continue;
                 var url = new Uri($"https://github.com/{Repo}/releases/download/{tag}/{assetName}");
                 if (item.GetProperty("browser_download_url").GetString() != url.AbsoluteUri) continue;
-                best = new(number, preview, tag, url, bytes, digest[7..]);
+                var sigUrl = FindSignatureUrl(release.GetProperty("assets"), tag, assetName);
+                best = new(number, preview, tag, url, bytes, digest[7..], sigUrl);
                 bestFromSuite = fromSuite;
             }
         }
@@ -205,6 +209,125 @@ internal static class GitHubUpdates
             !Version.TryParse(info.FileVersion?.Trim(), out var version) || version != expected ||
             (beta != null && info.ProductVersion?.Trim() != expected.ToString(3) + (beta.Value ? " Beta" : "")))
             throw new InvalidDataException("Unexpected installer product or version.");
+    }
+
+    private static Uri? FindSignatureUrl(JsonElement assets, string tag, string assetName)
+    {
+        string sigName = assetName + ".sig";
+        var expectedUrl = new Uri($"https://github.com/{Repo}/releases/download/{tag}/{sigName}");
+        foreach (var item in assets.EnumerateArray())
+        {
+            if (item.GetProperty("name").GetString() != sigName || item.GetProperty("state").GetString() != "uploaded") continue;
+            long bytes = item.GetProperty("size").GetInt64();
+            if (bytes is <= 0 or > MaxSignatureBytes) continue;
+            if (item.GetProperty("browser_download_url").GetString() != expectedUrl.AbsoluteUri) continue;
+            return expectedUrl;
+        }
+        return null;
+    }
+
+    internal static async Task<string?> DownloadSignatureAsync(Uri? signatureUrl, CancellationToken token)
+    {
+        if (signatureUrl == null) return null;
+        using var response = await OpenAsync(signatureUrl, token);
+        await using var input = await response.Content.ReadAsStreamAsync(token);
+        using var memory = new MemoryStream();
+        var buffer = new byte[1024];
+        int length;
+        while ((length = await input.ReadAsync(buffer, token)) > 0)
+        {
+            if (memory.Length + length > MaxSignatureBytes)
+                throw new InvalidDataException("Release signature exceeds maximum allowed size.");
+            memory.Write(buffer, 0, length);
+        }
+        return System.Text.Encoding.UTF8.GetString(memory.ToArray());
+    }
+
+    internal static string BuildCanonicalPayload(string product, Version version, string sha256Hex) =>
+        $"corekin-release-v1\nproduct={product}\nversion={version}\nsha256={sha256Hex.ToLowerInvariant()}\n";
+
+    internal static void VerifyReleaseSignature(
+        string file,
+        string product,
+        Version expectedVersion,
+        string? signatureText,
+        string? publicKeyPemOverride = null)
+    {
+        string pem = (publicKeyPemOverride ?? ReleaseKey.PublicKeyPem).Trim();
+        if (pem.Length == 0)
+            throw new InvalidDataException("Release signing public key is not configured.");
+        if (string.IsNullOrWhiteSpace(signatureText))
+            throw new InvalidDataException("Update blocked. Release signature (.sig) is missing.");
+
+        string[] lines = signatureText
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length != 2 || lines[0] != "corekin-sig-v1")
+            throw new InvalidDataException("Update blocked. Release signature format is invalid.");
+
+        byte[] sigBytes;
+        try { sigBytes = Convert.FromBase64String(lines[1]); }
+        catch (FormatException)
+        {
+            throw new InvalidDataException("Update blocked. Release signature encoding is invalid.");
+        }
+
+        string shaHex;
+        using (var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            shaHex = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+        }
+
+        byte[] payloadBytes = System.Text.Encoding.UTF8.GetBytes(BuildCanonicalPayload(product, expectedVersion, shaHex));
+        try
+        {
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportFromPem(pem);
+            if (!ecdsa.VerifyData(payloadBytes, sigBytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
+                throw new InvalidDataException("Update blocked. Release signature verification failed.");
+        }
+        catch (InvalidDataException) { throw; }
+        catch
+        {
+            throw new InvalidDataException("Update blocked. Release signature verification failed.");
+        }
+    }
+
+    internal static bool IsManagerAuthenticodeSigned() => ManagerAuthenticodeSigned.Value;
+
+    private static bool CheckManagerAuthenticodeSigned()
+    {
+        try
+        {
+            string? processPath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(processPath) || !File.Exists(processPath)) return false;
+            var command = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
+                @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false, CreateNoWindow = true };
+            command.Environment["KIN_MANAGER_FILE"] = processPath;
+            foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", """
+                $ErrorActionPreference = 'Stop'
+                $manager = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $env:KIN_MANAGER_FILE
+                if ($manager.Status -ne 'Valid') { exit 1 }
+                $cert = $manager.SignerCertificate
+                if (!$cert -or $cert.Subject -eq $cert.Issuer -or $cert.Subject -like '*LOCAL TEST*') { exit 2 }
+                exit 0
+                """ }) command.ArgumentList.Add(argument);
+            using var check = Process.Start(command);
+            return check != null && check.WaitForExit(30000) && check.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // Enforce Authenticode leaf-cert pinning when KinBridge itself is CA-signed;
+    // otherwise verify the detached ECDSA P-256 release signature (.sig).
+    internal static void VerifyReleaseTrust(string file, string product, Version expectedVersion, string? signatureText)
+    {
+        if (IsManagerAuthenticodeSigned())
+            VerifyPublisher(file);
+        else
+            VerifyReleaseSignature(file, product, expectedVersion, signatureText);
     }
 
     // Validate Windows Authenticode and require the same leaf certificate as this signed manager.

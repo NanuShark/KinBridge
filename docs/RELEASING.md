@@ -49,9 +49,40 @@ Check every setup has status **Valid** and the intended publisher. Test on a cle
    - `KinDeck-Portable.zip`
 4. Keep KinBridge-Portable.zip internal. Publish the release, then follow the links in [Downloads](../downloads/) and verify the downloaded signatures.
 
+## Free ECDSA P-256 release signing (for unsigned beta auto-updates)
+
+Until a publicly trusted Windows Authenticode certificate is configured, KinBridge can verify updates using a free detached ECDSA P-256 signature (`.sig`) against a public key embedded in `src/KinBridge.App/ReleaseKey.cs`.
+
+1. **Generate your keypair once** (private key is stored **outside** the repository; the script refuses paths inside the repo):
+
+   ```powershell
+   python tools/release_sig.py keygen --out "$env:USERPROFILE\.corekin-keys\kinbridge-release.pem" --embed
+   ```
+
+   Back up that `.pem` file securely (e.g., encrypted password manager/offline drive). **Never commit or upload it.** Commit the updated `src/KinBridge.App/ReleaseKey.cs` (which contains only the public key).
+
+2. **Build and sign the release `.sig` files:**
+
+   ```powershell
+   python tools/build_setup.py --release-key "$env:USERPROFILE\.corekin-keys\kinbridge-release.pem" --smoke
+   ```
+
+   This writes and self-verifies `KinBridge-Setup.exe.sig`, `KinBar-Setup.exe.sig`, and `KinDeck-Setup.exe.sig` in `artifacts/` (and embeds the managed app `.sig` files inside `KinBridge`'s `Packages/` folder).
+
+3. **Attach the `.sig` files alongside the EXEs** on the GitHub Release without renaming them:
+   - `KinBridge-Setup.exe` + `KinBridge-Setup.exe.sig`
+   - `KinBar-Setup.exe` + `KinBar-Setup.exe.sig`
+   - `KinDeck-Setup.exe` + `KinDeck-Setup.exe.sig`
+   - `KinBar-Portable.zip` and `KinDeck-Portable.zip`
+
 ## Update behaviour
 
-When online update checks are enabled, installed copies of KinBridge query the `NanuShark/kinbridge` GitHub releases feed (at launch and every 12 hours), validate the asset host and exact byte length, verify the published SHA-256 digest, and require a valid Windows Authenticode signature matching the running KinBridge leaf certificate before staging an update to install on exit. Rotating the signing certificate requires a manual upgrade. Managed apps are updated from the installers bundled inside KinBridge when stopped. Portable copies can check for newer versions but do not auto-install. The public standalone EXEs have different install paths and ownership from the two managed installers. Do not substitute them for managed updates.
+When online update checks are enabled, installed copies of KinBridge query the `NanuShark/kinbridge` GitHub releases feed (at launch and every 12 hours), validate the asset host and exact byte length, verify the published SHA-256 digest, and enforce publisher integrity before staging an update to install on exit:
+
+- **When KinBridge is Authenticode-signed:** requires a valid Windows Authenticode signature matching the running KinBridge leaf certificate (rotating the signing certificate requires a manual upgrade).
+- **When KinBridge is unsigned (beta):** verifies the detached ECDSA P-256 `.sig` signature bound to `(product, version, sha256)` against the embedded public key in `src/KinBridge.App/ReleaseKey.cs`.
+
+Managed apps are updated from the installers bundled inside KinBridge when stopped. Portable copies can check for newer versions but do not auto-install. The public standalone EXEs have different install paths and ownership from the two managed installers. Do not substitute them for managed updates.
 
 ## References
 

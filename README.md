@@ -4,6 +4,13 @@
 
 Choose KinBridge to manage both apps, or open an app folder for its standalone installer and portable ZIP. The download links go live with the first GitHub pre-release.
 
+### Beta notice, privacy & disclaimer
+
+- **Early development:** KinBridge, KinBar, and KinDeck are in active early beta development and are not yet perfect. If you encounter any bugs, rough edges, or difficulties, please let us know by opening a GitHub Issue (for security concerns, follow [SECURITY.md](SECURITY.md) instead).
+- **Unsigned beta & SmartScreen:** Beta installers do not yet carry a paid Windows Authenticode code-signing certificate, so Windows SmartScreen may flag them as an *"Unknown publisher"* (*More info → Run anyway*) on first download. The software contains no malware, adware, or spyware — every release is tested prior to publication with nothing out of the ordinary found, and the full source code plus release SHA-256 digests and detached ECDSA `.sig` verification files are published openly for inspection.
+- **Privacy:** CoreKin Technologies does not collect, transmit, track, or sell any personal or private data. Settings and themes are stored locally in `%LOCALAPPDATA%\CoreKin`, and KinBar's clipboard history stays strictly in memory.
+- **Disclaimer:** The software is provided **"as is"**, without warranty of any kind, under the [CoreKin Technologies Source-Available License](LICENSE). Use at your own discretion.
+
 Run **KinBridge-Setup.exe** on Windows 10 (build 19041 or later) or Windows 11 x64. The installer includes the .NET desktop runtime. KinBridge also uses Microsoft Edge WebView2.
 
 1. Install KinBridge for your Windows account. Launch it from Start.

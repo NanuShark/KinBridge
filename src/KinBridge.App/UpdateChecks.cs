@@ -73,6 +73,64 @@ internal static class UpdateChecks
         var wrongAsset = AppFixture("kinbar-v0.5.3", "KinDeck-Setup.exe");
         if (GitHubUpdates.SelectApp(wrongAsset, "KinBar", new Version(0, 5, 2, 0), false).LatestVersion != null) return 24;
 
+        // Signature URL discovery (.sig) in Select / SelectApp
+        string FixtureWithSig(string tag, string assetName, long sigSize, string sigHost = "https://github.com") =>
+            JsonSerializer.Serialize(new[] { new { tag_name = tag, body = "", prerelease = false, draft = false, assets = new[] {
+                new { name = assetName, state = "uploaded", size = 3L, digest,
+                    browser_download_url = $"https://github.com/NanuShark/kinbridge/releases/download/{tag}/{assetName}" },
+                new { name = assetName + ".sig", state = "uploaded", size = sigSize, digest,
+                    browser_download_url = $"{sigHost}/NanuShark/kinbridge/releases/download/{tag}/{assetName}.sig" } } } });
+
+        var withSig = GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120), current, false);
+        if (withSig?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/kinbridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 25;
+        if (GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 8192), current, false)?.SignatureUrl != null) return 26;
+        if (GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120, "https://example.org"), current, false)?.SignatureUrl != null) return 27;
+
+        var appWithSig = GitHubUpdates.SelectApp(FixtureWithSig("kinbar-v0.5.3", "KinBar-Setup.exe", 120), "KinBar", new Version(0, 5, 2, 0), false);
+        if (appWithSig.Asset?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/kinbridge/releases/download/kinbar-v0.5.3/KinBar-Setup.exe.sig") return 28;
+
+        // ECDSA P-256 detached signature verification checks
+        string tempFile = Path.Combine(Path.GetTempPath(), $"kinbridge-sigcheck-{Guid.NewGuid():N}.bin");
+        try
+        {
+            byte[] sample = "abc"u8.ToArray();
+            File.WriteAllBytes(tempFile, sample);
+            string shaHex = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(sample)).ToLowerInvariant();
+            using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            using var otherKey = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+            string pubPem = key.ExportSubjectPublicKeyInfoPem();
+            string otherPem = otherKey.ExportSubjectPublicKeyInfoPem();
+
+            string payloadText = GitHubUpdates.BuildCanonicalPayload("KinBridge", new Version(1, 0, 1, 0), shaHex);
+            byte[] derSig = key.SignData(
+                System.Text.Encoding.UTF8.GetBytes(payloadText),
+                System.Security.Cryptography.HashAlgorithmName.SHA256,
+                System.Security.Cryptography.DSASignatureFormat.Rfc3279DerSequence);
+            string validSigText = $"corekin-sig-v1\n{Convert.ToBase64String(derSig)}\n";
+
+            GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBridge", new Version(1, 0, 1, 0), validSigText, pubPem);
+
+            static bool Fails(Action action)
+            {
+                try { action(); return false; }
+                catch (InvalidDataException) { return true; }
+            }
+
+            if (!Fails(() => GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBar", new Version(1, 0, 1, 0), validSigText, pubPem))) return 29;
+            if (!Fails(() => GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBridge", new Version(1, 0, 2, 0), validSigText, pubPem))) return 30;
+            if (!Fails(() => GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBridge", new Version(1, 0, 1, 0), validSigText, otherPem))) return 31;
+            if (!Fails(() => GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBridge", new Version(1, 0, 1, 0), null, pubPem))) return 32;
+            if (!Fails(() => GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBridge", new Version(1, 0, 1, 0), "bad-header\nAAAA", pubPem))) return 33;
+            if (!Fails(() => GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBridge", new Version(1, 0, 1, 0), validSigText, ""))) return 34;
+
+            File.WriteAllBytes(tempFile, "xyz"u8.ToArray());
+            if (!Fails(() => GitHubUpdates.VerifyReleaseSignature(tempFile, "KinBridge", new Version(1, 0, 1, 0), validSigText, pubPem))) return 35;
+        }
+        finally
+        {
+            try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+        }
+
         return 0;
     }
 }

@@ -18,6 +18,7 @@ internal sealed partial class Manager
     private string? lastPipeError;
     private string lastPing = "Not pinged";
     private string? staged;
+    private string? stagedSignature;
     private string updateStatus = "Not checked";
     private bool checking;
     private bool installAutomatically;
@@ -57,6 +58,7 @@ internal sealed partial class Manager
     {
         string? file = staged;
         staged = null;
+        stagedSignature = null;
         if (file == null) return;
         try
         {
@@ -152,13 +154,16 @@ internal sealed partial class Manager
             if (offer == null || staged != null || !InstalledManager || (!download && !installAutomatically)) return;
             updateStatus = "Downloading and verifying KinBridge…";
             Push(true);
+            string? sig = GitHubUpdates.IsManagerAuthenticodeSigned()
+                ? null
+                : await GitHubUpdates.DownloadSignatureAsync(offer.SignatureUrl, lifetime.Token);
             var file = await GitHubUpdates.DownloadAsync(offer, UpdateFolder, lifetime.Token);
             try
             {
                 await Task.Run(() =>
                 {
                     GitHubUpdates.CheckIdentity(file, "KinBridge", offer.Number, offer.Beta);
-                    GitHubUpdates.VerifyPublisher(file);
+                    GitHubUpdates.VerifyReleaseTrust(file, "KinBridge", offer.Number, sig);
                 });
                 if (lifetime.IsCancellationRequested || (!download && !installAutomatically))
                 {
@@ -167,6 +172,7 @@ internal sealed partial class Manager
                     return;
                 }
                 staged = file;
+                stagedSignature = sig;
                 updateStatus = "Verified update ready. Close KinBridge to install.";
             }
             catch { File.Delete(file); throw; }
@@ -199,12 +205,15 @@ internal sealed partial class Manager
         string? file = null;
         try
         {
+            string? sig = GitHubUpdates.IsManagerAuthenticodeSigned()
+                ? null
+                : await GitHubUpdates.DownloadSignatureAsync(status.Asset.SignatureUrl, lifetime.Token);
             file = await GitHubUpdates.DownloadAsync(status.Asset, UpdateFolder, lifetime.Token);
             await Task.Run(() =>
             {
                 using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
                 GitHubUpdates.CheckIdentity(file, name, status.Asset.Number);
-                GitHubUpdates.VerifyPublisher(file);
+                GitHubUpdates.VerifyReleaseTrust(file, name, status.Asset.Number, sig);
                 packages.RunVerifiedSetup(file, name);
             });
             updateStatus = $"{name} updated to v{status.Asset.Number.ToString(3)}.";
@@ -251,7 +260,7 @@ internal sealed partial class Manager
             if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(offer.Digest, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Staged update changed.");
             GitHubUpdates.CheckIdentity(staged, "KinBridge", offer.Number, offer.Beta);
-            GitHubUpdates.VerifyPublisher(staged);
+            GitHubUpdates.VerifyReleaseTrust(staged, "KinBridge", offer.Number, stagedSignature);
             Process.Start(new ProcessStartInfo(staged, "/SILENT /NORESTART /SUPPRESSMSGBOXES")
                 { UseShellExecute = false, WorkingDirectory = UpdateFolder })?.Dispose();
         }

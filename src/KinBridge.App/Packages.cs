@@ -166,9 +166,13 @@ internal sealed class Packages(string source, string root, string programs)
     {
         if (!CanAutoUpdate(name)) return;
         CheckOwned(Folder(name), name);
-        using var file = File.Open(Installer(name), FileMode.Open, FileAccess.Read, FileShare.Read);
-        GitHubUpdates.CheckIdentity(Installer(name), name, PackageVersion(name)!);
-        GitHubUpdates.VerifyPublisher(Installer(name));
+        var expected = PackageVersion(name)!;
+        string installerPath = Installer(name);
+        string sigPath = installerPath + ".sig";
+        string? sig = File.Exists(sigPath) ? File.ReadAllText(sigPath) : null;
+        using var file = File.Open(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        GitHubUpdates.CheckIdentity(installerPath, name, expected);
+        GitHubUpdates.VerifyReleaseTrust(installerPath, name, expected, sig);
         Install(name);
     }
 

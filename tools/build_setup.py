@@ -1,5 +1,6 @@
 """Build Windows x64 installers, standalone ZIPs and the internal portable manager."""
 import argparse
+import release_sig
 from signing import Signer
 import os
 from pathlib import Path
@@ -90,11 +91,32 @@ def release(source, target):
         staged.unlink(missing_ok=True)
 
 
+def get_file_version(path: Path) -> str:
+    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run(
+        [str(shell), "-NoProfile", "-NonInteractive", "-Command",
+         "(Get-Item -LiteralPath $env:KIN_VER_FILE).VersionInfo.FileVersion"],
+        env={**os.environ, "KIN_VER_FILE": str(path)},
+        check=True, capture_output=True, text=True,
+    )
+    return result.stdout.strip()
+
+
+def sign_release_setup(release_key: Path, setup_path: Path, product: str) -> Path:
+    version = get_file_version(setup_path)
+    sig_path = release_sig.sign_file(release_key, setup_path, product, version)
+    # Fail immediately if the signing key does not match ReleaseKey.cs.
+    release_sig.verify_file(release_sig.RELEASE_KEY_CS, setup_path, sig_path, product, version)
+    return sig_path
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--copilot-runtime", type=Path, help="Existing matching win-x64/native directory")
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--standalone-only", action="store_true", help="Build the four standalone GitHub assets only")
+    parser.add_argument("--release-key", type=Path, default=Path(os.environ["KIN_RELEASE_KEY_PATH"]) if os.environ.get("KIN_RELEASE_KEY_PATH") else None,
+                        help="Path to offline ECDSA P-256 private key PEM for signing unsigned release updates (.sig)")
     signing = parser.add_mutually_exclusive_group()
     signing.add_argument("--test-sign", action="store_true", help="Create an isolated, untrusted local test build")
     signing.add_argument("--sign", action="store_true", help="Sign and verify Windows releases in artifacts/signed")
@@ -129,23 +151,34 @@ def build(args, signer, destination):
                 packages.mkdir()
                 for app in NAMES[:2]:
                     shutil.copy2(installers / (app + "-Setup.exe"), packages)
+                    if (installers / (app + "-Setup.exe.sig")).is_file():
+                        shutil.copy2(installers / (app + "-Setup.exe.sig"), packages)
                 # Validate real installer metadata before packaging the outer setup.
                 run(payload / "KinBridge.App.exe", "--verify")
             archive(payload, work / (name + "-Portable.zip"))
             if name != "KinBridge":
-                compile_setup(name, payload, work / "standalone", standalone=True, signer=signer)
+                setup = compile_setup(name, payload, work / "standalone", standalone=True, signer=signer)
+                if args.release_key:
+                    sign_release_setup(args.release_key.expanduser(), setup, name)
                 if args.smoke:
                     smoke_test(name, payload, work, standalone=True)
             if not args.standalone_only:
-                compile_setup(name, payload, installers, signer=signer)
+                setup = compile_setup(name, payload, installers, signer=signer)
+                if args.release_key:
+                    sign_release_setup(args.release_key.expanduser(), setup, name)
                 if args.smoke:
                     smoke_test(name, payload, work)
         for name in products:
             file = name + "-Portable.zip"
             release(work / file, destination / file)
             file = name + "-Setup.exe"
-            release((installers if name == "KinBridge" else work / "standalone") / file, destination / file)
+            src_dir = installers if name == "KinBridge" else work / "standalone"
+            release(src_dir / file, destination / file)
             print("Ready:", destination / file, flush=True)
+            sig_file = src_dir / (file + ".sig")
+            if sig_file.is_file():
+                release(sig_file, destination / (file + ".sig"))
+                print("Ready:", destination / (file + ".sig"), flush=True)
 
 
 if __name__ == "__main__":
