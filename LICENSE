@@ -1,0 +1,44 @@
+CoreKin Technologies Source-Available License
+Copyright (c) 2026 CoreKin Technologies. All Rights Reserved.
+
+1. Scope
+This license governs the source code, assets, documentation, installers, and
+binaries in this repository for the CoreKin suite ("Software"), including
+KinBridge, KinBar, KinDeck, KinStudio, and CoreKin.UI.Tokens.
+
+2. Permitted Uses
+Subject to the conditions of this license, CoreKin Technologies grants you a
+non-exclusive, non-transferable, royalty-free, revocable license to:
+  a) Download, install, and run official releases of the Software published by
+     CoreKin Technologies for your personal, non-commercial use.
+  b) View, inspect, audit, and locally compile the source code from this
+     repository strictly for personal, non-commercial use, testing, and
+     security verification.
+
+3. Restrictions
+Without prior written permission from CoreKin Technologies, you may NOT:
+  a) Redistribute, mirror, re-upload, bundle, or sublicense the Software,
+     installers, binaries, assets, or source code (in whole or in part).
+  b) Use the Software or its source code for any commercial purpose, including
+     selling, renting, hosting, or incorporating it into a commercial product
+     or service.
+  c) Distribute modified versions, derivative works, or rebranded builds of
+     the Software.
+  d) Remove or alter any copyright, attribution, or license notices.
+
+4. Trademarks & Branding
+This license does NOT grant any rights to use the trademarks, trade names,
+logos, or product names of CoreKin Technologies, including "CoreKin",
+"KinBridge", "KinBar", "KinDeck", and "KinStudio".
+
+5. Disclaimer of Warranty & Limitation of Liability
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+COREKIN TECHNOLOGIES OR ITS AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES, OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE,
+ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+For commercial licensing, redistribution, or partnership inquiries, contact
+CoreKin Technologies through the repository owner on GitHub.

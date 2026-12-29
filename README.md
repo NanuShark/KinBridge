@@ -1,3 +1,41 @@
+# KinBridge v1.0.0 Beta
+
+**[Windows downloads](downloads/)** · [KinBridge](downloads/KinBridge/) · [KinBar](downloads/KinBar/) · [KinDeck](downloads/KinDeck/)
+
+Choose KinBridge to manage both apps, or open an app folder for its standalone installer and portable ZIP. The download links go live with the first GitHub pre-release.
+
+Run **KinBridge-Setup.exe** on Windows 10 (build 19041 or later) or Windows 11 x64. The installer includes the .NET desktop runtime. KinBridge also uses Microsoft Edge WebView2.
+
+1. Install KinBridge for your Windows account. Launch it from Start.
+2. Open **Setup guide** to preview and select KinBar, KinDeck or both.
+3. Choose **Install selected**. Each app runs its own Windows installer, creates a Start menu shortcut and appears separately in **Settings → Apps → Installed apps**.
+4. Launch the apps from **Applications** or Start. Exit old portable copies from the tray before installing.
+
+KinBridge lives in `%LOCALAPPDATA%\Programs\KinBridge`. Managed apps use `%LOCALAPPDATA%\Programs\KinBar\KinBridge` and `%LOCALAPPDATA%\Programs\KinDeck\KinBridge`. Uninstalling KinBridge leaves these apps usable. Remove them separately through Windows or in KinBridge. Preferences and shared themes remain in `%LOCALAPPDATA%\CoreKin`.
+
+KinStudio applies the shared theme to both apps. When online checks are enabled, KinBridge checks the `NanuShark/kinbridge` GitHub releases feed, verifies the downloaded installer's SHA-256 digest and Authenticode publisher certificate against the installed KinBridge, and stages verified updates to install on exit. Bundled installers update managed apps locally when stopped.
+
+### Standalone GitHub downloads
+
+For each app, offer the Setup EXE and Portable ZIP together. The EXE installs the app for the current user, adds a Start shortcut and registers an uninstaller in Windows Installed apps. No KinBridge installation is required. Installers use Inno Setup EXEs. KinBridge runs its own managed versions silently. Uninstall an installed copy before switching between standalone and managed installation.
+
+### Building the Windows distribution
+
+For public releases, follow the [signing and GitHub release guide](docs/RELEASING.md).
+
+Use the .NET 11 SDK, Python 3.10+ and Inno Setup 6 on Windows. Run `python tools/build_setup.py --smoke` from the repository root. This publishes win-x64 builds and compiles individual setup programs for the manager to run. Smoke builds use isolated install folders and shortcuts with no Installed Apps registration.
+
+| Output under `artifacts` | Distribution |
+| --- | --- |
+| `KinBridge-Setup.exe` | Public KinBridge installer with both managed app installers |
+| `KinBridge-Portable.zip` | Internal testing of the manager |
+| `KinBar-Setup.exe` and `KinDeck-Setup.exe` | Interactive standalone Windows installers |
+| `KinBar-Portable.zip` and `KinDeck-Portable.zip` | Standalone downloads, separate from managed installation |
+
+Use `python tools/build_setup.py --standalone-only --smoke` for just the four standalone assets.
+
+Extract a ZIP in full before running its executable. Portable here means run from the extracted folder. Preferences still use the current Windows profile. A normal `dotnet build` of the manager compiles the UI only. Use the distribution script to include the installers. Run the packaged manager with `--verify` to check installer metadata or `--verify-ui` to exercise WebView2 with sample data.
+
 # KinBar
 
 ### Your desktop. Your flow.
@@ -87,6 +125,7 @@ Run `dotnet build KinBar.sln -c Release` and `dotnet run --project tests/KinBar.
 
 ## Documentation
 
+- See [LICENSE](LICENSE) for CoreKin Technologies Source-Available License terms and [SECURITY.md](SECURITY.md) for vulnerability reporting and security guarantees.
 - See [ROADMAP.md](ROADMAP.md) for upcoming features including deferred **Business / IT Ops** widget packs and future **KinDeck** desktop fence integration.
 
 ## Solution Structure
@@ -128,4 +167,4 @@ AI Monitor checks detected tools on startup and every five minutes while enabled
 
 - Antigravity uses the installed Windows CLI at `%USERPROFILE%\.gemini\bin\agy.exe usage --json` and keeps each model group's limits separate.
 - GitHub Copilot uses the official GitHub Copilot SDK and its bundled runtime to read account quotas. The first build downloads the pinned runtime. If prompted, run `copilot login` in a terminal and click Refresh. KinBar does not send a chat prompt.
-- Claude Code can publish its status line limits to KinBar. If you want this integration, configure Claude Code's statusLine command to run `node "D:\GitHub\Projects\KinBar\tools\ClaudeStatusLine.cjs"` (adjust for your checkout). This replaces the displayed status line, so keep your current setup if you already use a custom status line. The script saves only usage percentages and reset times to `%LOCALAPPDATA%\CoreKin\KinBar\claude-limits.json`. The Claude Code process or installation must also be detected.
+- Claude Code can publish its status line limits to KinBar. If you want this integration, configure Claude Code's statusLine command to run `node "<path-to-KinBridge>\tools\ClaudeStatusLine.cjs"` (adjust for your checkout). This replaces the displayed status line, so keep your current setup if you already use a custom status line. The script saves only usage percentages and reset times to `%LOCALAPPDATA%\CoreKin\KinBar\claude-limits.json`. The Claude Code process or installation must also be detected.

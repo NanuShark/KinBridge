@@ -1,0 +1,646 @@
+<ResourceDictionary xmlns:sys="clr-namespace:System;assembly=mscorlib" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Default Frosted Obsidian tokens (dynamically replaced by ThemeManager at runtime) -->
+    <Color x:Key="Kin.SurfaceColor">#180F1219</Color>
+    <Color x:Key="Kin.SurfaceFallbackColor">#E811151E</Color>
+    <SolidColorBrush x:Key="Kin.SurfaceBrush" Color="#180F1219" />
+    <SolidColorBrush x:Key="Kin.SurfaceFallbackBrush" Color="#E811151E" />
+    <SolidColorBrush x:Key="Kin.SurfaceElevatedBrush" Color="#22141924" />
+    <SolidColorBrush x:Key="Kin.SurfaceHoverBrush" Color="#28FFFFFF" />
+    <SolidColorBrush x:Key="Kin.SurfaceActiveBrush" Color="#3660A5FA" />
+
+    <LinearGradientBrush x:Key="Kin.RimLightBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#14FFFFFF" Offset="0.0" />
+        <GradientStop Color="#66FFFFFF" Offset="0.25" />
+        <GradientStop Color="#66FFFFFF" Offset="0.75" />
+        <GradientStop Color="#18FFFFFF" Offset="1.0" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="Kin.DirectionalRimBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#5CFFFFFF" Offset="0.0" />
+        <GradientStop Color="#1BFFFFFF" Offset="0.35" />
+        <GradientStop Color="#14FFFFFF" Offset="0.85" />
+        <GradientStop Color="#3060A5FA" Offset="1.0" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Kin.TileFillBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#18FFFFFF" Offset="0.0" />
+        <GradientStop Color="#08FFFFFF" Offset="1.0" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Kin.WellFillBrush" Color="#1E050D1C" />
+    <SolidColorBrush x:Key="Kin.SubtleBorderBrush" Color="#20FFFFFF" />
+    <SolidColorBrush x:Key="Kin.PillIdleBrush" Color="#10FFFFFF" />
+    <CornerRadius x:Key="Kin.TileCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="Kin.ControlCornerRadius">9</CornerRadius>
+
+    <SolidColorBrush x:Key="Kin.BorderBrush" Color="#38FFFFFF" />
+    <SolidColorBrush x:Key="Kin.DividerBrush" Color="#22FFFFFF" />
+    <Color x:Key="Kin.AccentColor">#60A5FA</Color>
+    <SolidColorBrush x:Key="Kin.AccentBrush" Color="#60A5FA" />
+    <Color x:Key="Kin.AccentGlowColor">#9960A5FA</Color>
+    <SolidColorBrush x:Key="Kin.AccentGlowBrush" Color="#3660A5FA" />
+
+    <SolidColorBrush x:Key="Kin.TextPrimaryBrush" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="Kin.TextSecondaryBrush" Color="#B8C4D6" />
+    <SolidColorBrush x:Key="Kin.TextMutedBrush" Color="#7C8A9E" />
+
+    <SolidColorBrush x:Key="Kin.StatusGoodBrush" Color="#34D399" />
+    <SolidColorBrush x:Key="Kin.StatusWarnBrush" Color="#FBBF24" />
+    <SolidColorBrush x:Key="Kin.StatusAlertBrush" Color="#FB7185" />
+
+    <LinearGradientBrush x:Key="Kin.CorinPulseBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#00818CF8" Offset="0.0" />
+        <GradientStop Color="#FF818CF8" Offset="0.3" />
+        <GradientStop Color="#FF38BDF8" Offset="0.7" />
+        <GradientStop Color="#0038BDF8" Offset="1.0" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Kin.CorinPrimaryBrush" Color="#818CF8" />
+    <SolidColorBrush x:Key="Kin.CorinSecondaryBrush" Color="#38BDF8" />
+
+    <FontFamily x:Key="Kin.PrimaryFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="Kin.ReadoutFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <CornerRadius x:Key="Kin.CapsuleCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="Kin.CapsuleInnerCornerRadius">6</CornerRadius>
+
+    <SolidColorBrush x:Key="Kin.FocusRingBrush" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="Kin.SurfaceDisabledBrush" Color="#12FFFFFF" />
+    <SolidColorBrush x:Key="Kin.TextDisabledBrush" Color="#96F1F5F9" />
+    <Color x:Key="Kin.ShadowColor">Black</Color>
+    <sys:Double x:Key="Kin.FontSizeSmall">9</sys:Double>
+    <sys:Double x:Key="Kin.FontSizeBody">12</sys:Double>
+    <sys:Double x:Key="Kin.FontSizeReadout">12</sys:Double>
+    <sys:Double x:Key="Kin.FontSizeHeading">16</sys:Double>
+    <sys:TimeSpan x:Key="Kin.FadeInDuration">0:0:0.140</sys:TimeSpan>
+    <sys:TimeSpan x:Key="Kin.FadeOutDuration">0:0:0.180</sys:TimeSpan>
+    <Thickness x:Key="Kin.BorderThickness">1</Thickness>
+    <Thickness x:Key="Kin.ControlSpacing">6</Thickness>
+    <Style x:Key="KinKeyboardFocus" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border BorderBrush="{DynamicResource Kin.FocusRingBrush}" BorderThickness="2"
+                            CornerRadius="{DynamicResource Kin.CapsuleInnerCornerRadius}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Shared Glass Icon Button (reusable by KinBar and future KinDeck) -->
+    <Style x:Key="KinIconButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="{DynamicResource Kin.ControlSpacing}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KinKeyboardFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8"
+                            Padding="{TemplateBinding Padding}"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
+                        </Border.RenderTransform>
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceActiveBrush}" />
+                            <Setter TargetName="Bd" Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.95" ScaleY="0.95" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceDisabledBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Kin.TextDisabledBrush}" />
+                            <Setter Property="Opacity" Value="0.7" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Shared Pill Action Button -->
+    <Style x:Key="KinPillButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="{DynamicResource Kin.PillIdleBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Kin.SubtleBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Kin.BorderThickness}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Kin.PrimaryFont}" />
+        <Setter Property="FontSize" Value="{DynamicResource Kin.FontSizeBody}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KinKeyboardFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{DynamicResource Kin.ControlCornerRadius}"
+                            Padding="{TemplateBinding Padding}"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="BtnScale" ScaleX="1" ScaleY="1" />
+                        </Border.RenderTransform>
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Kin.BorderBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceActiveBrush}" />
+                            <Setter TargetName="Bd" Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.975" ScaleY="0.975" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceDisabledBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Kin.TextDisabledBrush}" />
+                            <Setter Property="Opacity" Value="0.7" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Shared Modern Glass Toggle Switch (smooth 150ms animated thumb) -->
+    <Style x:Key="KinToggleSwitchStyle" TargetType="CheckBox">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KinKeyboardFocus}" />
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid Width="38" Height="21">
+                        <Border x:Name="Track"
+                                CornerRadius="10.5"
+                                Background="{DynamicResource Kin.WellFillBrush}"
+                                BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                                BorderThickness="1" />
+                        <Ellipse x:Name="Thumb"
+                                 Width="15"
+                                 Height="15"
+                                 Fill="#DCE6F2"
+                                 HorizontalAlignment="Left"
+                                 VerticalAlignment="Center"
+                                 Margin="3,0,0,0">
+                            <Ellipse.RenderTransform>
+                                <TranslateTransform x:Name="ThumbSlide" X="0" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource Kin.AccentBrush}" />
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Kin.AccentBrush}" />
+                            <Setter TargetName="Thumb" Property="Fill" Value="#0A121F" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Thumb"
+                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                                         To="17"
+                                                         Duration="0:0:0.150">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Thumb"
+                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                                         To="0"
+                                                         Duration="0:0:0.150">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Implicit Glass CheckBox (supports 2-state and 3-state) -->
+    <Style TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Kin.PrimaryFont}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KinKeyboardFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+                        <Border x:Name="Box"
+                                Width="16"
+                                Height="16"
+                                CornerRadius="5"
+                                Background="{DynamicResource Kin.WellFillBrush}"
+                                BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center">
+                            <Grid>
+                                <Path x:Name="CheckMark"
+                                      Data="M3.5,8.2 L6.6,11.2 L12.5,4.8"
+                                      Stroke="#0A1424"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Visibility="Collapsed" />
+                                <Border x:Name="IndetMark"
+                                        Width="8"
+                                        Height="2"
+                                        CornerRadius="1"
+                                        Background="#0A1424"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <ContentPresenter x:Name="LabelHost"
+                                          Margin="8,0,0,0"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          RecognizesAccessKey="True" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasContent" Value="False">
+                            <Setter TargetName="LabelHost" Property="Margin" Value="0" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Kin.BorderBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Kin.AccentBrush}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Kin.AccentBrush}" />
+                            <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Kin.AccentBrush}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Kin.AccentBrush}" />
+                            <Setter TargetName="IndetMark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Implicit Sleek Pill Slider -->
+    <Style TargetType="Slider">
+        <Setter Property="Foreground" Value="{DynamicResource Kin.AccentBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid Background="Transparent" VerticalAlignment="Center">
+                        <Border Height="4.5" Margin="6,0" CornerRadius="2.25" Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="0.5" />
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="Slider.DecreaseLarge">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Border Height="4.5" CornerRadius="2.25" Margin="6,0,-6,0" Background="{DynamicResource Kin.AccentBrush}" />
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb x:Name="Knob" Width="13" Height="13" Cursor="Hand" RenderTransformOrigin="0.5,0.5">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border x:Name="KnobBd"
+                                                    CornerRadius="6.5"
+                                                    Background="#F4FAFF"
+                                                    BorderBrush="{DynamicResource Kin.AccentBrush}"
+                                                    BorderThickness="1.8"
+                                                    RenderTransformOrigin="0.5,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform x:Name="KnobScale" ScaleX="1" ScaleY="1" />
+                                                </Border.RenderTransform>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="KnobBd" Property="RenderTransform">
+                                                        <Setter.Value>
+                                                            <ScaleTransform ScaleX="1.15" ScaleY="1.15" />
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Opacity="0" Command="Slider.IncreaseLarge" />
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Implicit Smoked Glass ComboBox -->
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Kin.PrimaryFont}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Margin="2,1" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceActiveBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ComboBox">
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource Kin.WellFillBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Kin.SubtleBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FontFamily" Value="{DynamicResource Kin.PrimaryFont}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource KinKeyboardFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton x:Name="Toggle"
+                                      IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                      Focusable="False"
+                                      ClickMode="Press">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Bd"
+                                            Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                            BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                            BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                            CornerRadius="8"
+                                            Padding="10,5,26,5">
+                                        <Path Data="M0,0 L4,4 L8,0"
+                                              Stroke="{DynamicResource Kin.TextSecondaryBrush}"
+                                              StrokeThickness="1.4"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round"
+                                              HorizontalAlignment="Right"
+                                              VerticalAlignment="Center"
+                                              Margin="0,1,-16,0" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Kin.BorderBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter x:Name="ContentSite"
+                                          IsHitTestVisible="False"
+                                          Content="{TemplateBinding SelectionBoxItem}"
+                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          Margin="10,4,26,4"
+                                          VerticalAlignment="Center"
+                                          HorizontalAlignment="Left" />
+                        <Popup x:Name="Popup"
+                               Placement="Bottom"
+                               IsOpen="{TemplateBinding IsDropDownOpen}"
+                               AllowsTransparency="True"
+                               Focusable="False"
+                               PopupAnimation="Fade">
+                            <Border MinWidth="{TemplateBinding ActualWidth}"
+                                    MaxHeight="240"
+                                    Margin="0,4,0,0"
+                                    Padding="3"
+                                    CornerRadius="10"
+                                    Background="{DynamicResource Kin.SurfaceFallbackBrush}"
+                                    BorderBrush="{DynamicResource Kin.DirectionalRimBrush}"
+                                    BorderThickness="1">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Implicit Slim Translucent ScrollBar -->
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="6" />
+        <Setter Property="MinWidth" Value="6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="Transparent">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border x:Name="ThumbBd" CornerRadius="3" Background="#34FFFFFF" Margin="1,0" />
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ThumbBd" Property="Background" Value="#5CFFFFFF" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter Property="Height" Value="6" />
+                            <Setter Property="MinHeight" Value="6" />
+                            <Setter Property="Width" Value="Auto" />
+                            <Setter Property="MinWidth" Value="0" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Live Status Indicator Dot -->
+    <Style x:Key="KinStatusDotStyle" TargetType="Ellipse">
+        <Setter Property="Width" Value="6" />
+        <Setter Property="Height" Value="6" />
+        <Setter Property="Fill" Value="{DynamicResource Kin.StatusGoodBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Clean Dark Glass Tooltip -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="{DynamicResource Kin.SurfaceFallbackBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Kin.DirectionalRimBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Kin.BorderThickness}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Kin.PrimaryFont}" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Padding" Value="9,5" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{DynamicResource Kin.CapsuleCornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Sleek Glass ContextMenu -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource Kin.SurfaceFallbackBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Kin.DirectionalRimBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Kin.BorderThickness}" />
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Kin.PrimaryFont}" />
+        <Setter Property="FontSize" Value="{DynamicResource Kin.FontSizeBody}" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="10"
+                            Padding="{TemplateBinding Padding}">
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Bd"
+                            Background="Transparent"
+                            CornerRadius="6"
+                            Padding="{TemplateBinding Padding}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="CheckMark"
+                                       Text="✓"
+                                       FontSize="11"
+                                       Margin="0,0,7,0"
+                                       Foreground="{DynamicResource Kin.AccentBrush}"
+                                       Visibility="Collapsed"
+                                       VerticalAlignment="Center" />
+                            <ContentPresenter Grid.Column="1"
+                                              ContentSource="Header"
+                                              VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="Separator">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Margin" Value="6,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="#24FFFFFF" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

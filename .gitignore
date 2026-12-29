@@ -41,6 +41,10 @@ coverage/
 *secret*
 *secrets*
 *token*
+# Shared WPF design tokens are source files.
+!/src/CoreKin.UI.Tokens/
+!/src/CoreKin.UI.Tokens/CoreKin.UI.Tokens.csproj
+!/src/CoreKin.UI.Tokens/ThemeTokens.cs
 *apikey*
 *api_key*
 *.pfx
@@ -64,3 +68,8 @@ kindeck.log
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Design mockups (keep only PNGs referenced by README.md)
+/mockups/*
+!/mockups/PremiumGlass.png
+!/mockups/Choose.png

@@ -9,11 +9,12 @@ using System.Windows.Media.Imaging;
 namespace KinDeck.App.Services;
 
 /// <summary>
-/// Win32 DWM glass chrome, desktop HWND_BOTTOM pinning, cached shell icon extraction, and launch helpers.
+/// Win32 DWM glass chrome, desktop-host ownership &amp; HWND_BOTTOM pinning, cached shell icon extraction, clamping, and launch helpers.
 /// </summary>
 public static class DesktopLayerHelper
 {
     private const int GWL_EXSTYLE = -20;
+    private const int GWLP_HWNDPARENT = -8;
     private const long WS_EX_TOOLWINDOW = 0x00000080L;
 
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
@@ -27,17 +28,51 @@ public static class DesktopLayerHelper
     private const int ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
 
     private const int WM_WINDOWPOSCHANGING = 0x0046;
+    private const int WM_MOVING = 0x0216;
+    private const int WM_EXITSIZEMOVE = 0x0232;
+    private const int SM_XVIRTUALSCREEN = 76;
+    private const int SM_CXVIRTUALSCREEN = 78;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_FRAMECHANGED = 0x0020;
+    private const uint SWP_SHOWWINDOW = 0x0040;
     private static readonly IntPtr HWND_BOTTOM = new(1);
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+    private static readonly IntPtr HWND_NOTOPMOST = new(-2);
+
+    [Flags]
+    public enum SnapEdges
+    {
+        None = 0,
+        Left = 1,
+        Top = 2,
+        Right = 4,
+        Bottom = 8
+    }
+
+    public readonly record struct SnapState(SnapEdges ScreenEdges, SnapEdges SiblingEdges, bool IsDragging);
+
+    private sealed class SnapRegistration
+    {
+        public required Func<IEnumerable<IntPtr>> GetSiblingHwnds { get; init; }
+        public required Action<SnapState> OnSnapChanged { get; init; }
+        public SnapState LastState { get; set; }
+    }
 
     private const uint SHGFI_ICON = 0x000000100;
     private const uint SHGFI_LARGEICON = 0x000000000;
+    private const int MaxIconCacheEntries = 1000;
+    private const double MinVisibleHeaderWidth = 64;
+    private const double MinVisibleHeaderHeight = 24;
+    private const double HeaderStripHeight = 38;
 
-    private static readonly ConcurrentDictionary<string, BitmapSource?> IconCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, BitmapSource> IconCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<IntPtr, bool> AttachedHooks = new();
+    private static readonly ConcurrentDictionary<IntPtr, SnapRegistration> SnapHandlers = new();
+    private static readonly ConcurrentDictionary<IntPtr, bool> PeekModeWindows = new();
 
     public static bool ApplyGlassChrome(IntPtr hwnd, uint tintAbgr = 0x08101B2Bu)
     {
@@ -104,11 +139,120 @@ public static class DesktopLayerHelper
         }
     }
 
-    public static void AttachDesktopBottomHook(IntPtr hwnd)
+    public static IntPtr FindDesktopHostHwnd()
     {
-        var source = HwndSource.FromHwnd(hwnd);
-        source?.AddHook(DesktopBottomWndProc);
+        try
+        {
+            IntPtr progman = FindWindow("Progman", null);
+            if (progman != IntPtr.Zero && FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                return progman;
+
+            IntPtr workerWithIcons = IntPtr.Zero;
+            EnumWindows((topLevel, _) =>
+            {
+                if (FindWindowEx(topLevel, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                {
+                    workerWithIcons = topLevel;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            return workerWithIcons != IntPtr.Zero ? workerWithIcons : progman;
+        }
+        catch
+        {
+            return IntPtr.Zero;
+        }
+    }
+
+    public static void AttachToDesktopLayer(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+
+        IntPtr desktopHost = FindDesktopHostHwnd();
+        if (desktopHost != IntPtr.Zero)
+            SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, desktopHost);
+
+        if (AttachedHooks.TryAdd(hwnd, true))
+        {
+            var source = HwndSource.FromHwnd(hwnd);
+            if (source is not null)
+                source.AddHook(DesktopBottomWndProc);
+            else
+                AttachedHooks.TryRemove(hwnd, out _);
+        }
+
         SendToDesktopBottom(hwnd);
+    }
+
+    public static void RefreshDesktopAttachment(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+
+        IntPtr currentOwner = GetWindowLongPtr(hwnd, GWLP_HWNDPARENT);
+        IntPtr desktopHost = FindDesktopHostHwnd();
+        if (desktopHost != IntPtr.Zero && (currentOwner == IntPtr.Zero || !IsWindow(currentOwner) || currentOwner != desktopHost))
+            SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, desktopHost);
+
+        SendToDesktopBottom(hwnd);
+    }
+
+    public static void RegisterSnapHandler(
+        IntPtr hwnd,
+        Func<IEnumerable<IntPtr>> getSiblingHwnds,
+        Action<SnapState> onSnapChanged)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        SnapHandlers[hwnd] = new SnapRegistration
+        {
+            GetSiblingHwnds = getSiblingHwnds,
+            OnSnapChanged = onSnapChanged
+        };
+    }
+
+    public static void UnregisterSnapHandler(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        SnapHandlers.TryRemove(hwnd, out _);
+    }
+
+    public static void SetPeekMode(IntPtr hwnd, bool peeking)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            if (peeking)
+            {
+                PeekModeWindows[hwnd] = true;
+                SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
+                SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            }
+            else
+            {
+                PeekModeWindows.TryRemove(hwnd, out _);
+                SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                RefreshDesktopAttachment(hwnd);
+            }
+        }
+        catch { }
+    }
+
+    public static void DetachFromDesktopLayer(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            PeekModeWindows.TryRemove(hwnd, out _);
+            UnregisterSnapHandler(hwnd);
+            if (AttachedHooks.TryRemove(hwnd, out _))
+            {
+                var source = HwndSource.FromHwnd(hwnd);
+                source?.RemoveHook(DesktopBottomWndProc);
+            }
+            SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
+        }
+        catch { }
     }
 
     public static void SendToDesktopBottom(IntPtr hwnd)
@@ -117,18 +261,273 @@ public static class DesktopLayerHelper
         SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
+    private static Point TransformFromDevice(IntPtr hwnd, double x, double y)
+    {
+        if (hwnd != IntPtr.Zero)
+        {
+            var source = HwndSource.FromHwnd(hwnd);
+            if (source?.CompositionTarget is { } target)
+                return target.TransformFromDevice.Transform(new Point(x, y));
+        }
+
+        double scale = 96.0 / GetDpiSafe(hwnd);
+        return new Point(x * scale, y * scale);
+    }
+
+    public static Point GetCursorPositionDips(IntPtr hwnd)
+    {
+        try
+        {
+            if (GetCursorPos(out POINT pt))
+                return TransformFromDevice(hwnd, pt.X, pt.Y);
+        }
+        catch { }
+        return default;
+    }
+
+    public static bool TryGetMonitorWorkAreaDips(IntPtr hwnd, out Rect workAreaDips)
+    {
+        workAreaDips = Rect.Empty;
+        if (hwnd == IntPtr.Zero) return false;
+        try
+        {
+            if (!GetWindowRect(hwnd, out RECT rc)) return false;
+            IntPtr hMon = MonitorFromRect(ref rc, MONITOR_DEFAULTTONEAREST);
+            if (hMon == IntPtr.Zero) return false;
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(hMon, ref mi)) return false;
+            Point topLeft = TransformFromDevice(hwnd, mi.rcWork.Left, mi.rcWork.Top);
+            Point bottomRight = TransformFromDevice(hwnd, mi.rcWork.Right, mi.rcWork.Bottom);
+            workAreaDips = new Rect(topLeft, bottomRight);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static uint GetDpiSafe(IntPtr hwnd)
+    {
+        try
+        {
+            uint dpi = GetDpiForWindow(hwnd);
+            return dpi > 0 ? dpi : 96u;
+        }
+        catch
+        {
+            return 96u;
+        }
+    }
+
+    private static int ScalePx(IntPtr hwnd, int basePx) =>
+        (int)Math.Round(basePx * (GetDpiSafe(hwnd) / 96.0));
+
     private static IntPtr DesktopBottomWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
         {
-            var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-            if ((wp.flags & SWP_NOZORDER) == 0 && wp.hwndInsertAfter != HWND_BOTTOM)
+            if (!PeekModeWindows.ContainsKey(hwnd))
             {
-                wp.hwndInsertAfter = HWND_BOTTOM;
-                Marshal.StructureToPtr(wp, lParam, false);
+                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+                if ((wp.flags & SWP_NOZORDER) == 0 && wp.hwndInsertAfter != HWND_BOTTOM)
+                {
+                    wp.hwndInsertAfter = HWND_BOTTOM;
+                    Marshal.StructureToPtr(wp, lParam, false);
+                }
             }
         }
+        else if (msg == WM_MOVING && lParam != IntPtr.Zero && SnapHandlers.TryGetValue(hwnd, out var reg))
+        {
+            HandleMovingSnap(hwnd, lParam, reg);
+        }
+        else if (msg == WM_EXITSIZEMOVE && SnapHandlers.TryGetValue(hwnd, out var exitReg))
+        {
+            var settled = new SnapState(exitReg.LastState.ScreenEdges, exitReg.LastState.SiblingEdges, IsDragging: false);
+            exitReg.LastState = settled;
+            exitReg.OnSnapChanged(settled);
+        }
         return IntPtr.Zero;
+    }
+
+    private static void HandleMovingSnap(IntPtr hwnd, IntPtr lParam, SnapRegistration reg)
+    {
+        try
+        {
+            RECT rc = Marshal.PtrToStructure<RECT>(lParam);
+            int w = rc.Right - rc.Left;
+            int h = rc.Bottom - rc.Top;
+
+            int snapPx = ScalePx(hwnd, 18);
+            int siblingGapPx = ScalePx(hwnd, 8);
+
+            SnapEdges screenEdges = SnapEdges.None;
+            SnapEdges siblingEdges = SnapEdges.None;
+
+            IntPtr hMon = MonitorFromRect(ref rc, MONITOR_DEFAULTTONEAREST);
+            if (hMon != IntPtr.Zero)
+            {
+                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(hMon, ref mi))
+                {
+                    RECT work = mi.rcWork;
+                    int vLeft = GetSystemMetrics(SM_XVIRTUALSCREEN);
+                    int vRight = vLeft + Math.Max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
+                    bool isLeftmost = work.Left <= vLeft + 4;
+                    bool isRightmost = work.Right >= vRight - 4;
+
+                    if (rc.Left <= work.Left + snapPx && (rc.Left >= work.Left - snapPx || isLeftmost))
+                    {
+                        rc.Left = work.Left;
+                        rc.Right = rc.Left + w;
+                        screenEdges |= SnapEdges.Left;
+                    }
+                    else if (rc.Right >= work.Right - snapPx && (rc.Right <= work.Right + snapPx || isRightmost))
+                    {
+                        rc.Right = work.Right;
+                        rc.Left = rc.Right - w;
+                        screenEdges |= SnapEdges.Right;
+                    }
+
+                    if (Math.Abs(rc.Top - work.Top) <= snapPx)
+                    {
+                        rc.Top = work.Top;
+                        rc.Bottom = rc.Top + h;
+                        screenEdges |= SnapEdges.Top;
+                    }
+                    else if (Math.Abs(rc.Bottom - work.Bottom) <= snapPx)
+                    {
+                        rc.Bottom = work.Bottom;
+                        rc.Top = rc.Bottom - h;
+                        screenEdges |= SnapEdges.Bottom;
+                    }
+                }
+            }
+
+            bool snappedX = (screenEdges & (SnapEdges.Left | SnapEdges.Right)) != 0;
+            bool snappedY = (screenEdges & (SnapEdges.Top | SnapEdges.Bottom)) != 0;
+
+            if (!snappedX || !snappedY)
+            {
+                foreach (IntPtr sibHwnd in reg.GetSiblingHwnds())
+                {
+                    if (sibHwnd == IntPtr.Zero || sibHwnd == hwnd) continue;
+                    if (!GetWindowRect(sibHwnd, out RECT sib)) continue;
+
+                    bool overlapY = rc.Bottom >= sib.Top - snapPx && rc.Top <= sib.Bottom + snapPx;
+                    bool overlapX = rc.Right >= sib.Left - snapPx && rc.Left <= sib.Right + snapPx;
+
+                    if (!snappedX && overlapY)
+                    {
+                        if (Math.Abs(rc.Left - (sib.Right + siblingGapPx)) <= snapPx)
+                        {
+                            rc.Left = sib.Right + siblingGapPx;
+                            rc.Right = rc.Left + w;
+                            siblingEdges |= SnapEdges.Left;
+                            snappedX = true;
+                        }
+                        else if (Math.Abs(rc.Right - (sib.Left - siblingGapPx)) <= snapPx)
+                        {
+                            rc.Right = sib.Left - siblingGapPx;
+                            rc.Left = rc.Right - w;
+                            siblingEdges |= SnapEdges.Right;
+                            snappedX = true;
+                        }
+                        else if (Math.Abs(rc.Left - sib.Left) <= snapPx)
+                        {
+                            rc.Left = sib.Left;
+                            rc.Right = rc.Left + w;
+                            siblingEdges |= SnapEdges.Left;
+                            snappedX = true;
+                        }
+                        else if (Math.Abs(rc.Right - sib.Right) <= snapPx)
+                        {
+                            rc.Right = sib.Right;
+                            rc.Left = rc.Right - w;
+                            siblingEdges |= SnapEdges.Right;
+                            snappedX = true;
+                        }
+                    }
+
+                    if (!snappedY && overlapX)
+                    {
+                        if (Math.Abs(rc.Top - (sib.Bottom + siblingGapPx)) <= snapPx)
+                        {
+                            rc.Top = sib.Bottom + siblingGapPx;
+                            rc.Bottom = rc.Top + h;
+                            siblingEdges |= SnapEdges.Top;
+                            snappedY = true;
+                        }
+                        else if (Math.Abs(rc.Bottom - (sib.Top - siblingGapPx)) <= snapPx)
+                        {
+                            rc.Bottom = sib.Top - siblingGapPx;
+                            rc.Top = rc.Bottom - h;
+                            siblingEdges |= SnapEdges.Bottom;
+                            snappedY = true;
+                        }
+                        else if (Math.Abs(rc.Top - sib.Top) <= snapPx)
+                        {
+                            rc.Top = sib.Top;
+                            rc.Bottom = rc.Top + h;
+                            siblingEdges |= SnapEdges.Top;
+                            snappedY = true;
+                        }
+                        else if (Math.Abs(rc.Bottom - sib.Bottom) <= snapPx)
+                        {
+                            rc.Bottom = sib.Bottom;
+                            rc.Top = rc.Bottom - h;
+                            siblingEdges |= SnapEdges.Bottom;
+                            snappedY = true;
+                        }
+                    }
+
+                    if (snappedX && snappedY) break;
+                }
+            }
+
+            Marshal.StructureToPtr(rc, lParam, false);
+
+            var state = new SnapState(screenEdges, siblingEdges, IsDragging: true);
+            if (state != reg.LastState)
+            {
+                reg.LastState = state;
+                reg.OnSnapChanged(state);
+            }
+        }
+        catch { }
+    }
+
+    public static (double Left, double Top) ClampToVisibleDesktop(double left, double top, double width, double height)
+    {
+        double vLeft = SystemParameters.VirtualScreenLeft;
+        double vTop = SystemParameters.VirtualScreenTop;
+        double vRight = vLeft + SystemParameters.VirtualScreenWidth;
+        double vBottom = vTop + SystemParameters.VirtualScreenHeight;
+
+        double maxLeft = Math.Max(vLeft, vRight - Math.Min(width, vRight - vLeft));
+        double maxTop = Math.Max(vTop, vBottom - Math.Min(height, vBottom - vTop));
+
+        left = Math.Clamp(left, vLeft, maxLeft);
+        top = Math.Clamp(top, vTop, maxTop);
+
+        return (left, top);
+    }
+
+    public static bool TryGetCachedIcon(string path, out BitmapSource? icon)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && IconCache.TryGetValue(path, out var cached))
+        {
+            icon = cached;
+            return true;
+        }
+        icon = null;
+        return false;
+    }
+
+    public static void InvalidateIcon(string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+            IconCache.TryRemove(path, out _);
     }
 
     public static BitmapSource? ExtractIcon(string path)
@@ -164,24 +563,55 @@ public static class DesktopLayerHelper
             result = null;
         }
 
-        IconCache[path] = result;
+        if (result is not null)
+        {
+            if (IconCache.Count >= MaxIconCacheEntries)
+                IconCache.Clear();
+            IconCache[path] = result;
+        }
+
         return result;
     }
 
-    public static void LaunchTarget(string path, string? args = null, bool asAdmin = false)
+    public static bool LaunchTarget(string path, string? args = null, bool asAdmin = false)
     {
-        if (string.IsNullOrWhiteSpace(path)) return;
+        if (string.IsNullOrWhiteSpace(path)) return false;
         try
         {
+            string? workingDir = Directory.Exists(path)
+                ? path
+                : (File.Exists(path) ? Path.GetDirectoryName(path) : null);
+
             var psi = new ProcessStartInfo(path)
             {
-                UseShellExecute = true,
-                Arguments = args ?? string.Empty
+                UseShellExecute = true
             };
-            if (asAdmin) psi.Verb = "runas";
+            if (!string.IsNullOrWhiteSpace(args))
+                psi.Arguments = args;
+            if (!string.IsNullOrEmpty(workingDir))
+                psi.WorkingDirectory = workingDir;
+            if (asAdmin)
+                psi.Verb = "runas";
+
             Process.Start(psi);
+            return true;
         }
-        catch { }
+        catch
+        {
+            if (!asAdmin)
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"")
+                    {
+                        UseShellExecute = true
+                    });
+                    return true;
+                }
+                catch { }
+            }
+            return false;
+        }
     }
 
     public static void RevealInExplorer(string path)
@@ -193,6 +623,21 @@ public static class DesktopLayerHelper
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
         }
         catch { }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -250,6 +695,30 @@ public static class DesktopLayerHelper
     private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
     private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parentHandle, IntPtr childAfter, string? lpszClass, string? lpszWindow);
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromRect(ref RECT lprc, uint dwFlags);
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);

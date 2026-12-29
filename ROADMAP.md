@@ -2,6 +2,14 @@
 
 This roadmap tracks the evolution of **KinBar**, our AV-friendly, modular frosted-glass taskbar for Windows, designed to share visual tokens and UX patterns with future **KinDeck** desktop fences.
 
+## KinBridge Suite Roadmap (Planned)
+
+Cross-app features spanning **KinBridge**, **KinBar**, and **KinDeck** over `KinBridgeNode` named-pipe IPC:
+
+- **Synchronized Workspaces / Modes** — Define named modes (e.g., *Work*, *Focus*, *Gaming*, *Coding*) inside KinBridge and broadcast `workspace.activate` to switch KinBar layout/quiet mode and KinDeck fence visibility or side-tab roll-up together.
+- **Unified Command Palette** — Upgrade KinBar's quick launcher to search Start Menu apps, clipboard/notes, **and** KinDeck fences, tabs, and portal items alongside instant suite actions.
+- **Drag-to-Fence / Cross-App Routing & 1-Click Suite Backup** — Route files, URLs, or clipboard items from KinBar directly into KinDeck fences/tabs, plus export/import atomic suite config backups (`.kinbundle`) across all three apps.
+
 ## v0.5.0 — KinBar Fusion
 
 - Unified and Floating layouts with adjustable gaps, automatic centring and wrapping.

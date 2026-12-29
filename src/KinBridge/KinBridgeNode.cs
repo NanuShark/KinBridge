@@ -47,6 +47,10 @@ public sealed class KinBridgeNode : IDisposable
         PropertyNameCaseInsensitive = true,
         WriteIndented = true
     };
+    private static readonly JsonSerializerOptions CompactJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
 
     private readonly string _appId;
     private readonly string _displayName;
@@ -67,6 +71,7 @@ public sealed class KinBridgeNode : IDisposable
     public bool IsRunning => _cts is { IsCancellationRequested: false };
 
     public event EventHandler<KinBridgeMessage>? MessageReceived;
+    public event EventHandler<Exception>? PipeError;
 
     public KinBridgeNode(
         string appId,
@@ -227,13 +232,13 @@ public sealed class KinBridgeNode : IDisposable
 
         try
         {
-            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous);
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(Math.Max(50, timeoutMs));
             await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
 
             var msg = new KinBridgeMessage(1, _appId, topic, payloadJson, DateTimeOffset.UtcNow);
-            string line = JsonSerializer.Serialize(msg, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }) + "\n";
+            string line = JsonSerializer.Serialize(msg, CompactJsonOptions) + "\n";
             byte[] bytes = Encoding.UTF8.GetBytes(line);
             await client.WriteAsync(bytes, timeoutCts.Token).ConfigureAwait(false);
             await client.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -279,8 +284,9 @@ public sealed class KinBridgeNode : IDisposable
             {
                 break;
             }
-            catch
+            catch (Exception ex)
             {
+                try { PipeError?.Invoke(this, ex); } catch { }
                 try { await Task.Delay(150, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
             }
@@ -297,7 +303,7 @@ public sealed class KinBridgeNode : IDisposable
             PipeDirection.In,
             NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous);
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
     private void WritePeerManifest()
     {

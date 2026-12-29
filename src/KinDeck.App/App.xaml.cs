@@ -9,6 +9,7 @@ namespace KinDeck.App;
 
 public partial class App : Application
 {
+    private static string AppVersion => typeof(App).Assembly.GetName().Version!.ToString(3);
     private const string MutexName = @"Local\CoreKin.KinDeck.SingleInstance";
 
     private Mutex? _singleInstanceMutex;
@@ -26,7 +27,7 @@ public partial class App : Application
             _singleInstanceMutex.Dispose();
             _singleInstanceMutex = null;
             // Signal the running instance to toggle fence visibility via KinBridge.
-            using var pingNode = new KinBridgeNode("kindeck-launcher", "KinDeck Launcher", "0.5.2");
+            using var pingNode = new KinBridgeNode("kindeck-launcher", "KinDeck Launcher", AppVersion);
             _ = pingNode.SendAsync(KinBridgeAppIds.KinDeck, KinBridgeTopics.FencesToggle).GetAwaiter().GetResult();
             Shutdown(0);
             return;
@@ -37,7 +38,7 @@ public partial class App : Application
         _bridge = new KinBridgeNode(
             KinBridgeAppIds.KinDeck,
             "KinDeck",
-            typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.5.2",
+            AppVersion,
             ["fences.manage", "theme.receive"]);
 
         _coordinator = new FenceCoordinator(persistence, themeManager, _bridge);
@@ -46,6 +47,10 @@ public partial class App : Application
         _tray = new KinDeckTrayService(
             () => _coordinator.CreateNewFence(),
             () => _coordinator.CreateNewPortalFence(),
+            () => _coordinator.TogglePeek(),
+            () => _coordinator.OpenRulesWindow(),
+            () => _coordinator.Config.DoubleClickDesktopToToggle,
+            () => _coordinator.ToggleDoubleClickDesktop(),
             () => _coordinator.ToggleVisibility(),
             () => _coordinator.ToggleLockAll(),
             () => _coordinator.SyncThemeFromBridge(),

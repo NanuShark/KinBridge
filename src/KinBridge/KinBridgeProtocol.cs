@@ -14,6 +14,7 @@ public static class KinBridgeTopics
     public const string FencesHide = "fences.hide";
     public const string FencesCreate = "fences.create";
     public const string FencesState = "fences.state";
+    public const string RequestExit = "app.exit";
     public const string Ping = "bridge.ping";
 }
 
@@ -42,7 +43,8 @@ public sealed record KinSharedThemeState(
     bool ReactiveLight,
     bool CircadianGlass,
     string UpdatedByApp,
-    DateTimeOffset UpdatedUtc);
+    DateTimeOffset UpdatedUtc,
+    int? CornerRadius = null);
 
 public sealed record KinFencesStatePayload(
     int FenceCount,

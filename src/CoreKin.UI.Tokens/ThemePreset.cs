@@ -1,0 +1,16 @@
+namespace CoreKin.UI.Tokens;
+
+/// <summary>
+/// Built-in CoreKin visual presets shared by KinBar and future KinDeck desktop fences.
+/// </summary>
+public enum ThemePreset
+{
+    FrostedObsidian = 0,
+    StudioMissionControl = 1,
+    AdaptiveGlass = 2,
+    PremiumGlass = 3,
+    MidnightEmber = 4,
+    EmeraldCanopy = 5,
+    RoseQuartz = 6,
+    SolarDaylight = 7
+}

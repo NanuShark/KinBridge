@@ -12,6 +12,7 @@ public sealed class KinBarConfig
     public int ClipboardRetentionMinutes { get; set; }
     public bool? ShowClockSeconds { get; set; }
     public bool? ShowLiveStatusDots { get; set; }
+    public int? StudioRadius { get; set; }
     public int GlassOpacity { get; set; } = 8;
     public bool WallpaperEdges { get; set; } = true;
     public bool ReactiveLight { get; set; } = true;
@@ -19,6 +20,8 @@ public sealed class KinBarConfig
     public bool CircadianGlass { get; set; }
     public bool PanelTilt { get; set; }
     public bool DynamicGlass { get; set; } = true;
+    public bool ShowVolumeHud { get; set; } = true;
+    public bool HideWindowsVolumeOsd { get; set; } = true;
     public int BarHeight { get; set; } = 52;
     public string GlassAccent { get; set; } = "#80E6FF";
     public string LaunchMotion { get; set; } = "Spin";
@@ -33,6 +36,7 @@ public sealed class KinBarConfig
     {
         manager.ClockSecondsOverride = ShowClockSeconds;
         manager.LiveStatusDotsOverride = ShowLiveStatusDots;
+        manager.StudioRadius = StudioRadius;
         manager.GlassOpacity = GlassOpacity;
         manager.WallpaperEdges = WallpaperEdges;
         manager.ReactiveLight = ReactiveLight;

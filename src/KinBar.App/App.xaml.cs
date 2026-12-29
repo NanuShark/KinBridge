@@ -85,7 +85,7 @@ public partial class App : Application
             _persistence = new LayoutPersistenceService();
             bool firstRun = !File.Exists(_persistence.ConfigFilePath);
             Windows.SetupWindow? setup = null;
-            if ((firstRun || showSetup) && !e.Args.Any(arg => arg.StartsWith("--exit-after-ms=", StringComparison.Ordinal)))
+            if ((!UserInstall.IsWindowsInstall && (firstRun || showSetup)) && !e.Args.Any(arg => arg.StartsWith("--exit-after-ms=", StringComparison.Ordinal)))
             {
                 setup = new Windows.SetupWindow();
                 if (previewOnly) setup.PreviewOnly();
@@ -123,7 +123,7 @@ public partial class App : Application
                 KinBridgeAppIds.KinBar,
                 "KinBar",
                 typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.5.2",
-                ["theme.publish", "fences.control"]);
+                ["theme.publish", "theme.receive", "fences.control"]);
             _trayHost = new TrayHostService(_iconCache);
 
             var registry = new WidgetPackRegistry();
@@ -173,6 +173,9 @@ public partial class App : Application
                 () => _coordinator.CycleTheme(),
                 () => _coordinator.RelinkAllWidgets(),
                 () => Shutdown(0),
+                () => config.SafePreviewMode,
+                _coordinator.SetSafePreviewMode,
+                () => _persistence.IsTemporary,
                 () => _coordinator.OpenHomeOverview(),
                 configFolder: dataDir,
                 restartApp: () =>

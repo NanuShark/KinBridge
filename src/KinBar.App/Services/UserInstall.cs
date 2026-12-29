@@ -8,6 +8,10 @@ public static class UserInstall
 {
     private const string AppName = "KinBar.App";
 
+    public static bool IsWindowsInstall =>
+        File.Exists(Path.Combine(AppContext.BaseDirectory, ".kinbridge-install")) ||
+        File.Exists(Path.Combine(AppContext.BaseDirectory, ".standalone-install"));
+
     public static string InstallDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Programs", "KinBar", typeof(App).Module.ModuleVersionId.ToString("N"));

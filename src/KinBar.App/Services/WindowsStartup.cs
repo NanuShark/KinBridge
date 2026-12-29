@@ -39,7 +39,11 @@ public static class WindowsStartup
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         bool registered = Read(key);
         if (enabled)
-            key.SetValue(ValueName, LaunchCommand(UserInstall.InstallDirectory, AppContext.BaseDirectory), RegistryValueKind.String);
+        {
+            var location = UserInstall.IsWindowsInstall
+                ? AppContext.BaseDirectory : UserInstall.InstallDirectory;
+            key.SetValue(ValueName, LaunchCommand(location, AppContext.BaseDirectory), RegistryValueKind.String);
+        }
         else if (registered)
             key.DeleteValue(ValueName, throwOnMissingValue: false);
     }

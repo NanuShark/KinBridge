@@ -10,7 +10,7 @@
         Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True"
-        Width="404"
+        Width="432"
         SizeToContent="Height"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
@@ -77,13 +77,20 @@
                     CornerRadius="11"
                     Padding="3"
                     Margin="0,0,0,14">
-                <UniformGrid x:Name="SettingsTabs" Rows="1" Columns="5">
-                    <Button Content="Home" Tag="Home" Style="{StaticResource KinPillButtonStyle}" Padding="1,6" FontSize="11.5" Click="OnSettingsTabClick"/>
-                    <Button x:Name="TabLayoutBtn" Content="Layout" Tag="Layout" Style="{StaticResource KinPillButtonStyle}" Padding="6,6" Margin="0,0,2,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                    <Button x:Name="TabAppearanceBtn" Content="Appearance" Tag="Appearance" Style="{StaticResource KinPillButtonStyle}" Padding="6,6" Margin="1,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                    <Button x:Name="TabWidgetsBtn" Content="Widgets" Tag="Widgets" Style="{StaticResource KinPillButtonStyle}" Padding="6,6" Margin="1,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                    <Button x:Name="TabSystemBtn" Content="System" Tag="System" Style="{StaticResource KinPillButtonStyle}" Padding="6,6" Margin="2,0,0,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                </UniformGrid>
+                <Grid x:Name="SettingsTabs">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1.12*"/>
+                        <ColumnDefinition Width="1.65*"/>
+                        <ColumnDefinition Width="1.27*"/>
+                        <ColumnDefinition Width="1.1*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Content="Home" Tag="Home" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" FontSize="11.5" Click="OnSettingsTabClick"/>
+                    <Button Grid.Column="1" x:Name="TabLayoutBtn" Content="Layout" Tag="Layout" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="0,0,2,0" FontSize="11.5" Click="OnSettingsTabClick" />
+                    <Button Grid.Column="2" x:Name="TabAppearanceBtn" Content="Appearance" Tag="Appearance" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="1,0" FontSize="11.5" Click="OnSettingsTabClick" />
+                    <Button Grid.Column="3" x:Name="TabWidgetsBtn" Content="Widgets" Tag="Widgets" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="1,0" FontSize="11.5" Click="OnSettingsTabClick" />
+                    <Button Grid.Column="4" x:Name="TabSystemBtn" Content="System" Tag="System" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="2,0,0,0" FontSize="11.5" Click="OnSettingsTabClick" />
+                </Grid>
             </Border>
 
             <!-- Scrollable Tab Content -->
@@ -111,7 +118,7 @@
                                     <Button x:Name="PreviewBtn" Content="Preview" Style="{StaticResource KinPillButtonStyle}" Margin="0,0,4,0" Click="OnPreview" />
                                     <Button x:Name="ReplaceBtn" Content="Replacement" Style="{StaticResource KinPillButtonStyle}" Margin="4,0,0,0" Click="OnReplace" />
                                 </UniformGrid>
-                                <TextBlock Text="Replacement hides Windows taskbars for this session. Choose Preview or press Ctrl+Alt+Shift+K to restore." FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                <TextBlock Text="Preview keeps the Windows taskbar visible. Replacement hides it for this session. Press Ctrl+Alt+Shift+K to restore it." FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Kin.TextMutedBrush}" />
                                 <Button x:Name="DisplayBtn" Style="{StaticResource KinPillButtonStyle}" Click="CycleDisplay" Margin="0,10,0,0" />
                             </StackPanel>
                         </Border>

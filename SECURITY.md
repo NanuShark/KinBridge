@@ -1,0 +1,35 @@
+# Security Policy
+
+## Supported Versions
+
+Security fixes are targeted at the latest release on Windows 10 (build 19041+) and Windows 11 x64:
+
+| Product | Supported Version |
+| --- | --- |
+| KinBridge | `1.0.x Beta` |
+| KinBar | `0.5.x` |
+| KinDeck | `0.1.x` |
+
+## Reporting a Vulnerability
+
+**Please do not open a public GitHub issue for security vulnerabilities.**
+
+Instead, report suspected vulnerabilities privately using **GitHub Private Vulnerability Reporting** on `NanuShark/kinbridge` (*Security → Advisories → Report a vulnerability*).
+
+When reporting, please include:
+- Affected app and exact version (`KinBridge`, `KinBar`, or `KinDeck`).
+- Windows version/build (e.g., Windows 10 22H2 build 19045, Windows 11 24H2).
+- Clear reproduction steps or a minimal proof of concept.
+- Potential impact (e.g., privilege escalation, update verification bypass, IPC spoofing, data exposure).
+
+## Security Architecture & Guarantees
+
+KinBridge is built to remain AV-friendly and strictly scoped to the signed-in Windows user:
+
+- **No injection or global input hooks:** Zero DLL injection, `explorer.exe` patching, `Winlogon\Shell` edits, `WH_KEYBOARD_LL` / `WH_MOUSE_LL` global hooks, or kernel drivers.
+- **Scoped local IPC:** `KinBridgeNode` named pipes run with `PipeOptions.CurrentUserOnly` on both server and client streams to prevent cross-user pipe squatting.
+- **Update verification:** Online updates query `NanuShark/kinbridge` on GitHub, enforce canonical download hosts and exact byte length, verify the published SHA-256 digest, and require a valid Windows Authenticode signature matching the running `KinBridge` leaf certificate (rejecting self-signed and local test certificates). Rotating the signing certificate requires a manual upgrade.
+- **Staged install locking:** During install/update execution, `KinBridge` holds a read-share handle across final verification and process launch to prevent TOCTOU tampering.
+- **WebView2 sandboxing:** The manager UI loads solely from a mapped virtual host (`https://kinbridge.local`) with a strict CSP, disabled devtools/context menus/host objects, blocked external navigation, and HTML escaping on dynamic fields.
+- **Clipboard privacy:** KinBar's clipboard history stays strictly in memory (max 15 items, never written to disk) and honors Windows clipboard privacy flags used by password managers.
+- **No embedded secrets:** Source releases contain no API keys, tokens, or signing keys.

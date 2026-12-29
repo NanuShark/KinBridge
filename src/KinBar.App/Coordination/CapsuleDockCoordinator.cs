@@ -144,9 +144,9 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
         _circadianTimer.Tick += (_, _) =>
         {
-            if (_config.CircadianGlass && _config.ActiveTheme == ThemePreset.PremiumGlass)
+            if (_config.CircadianGlass && ThemeManager.IsLivingGlass(_config.ActiveTheme))
             {
-                _themeManager.ApplyTheme(ThemePreset.PremiumGlass);
+                _themeManager.ApplyTheme(_config.ActiveTheme);
             }
         };
 
@@ -182,6 +182,12 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
     public void Initialize()
     {
+        if (_kinBridge != null)
+        {
+            _kinBridge.MessageReceived += OnManagerMessage;
+            if (_kinBridge.LoadSharedTheme() is { UpdatedByApp: "kinstudio" } saved)
+                ApplyStudioTheme(saved);
+        }
         // Keep a message target for Explorer, display and wallpaper changes even with no unified rail.
         new System.Windows.Interop.WindowInteropHelper(_linkedDock).EnsureHandle();
         _appBarService.Configure(_config.SafePreviewMode, _config.DockEdge, BarHeightPx + SafePreviewMarginPx);
@@ -190,14 +196,22 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
         _center.Changed += SyncAiVisibility;
         _center.Start();
-        _volumeMonitor.VolumeChanged += snap => Application.Current.Dispatcher.InvokeAsync(() => _centerView?.ShowVolumeTakeover(snap));
+        _volumeMonitor.VolumeChanged += snap => Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            if (!_config.ShowVolumeHud) return;
+            if (_config.HideWindowsVolumeOsd)
+                NativeVolumeOsdSuppressor.ScheduleHide();
+            _centerView?.ShowVolumeTakeover(snap);
+        });
         _volumeMonitor.Start();
+        if (_config.HideWindowsVolumeOsd)
+            NativeVolumeOsdSuppressor.Start();
         SyncCircadianTimer();
         ApplyBarHeight();
         ApplyDynamicGlassState(_windowTracker.HasMaximizedWindow);
         _pinTimer.Tick += CheckWindowsPins;
         CheckWindowsPins(null, EventArgs.Empty);
-        PublishSharedTheme();
+        if (_kinBridge?.LoadSharedTheme()?.UpdatedByApp != "kinstudio") PublishSharedTheme();
         var activeIds = _registry.ResolveActiveWidgets(_config).Select(w => w.Id);
         _log($"Initialized {(_config.UsesIslands ? "floating" : "unified")} bar ({string.Join(", ", activeIds)}) | SafePreviewMode={_config.SafePreviewMode} | Theme={_config.ActiveTheme} | Corin={_config.CorinIntegrationEnabled} | PinnedApps={_config.PinnedApps.Count}");
     }
@@ -225,9 +239,44 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _log($"Theme switched to {preset}");
     }
 
+    private void OnManagerMessage(object? sender, KinBridgeMessage message)
+    {
+        if (message.FromApp != "kinstudio") return;
+        Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            if (message.Topic == KinBridgeTopics.RequestExit) _exitRequested();
+            else if (message.Topic == KinBridgeTopics.ThemeSync && _kinBridge?.LoadSharedTheme() is { UpdatedByApp: "kinstudio" } state)
+            {
+                ApplyStudioTheme(state);
+                PositionAllWindows();
+                _settingsFlyout?.RefreshMode();
+            }
+        });
+    }
+
+    private void ApplyStudioTheme(KinSharedThemeState theme)
+    {
+        if (!Enum.TryParse<ThemePreset>(theme.ActiveTheme, ignoreCase: true, out var preset))
+            preset = ThemePreset.PremiumGlass;
+
+        _config.ActiveTheme = preset;
+        _config.GlassOpacity = Math.Clamp(theme.GlassOpacity, 4, 95);
+        _config.GlassAccent = string.IsNullOrWhiteSpace(theme.GlassAccent) ? _config.GlassAccent : theme.GlassAccent;
+        _config.WallpaperEdges = theme.WallpaperEdges;
+        _config.ReactiveLight = theme.ReactiveLight;
+        _config.CircadianGlass = theme.CircadianGlass;
+        _config.StudioRadius = theme.CornerRadius is int r ? Math.Clamp(r, 0, 30) : null;
+        _config.ApplyGlassOptions(_themeManager);
+        _themeManager.ApplyTheme(_config.ActiveTheme);
+        SyncCircadianTimer();
+        ApplyDynamicGlassState(_windowTracker.HasMaximizedWindow, reapplyTheme: false);
+        _persistence.Save(_config);
+    }
+
     private void PublishSharedTheme()
     {
-        if (_kinBridge is null) return;
+        if (_kinBridge is null || _persistence.IsTemporary) return;
         var state = new KinSharedThemeState(
             ActiveTheme: _config.ActiveTheme.ToString(),
             GlassOpacity: _config.GlassOpacity,
@@ -236,7 +285,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
             ReactiveLight: _config.ReactiveLight,
             CircadianGlass: _config.CircadianGlass,
             UpdatedByApp: KinBridgeAppIds.KinBar,
-            UpdatedUtc: DateTimeOffset.UtcNow);
+            UpdatedUtc: DateTimeOffset.UtcNow, CornerRadius: _config.StudioRadius);
         _ = _kinBridge.PublishSharedThemeAsync(state);
     }
 
@@ -253,6 +302,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         string[] candidates =
         [
             Path.Combine(baseDir, "KinDeck.App.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinDeck", "KinBridge", "KinDeck.App.exe"),
             Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\KinDeck.App\bin\Release\net11.0-windows\KinDeck.App.exe")),
             Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\KinDeck.App\bin\Debug\net11.0-windows\KinDeck.App.exe"))
         ];
@@ -277,7 +327,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
     private void SyncCircadianTimer()
     {
-        bool shouldRun = _config.CircadianGlass && _config.ActiveTheme == ThemePreset.PremiumGlass;
+        bool shouldRun = _config.CircadianGlass && ThemeManager.IsLivingGlass(_config.ActiveTheme);
         if (shouldRun && !_circadianTimer.IsEnabled) _circadianTimer.Start();
         else if (!shouldRun && _circadianTimer.IsEnabled) _circadianTimer.Stop();
     }
@@ -297,7 +347,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
     private void ApplyDynamicGlassState(bool hasMaximized, bool reapplyTheme = true)
     {
         if (_disposed) return;
-        bool dynamicOn = _config.DynamicGlass && _config.ActiveTheme == ThemePreset.PremiumGlass;
+        bool dynamicOn = _config.DynamicGlass && ThemeManager.IsLivingGlass(_config.ActiveTheme);
         if (dynamicOn)
         {
             _themeManager.DynamicOpacityOffset = hasMaximized ? -8 : -18;
@@ -308,12 +358,12 @@ public sealed class CapsuleDockCoordinator : IDisposable
             _themeManager.DynamicOpacityOffset = 0;
             _currentAcrylicTint = 0x04101B2Bu;
         }
-        if (_config.ActiveTheme == ThemePreset.PremiumGlass)
+        if (ThemeManager.IsLivingGlass(_config.ActiveTheme))
         {
             if (reapplyTheme)
             {
                 _config.ApplyGlassOptions(_themeManager);
-                _themeManager.ApplyTheme(ThemePreset.PremiumGlass);
+                _themeManager.ApplyTheme(_config.ActiveTheme);
             }
             DwmGlassHelper.UpdateAcrylicTint(_linkedDock.Hwnd, _currentAcrylicTint);
             foreach (CapsuleWindow fw in _floatingWindows.Values)
@@ -1446,6 +1496,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (_kinBridge != null) _kinBridge.MessageReceived -= OnManagerMessage;
         RestoreTaskbar();
         if (_layoutSave.IsEnabled)
         {
@@ -1455,6 +1506,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _pinTimer.Stop();
         _circadianTimer.Stop();
         _aiDashboard?.Close();
+        NativeVolumeOsdSuppressor.Stop();
         _volumeMonitor.Dispose();
         _center.Changed -= SyncAiVisibility;
         _center.Dispose();

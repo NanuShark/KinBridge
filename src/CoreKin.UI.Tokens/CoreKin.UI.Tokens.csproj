@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>CoreKin.UI.Tokens</AssemblyName>
+    <RootNamespace>CoreKin.UI.Tokens</RootNamespace>
+    <Description>Shared CoreKin glass design tokens and theme engine for KinBar and future KinDeck desktop fences.</Description>
+  </PropertyGroup>
+</Project>

@@ -6,147 +6,149 @@ using WinForms = System.Windows.Forms;
 
 namespace KinBar.App.Services;
 
-/// <summary>
-/// System tray companion icon with single-click open, sleek dark menu chrome, and upgraded controls.
-/// </summary>
 public sealed class TrayIconService : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
+    private readonly WinForms.ContextMenuStrip _menu;
+    private readonly Font _font = new("Segoe UI", 10f);
     private readonly Icon _trayIcon;
     private bool _disposed;
 
     public TrayIconService(
-        Action openDrawer,
-        Action openSettings,
-        Action cycleTheme,
-        Action relinkAll,
-        Action exitApp,
-        Action? openHomeOverview = null,
-        string? configFolder = null,
-        Action? restartApp = null,
-        Action? toggleKinDeck = null)
+        Action openDrawer, Action openSettings, Action cycleTheme, Action relinkAll, Action exitApp,
+        Func<bool> preview, Action<bool> setPreview, Func<bool> trial,
+        Action? openHomeOverview = null, string? configFolder = null,
+        Action? restartApp = null, Action? toggleKinDeck = null)
     {
-        _trayIcon = BuildCoreKinIcon();
+        using var stream = System.Windows.Application.GetResourceStream(
+            new Uri("pack://application:,,,/KinBar.App;component/Assets/KinBar.ico")).Stream;
+        using var icon = new Icon(stream, 32, 32);
+        _trayIcon = (Icon)icon.Clone();
 
-        var menu = new WinForms.ContextMenuStrip
+        _menu = new WinForms.ContextMenuStrip
         {
             ShowImageMargin = false,
-            Padding = new WinForms.Padding(4),
-            Renderer = new DarkMenuRenderer(),
-            BackColor = Color.FromArgb(18, 24, 38),
-            ForeColor = Color.FromArgb(241, 245, 249),
-            Font = new Font("Segoe UI", 9.5f)
+            Padding = new WinForms.Padding(6),
+            Renderer = new GlassRenderer(),
+            BackColor = Color.FromArgb(14, 24, 41),
+            ForeColor = Color.White,
+            Font = _font
         };
 
-        var settingsItem = new WinForms.ToolStripMenuItem("KinBar Control Center")
+        MenuRow Add(string label, string glyph, Action action)
         {
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(241, 245, 249)
-        };
-        settingsItem.Click += (_, _) => openSettings();
-        menu.Items.Add(settingsItem);
-
-        AddItem(menu, "App Drawer", openDrawer);
-        if (openHomeOverview is not null)
-            AddItem(menu, "KinDesk Overview", openHomeOverview);
-        if (toggleKinDeck is not null)
-            AddItem(menu, "KinDeck Fences (Toggle / Launch)", toggleKinDeck);
-
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        AddItem(menu, "Cycle Theme Preset", cycleTheme);
-        AddItem(menu, "Re-link All Widgets", relinkAll);
-
-        if (!string.IsNullOrWhiteSpace(configFolder))
-        {
-            AddItem(menu, "Open Config Folder", () =>
-            {
-                try
-                {
-                    if (Directory.Exists(configFolder))
-                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{configFolder}\"") { UseShellExecute = true });
-                }
-                catch { }
-            });
+            var item = new MenuRow(label, glyph);
+            item.Click += (_, _) => action();
+            _menu.Items.Add(item);
+            return item;
         }
 
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        if (restartApp is not null)
-            AddItem(menu, "Restart KinBar", restartApp);
-        AddItem(menu, "Exit KinBar", exitApp);
+        void Divide() => _menu.Items.Add(new WinForms.ToolStripSeparator());
+
+        var header = Add("KinBar Control Center", "", openSettings);
+        header.Logo = _trayIcon;
+        var mode = Add("Replace Windows taskbar", "\uE7F4", () => setPreview(!preview()));
+        _menu.Opening += (_, _) =>
+        {
+            _menu.MinimumSize = new Size(header.GetPreferredSize(Size.Empty).Width + 4, 0);
+            bool safe = preview();
+            header.Caption = trial() ? "Temporary test" : safe ? "Safe preview" : "Replacement active";
+            mode.Text = safe ? "Replace Windows taskbar" : "Restore Windows taskbar";
+            mode.Enabled = !trial();
+            mode.ToolTipText = trial() ? "Install KinBar to enable replacement." :
+                safe ? "For this session only. Ctrl+Alt+Shift+K restores Windows." : "Return to safe preview.";
+        };
+        Divide();
+        Add("App drawer", "\uE71D", openDrawer);
+        if (openHomeOverview != null) Add("KinDesk overview", "\uE7F3", openHomeOverview);
+        if (toggleKinDeck != null) Add("Toggle KinDeck fences", "\uE8A9", toggleKinDeck);
+        Divide();
+        Add("Next theme", "\uE790", cycleTheme);
+        Add("Re-link all widgets", "\uE71B", relinkAll);
+        if (!string.IsNullOrWhiteSpace(configFolder))
+            Add("Open settings folder", "\uE838", () =>
+            {
+                try { Process.Start(new ProcessStartInfo(configFolder) { UseShellExecute = true }); }
+                catch (Exception error) { WinForms.MessageBox.Show(error.Message, "KinBar"); }
+            });
+        Divide();
+        if (restartApp != null) Add("Restart KinBar", "\uE777", restartApp);
+        Add("Exit KinBar", "\uE7E8", exitApp).Destructive = true;
 
         _notifyIcon = new WinForms.NotifyIcon
         {
-            Icon = _trayIcon,
-            Text = "KinBar (CoreKin Technologies)",
-            ContextMenuStrip = menu,
-            Visible = true
+            Icon = _trayIcon, Text = "KinBar", ContextMenuStrip = _menu, Visible = true
         };
         _notifyIcon.MouseClick += (_, e) =>
         {
-            if (e.Button == WinForms.MouseButtons.Left)
-                openSettings();
+            if (e.Button == WinForms.MouseButtons.Left) openSettings();
         };
-        _notifyIcon.DoubleClick += (_, _) => openSettings();
     }
 
-    private static void AddItem(WinForms.ContextMenuStrip menu, string text, Action action)
+    // Keep native menu navigation, accessibility and Windows tray positioning.
+    private sealed class MenuRow(string label, string glyph) : WinForms.ToolStripMenuItem(label)
     {
-        var item = new WinForms.ToolStripMenuItem(text)
-        {
-            ForeColor = Color.FromArgb(226, 232, 240),
-            Padding = new WinForms.Padding(8, 4, 14, 4)
-        };
-        item.Click += (_, _) => action();
-        menu.Items.Add(item);
-    }
+        internal Icon? Logo;
+        internal string Caption = "Safe preview";
+        internal bool Destructive;
+        private int Px(int n) => (int)Math.Round(n * (Owner?.DeviceDpi ?? 96) / 96d);
+        public override Size GetPreferredSize(Size constraint) =>
+            new(Math.Max(Px(264), WinForms.TextRenderer.MeasureText(Text, Font).Width + Px(68)),
+                Math.Max(Px(Logo == null ? 35 : 62), Font.Height * (Logo == null ? 1 : 2) + Px(12)));
 
-    private sealed class DarkMenuRenderer : WinForms.ToolStripProfessionalRenderer
-    {
-        public DarkMenuRenderer() : base(new DarkColorTable()) { }
-
-        protected override void OnRenderToolStripBorder(WinForms.ToolStripRenderEventArgs e)
+        protected override void OnPaint(WinForms.PaintEventArgs e)
         {
-            using var pen = new Pen(Color.FromArgb(52, 70, 99));
-            e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
-        }
-
-        protected override void OnRenderMenuItemBackground(WinForms.ToolStripItemRenderEventArgs e)
-        {
-            if (e.Item.Selected)
+            var g = e.Graphics;
+            bool active = Selected && Enabled;
+            var accent = Destructive ? Color.FromArgb(255, 152, 165) : Color.FromArgb(116, 221, 255);
+            var ink = Enabled ? Color.FromArgb(236, 244, 255) : Color.FromArgb(139, 156, 178);
+            if (Logo != null || active)
             {
-                using var brush = new SolidBrush(Color.FromArgb(36, 52, 78));
-                var rect = new Rectangle(2, 1, e.Item.Width - 4, e.Item.Height - 2);
-                e.Graphics.FillRectangle(brush, rect);
+                var rect = new Rectangle(Px(5), Px(3), Width - Px(8), Height - Px(6));
+                if (rect.Width > 0 && rect.Height > 0)
+                {
+                    using var fill = new LinearGradientBrush(rect,
+                        Destructive ? Color.FromArgb(101, 43, 60) : active ? Color.FromArgb(31, 92, 131) : Color.FromArgb(26, 62, 96),
+                        active ? Color.FromArgb(34, 54, 82) : Color.FromArgb(23, 38, 63), 15f);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.FillRoundedRectangle(fill, rect, new Size(Px(9), Px(9)));
+                }
+            }
+            void Draw(string? text, Font font, Color color, int x, int y, int h) =>
+                WinForms.TextRenderer.DrawText(g, text, font, new Rectangle(x, y, Width - x, h), color,
+                    WinForms.TextFormatFlags.VerticalCenter | WinForms.TextFormatFlags.SingleLine |
+                    WinForms.TextFormatFlags.NoPadding | WinForms.TextFormatFlags.NoPrefix);
+            if (Logo != null)
+            {
+                g.DrawIcon(Logo, new Rectangle(Px(15), (Height - Px(32)) / 2, Px(32), Px(32)));
+                using var title = new Font(Font, FontStyle.Bold);
+                using var small = new Font(Font.FontFamily, 8.5f);
+                Draw(Text, title, ink, Px(55), Px(6), Height / 2 - Px(4));
+                Draw(Caption, small, accent, Px(55), Height / 2, Height / 2 - Px(6));
             }
             else
             {
-                base.OnRenderMenuItemBackground(e);
+                using var symbol = new Font("Segoe MDL2 Assets", 11f);
+                Draw(glyph, symbol, Enabled ? accent : ink, Px(15), 0, Height);
+                Draw(Text, Font, Destructive ? accent : ink, Px(46), 0, Height);
             }
+        }
+    }
+
+    private sealed class GlassRenderer : WinForms.ToolStripRenderer
+    {
+        protected override void OnRenderToolStripBorder(WinForms.ToolStripRenderEventArgs e)
+        {
+            using var pen = new Pen(Color.FromArgb(72, 102, 131));
+            e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
         }
 
         protected override void OnRenderSeparator(WinForms.ToolStripSeparatorRenderEventArgs e)
         {
-            using var pen = new Pen(Color.FromArgb(46, 62, 89));
+            using var pen = new Pen(Color.FromArgb(43, 62, 83));
             int y = e.Item.Height / 2;
-            e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+            e.Graphics.DrawLine(pen, 12, y, e.Item.Width - 12, y);
         }
-    }
-
-    private sealed class DarkColorTable : WinForms.ProfessionalColorTable
-    {
-        public override Color ToolStripDropDownBackground => Color.FromArgb(18, 24, 38);
-        public override Color MenuBorder => Color.FromArgb(52, 70, 99);
-        public override Color MenuItemBorder => Color.Transparent;
-        public override Color MenuItemSelected => Color.FromArgb(36, 52, 78);
-        public override Color SeparatorDark => Color.FromArgb(46, 62, 89);
-        public override Color SeparatorLight => Color.Transparent;
-    }
-
-    private static Icon BuildCoreKinIcon()
-    {
-        using var stream = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/KinBar.ico")).Stream;
-        using var icon = new Icon(stream, 32, 32);
-        return (Icon)icon.Clone();
     }
 
     public void Dispose()
@@ -155,6 +157,8 @@ public sealed class TrayIconService : IDisposable
         _disposed = true;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
+        _menu.Dispose();
+        _font.Dispose();
         _trayIcon.Dispose();
     }
 }

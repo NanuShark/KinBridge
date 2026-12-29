@@ -1,5 +1,5 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using WinForms = System.Windows.Forms;
 
 namespace KinDeck.App.Services;
@@ -7,56 +7,89 @@ namespace KinDeck.App.Services;
 public sealed class KinDeckTrayService : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
+    private readonly WinForms.ContextMenuStrip _menu;
+    private readonly Font _menuFont;
+    private readonly Font _titleFont;
     private readonly Icon _icon;
     private bool _disposed;
 
     public KinDeckTrayService(
         Action newFence,
         Action newPortalFence,
+        Action peekFences,
+        Action openRules,
+        Func<bool> getDoubleClickToggle,
+        Action toggleDoubleClickDesktop,
         Action toggleVisible,
         Action toggleLockAll,
         Action syncThemeFromBridge,
         Action exitApp)
     {
         _icon = BuildKinDeckIcon();
+        _menuFont = new Font("Segoe UI", 9.5f);
+        _titleFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
 
-        var menu = new WinForms.ContextMenuStrip
+        _menu = new WinForms.ContextMenuStrip
         {
-            ShowImageMargin = false,
+            ShowImageMargin = true,
             Padding = new WinForms.Padding(4),
             Renderer = new DarkMenuRenderer(),
             BackColor = Color.FromArgb(18, 24, 38),
             ForeColor = Color.FromArgb(241, 245, 249),
-            Font = new Font("Segoe UI", 9.5f)
+            Font = _menuFont
         };
 
         var title = new WinForms.ToolStripMenuItem("KinDeck Fences")
         {
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Font = _titleFont,
             ForeColor = Color.FromArgb(241, 245, 249)
         };
         title.Click += (_, _) => toggleVisible();
-        menu.Items.Add(title);
+        _menu.Items.Add(title);
 
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        AddItem(menu, "New Fence", newFence);
-        AddItem(menu, "New Folder Portal…", newPortalFence);
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        AddItem(menu, "Show / Hide Fences", toggleVisible);
-        AddItem(menu, "Lock / Unlock All Fences", toggleLockAll);
-        AddItem(menu, "Sync Theme from KinBar", syncThemeFromBridge);
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        AddItem(menu, "Exit KinDeck", exitApp);
+        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        AddItem(_menu, "New Fence", newFence);
+        AddItem(_menu, "New Folder Portal…", newPortalFence);
+        AddItem(_menu, "Auto-Sort Rules…", openRules);
+        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        AddItem(_menu, "Peek Fences (Ctrl+Alt+Space)", peekFences);
+        AddItem(_menu, "Show / Hide Fences", toggleVisible);
+        AddItem(_menu, "Lock / Unlock All Fences", toggleLockAll);
+
+        var dblClickItem = new WinForms.ToolStripMenuItem("Double-Click Desktop to Hide/Show")
+        {
+            ForeColor = Color.FromArgb(226, 232, 240),
+            Padding = new WinForms.Padding(8, 4, 14, 4),
+            CheckOnClick = true,
+            Checked = getDoubleClickToggle()
+        };
+        dblClickItem.Click += (_, _) => toggleDoubleClickDesktop();
+        _menu.Items.Add(dblClickItem);
+
+        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        AddItem(_menu, "Sync Theme from KinBar", syncThemeFromBridge);
+        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        AddItem(_menu, "Exit KinDeck", exitApp);
 
         _notifyIcon = new WinForms.NotifyIcon
         {
             Icon = _icon,
             Text = "KinDeck Fences (CoreKin Technologies)",
-            ContextMenuStrip = menu,
+            ContextMenuStrip = _menu,
             Visible = true
         };
-        _notifyIcon.DoubleClick += (_, _) => toggleVisible();
+        _notifyIcon.MouseUp += (_, e) =>
+        {
+            if (e.Button == WinForms.MouseButtons.Left)
+            {
+                SetForegroundWindow(_menu.Handle);
+                _menu.Show(WinForms.Cursor.Position);
+            }
+        };
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     private static void AddItem(WinForms.ContextMenuStrip menu, string text, Action action)
     {
@@ -71,26 +104,10 @@ public sealed class KinDeckTrayService : IDisposable
 
     private static Icon BuildKinDeckIcon()
     {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var bg = new LinearGradientBrush(new Rectangle(0, 0, 32, 32), Color.FromArgb(128, 230, 255), Color.FromArgb(168, 139, 255), 45f);
-            using var path = new GraphicsPath();
-            const int r = 8;
-            path.AddArc(1, 1, r, r, 180, 90);
-            path.AddArc(23, 1, r, r, 270, 90);
-            path.AddArc(23, 23, r, r, 0, 90);
-            path.AddArc(1, 23, r, r, 90, 90);
-            path.CloseFigure();
-            g.FillPath(bg, path);
-
-            using var panel = new SolidBrush(Color.FromArgb(215, 16, 22, 38));
-            g.FillRectangle(panel, 6, 7, 9, 8);
-            g.FillRectangle(panel, 17, 7, 9, 8);
-            g.FillRectangle(panel, 6, 17, 20, 8);
-        }
-        return Icon.FromHandle(bmp.GetHicon());
+        using var stream = System.Windows.Application.GetResourceStream(
+            new Uri("pack://application:,,,/KinDeck.App;component/Assets/KinDeck.ico")).Stream;
+        using var icon = new Icon(stream, 32, 32);
+        return (Icon)icon.Clone();
     }
 
     private sealed class DarkMenuRenderer : WinForms.ToolStripProfessionalRenderer
@@ -140,6 +157,9 @@ public sealed class KinDeckTrayService : IDisposable
         _disposed = true;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
+        _menu.Dispose();
+        _titleFont.Dispose();
+        _menuFont.Dispose();
         _icon.Dispose();
     }
 }

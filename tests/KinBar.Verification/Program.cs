@@ -1225,7 +1225,19 @@ internal static class Program
                 IsRolledUp = false,
                 Items = [new KinDeck.App.Models.FenceItemEntry { Label = "Notepad", TargetPath = @"C:\Windows\notepad.exe" }]
             };
-            var fenceWin = new KinDeck.App.Windows.FenceWindow(winCfg, () => true, () => 12, () => { }, () => { }, _ => { });
+            var fenceWin = new KinDeck.App.Windows.FenceWindow(
+                winCfg,
+                () => true,
+                () => 12,
+                () => { },
+                () => { },
+                () => { },
+                () => true,
+                () => { },
+                () => true,
+                () => { },
+                _ => [],
+                _ => { });
             var fenceFrame = (FrameworkElement)fenceWin.FindName("FenceFrame");
             fenceFrame.Measure(new Size(316, 236));
             Assert(fenceWin.Width >= 200 && fenceWin.Height == 236 && fenceFrame.DesiredSize.Height > 0,

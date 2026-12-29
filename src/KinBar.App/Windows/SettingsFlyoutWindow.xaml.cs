@@ -52,6 +52,7 @@ public partial class SettingsFlyoutWindow : Window
         Action exitApp)
     {
         InitializeComponent();
+        SizeChanged += (_, _) => { if (IsVisible) PositionAtAnchor(); };
         _layoutChanged = layoutChanged;
         _metricsChanged = metricsChanged;
         _config = config;
@@ -97,14 +98,31 @@ public partial class SettingsFlyoutWindow : Window
         }
     }
 
+    private NativeMethods.RECT _anchor;
+    private DockEdge _edge;
+
     public void ShowNear(NativeMethods.RECT anchorRect, DockEdge edge, string? initialTab = null)
     {
+        _anchor = anchorRect;
+        _edge = edge;
         SelectSettingsTab(string.IsNullOrEmpty(initialTab) ? "Home" : initialTab);
         SyncUi();
         Show();
         UpdateLayout();
+        PositionAtAnchor();
+        PanelPerspective.AnimateEntrance(FlyoutBorder, edge, PanelMotion.Settings);
+        Activate();
+    }
 
+    private void PositionAtAnchor()
+    {
+        var anchorRect = _anchor;
+        var edge = _edge;
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        var work = DwmGlassHelper.ForAnchor(anchorRect).WorkRect;
+        double room = edge == DockEdge.Bottom ? anchorRect.Top - work.Top : work.Bottom - anchorRect.Bottom;
+        double chrome = ActualHeight - SettingsScroll.ActualHeight;
+        SettingsScroll.MaxHeight = Math.Clamp(room / dpi.DpiScaleY - chrome - 18, 90, 520);
         double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpi.DpiScaleX;
         double hPx = (ActualHeight > 0 ? ActualHeight : 540) * dpi.DpiScaleY;
 
@@ -121,8 +139,6 @@ public partial class SettingsFlyoutWindow : Window
         {
             NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, (int)Math.Round(cx), (int)Math.Round(cy), 0, 0, NativeMethods.SWP_NOSIZE);
         }
-        PanelPerspective.AnimateEntrance(FlyoutBorder, edge, PanelMotion.Settings);
-        Activate();
     }
 
     public void ForceClose()
@@ -212,7 +228,7 @@ public partial class SettingsFlyoutWindow : Window
         _syncingGap = true;
         GapSlider.Value = _config.IslandSpacing;
         _syncingGap = false;
-        bool premium = _config.ActiveTheme == ThemePreset.PremiumGlass;
+        bool premium = ThemeManager.IsLivingGlass(_config.ActiveTheme);
         GlassOptions.Visibility = premium ? Visibility.Visible : Visibility.Collapsed;
         SetPillState(ThemePremiumBtn, premium, activeFill, activeBorder, idleFill, idleBorder);
         SetPillState(HeightCompactBtn, _config.BarHeight <= 51, activeFill, activeBorder, idleFill, idleBorder);
@@ -358,7 +374,7 @@ public partial class SettingsFlyoutWindow : Window
     }
     private void SaveGlass(object sender, RoutedEventArgs e)
     {
-        _setTheme(ThemePreset.PremiumGlass);
+        _setTheme(ThemeManager.IsLivingGlass(_config.ActiveTheme) ? _config.ActiveTheme : ThemePreset.PremiumGlass);
         SyncUi();
     }
 
