@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 
 namespace KinBridge.Manager;
@@ -24,9 +24,9 @@ internal static class Verify
             core.Navigate("https://kinbridge.local/index.html");
             await ready.Task;
             core.PostWebMessageAsJson("""
-                {"apps":[{"name":"KinBar","installed":true,"running":true,"version":"0.5.2","package":"0.5.2"},
-                {"name":"KinDeck","installed":true,"running":true,"version":"0.1.8","package":"0.1.8"}],
-                "version":"1.0.0 Beta","lastCheck":"Now","opacity":45,"radius":18}
+                {"apps":[{"name":"KinBar","installed":true,"running":true,"version":"0.5.3","package":"0.5.3"},
+                {"name":"KinDeck","installed":true,"running":true,"version":"0.1.9","package":"0.1.9"}],
+                "version":"1.0.1 Beta","lastCheck":"Now","opacity":45,"radius":18}
                 """);
             core.PostWebMessageAsJson("""{"complete":true,"result":""}""");
             await Task.Delay(600);

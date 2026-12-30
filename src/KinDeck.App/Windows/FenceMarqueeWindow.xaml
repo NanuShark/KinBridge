@@ -1,0 +1,33 @@
+<Window x:Class="KinDeck.App.Windows.FenceMarqueeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        IsHitTestVisible="False"
+        Focusable="False">
+    <Border x:Name="Outline"
+            CornerRadius="10"
+            BorderThickness="1.5"
+            BorderBrush="#CC80E6FF"
+            Background="#2610243E">
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                CornerRadius="8"
+                Padding="10,5"
+                Background="#CC0E1A2E"
+                BorderBrush="#66A88BFF"
+                BorderThickness="1">
+            <TextBlock x:Name="SizeLabel"
+                       Text="Create Fence"
+                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                       FontSize="11.5"
+                       FontWeight="SemiBold"
+                       Foreground="#F1F5F9" />
+        </Border>
+    </Border>
+</Window>

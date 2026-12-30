@@ -14,6 +14,7 @@ public sealed class WidgetPackRegistry
     public const string CapsuleAi = "ai";
     public const string CapsuleSystem = "system";
     public const string CapsuleNetwork = "network";
+    public const string CapsuleWeather = "weather";
     public const string CapsuleClock = "clock";
     public const string CapsuleCorin = "corin";
 
@@ -81,7 +82,8 @@ public sealed class WidgetPackRegistry
                 new CapsuleDescriptor(CapsuleCenter, "Main Center", "corekin.core", 3, false, both),
                 new CapsuleDescriptor(CapsuleSystem, "System Telemetry", "corekin.core", 4, false, both),
                 new CapsuleDescriptor(CapsuleNetwork, "Network", "corekin.core", 5, false, both),
-                new CapsuleDescriptor(CapsuleClock, "Clock & Show Desktop", "corekin.core", 6, false, both)
+                new CapsuleDescriptor(CapsuleWeather, "Weather", "corekin.core", 6, false, both),
+                new CapsuleDescriptor(CapsuleClock, "Clock & Show Desktop", "corekin.core", 7, false, both)
             ]));
 
         RegisterPack(new StaticWidgetPack(
@@ -90,7 +92,7 @@ public sealed class WidgetPackRegistry
             "1.1.0",
             null,
             [
-                new CapsuleDescriptor(CapsuleCorin, "Corin Companion", "corekin.corin.companion", 7, true, both)
+                new CapsuleDescriptor(CapsuleCorin, "Corin Companion", "corekin.corin.companion", 8, true, both)
             ]));
     }
 

@@ -16,6 +16,7 @@ namespace KinBar.Core.Services;
 public sealed class HardwareDetailsService : IDisposable
 {
     private readonly SystemStatusService _telemetry;
+    private readonly HardwareTemperatureService _temps = new();
     private string _cpuName = "Processor";
     private int _logicalCores = Environment.ProcessorCount;
     private List<(string Name, double TotalVramGb)> _staticGpus = [];
@@ -53,6 +54,12 @@ public sealed class HardwareDetailsService : IDisposable
         var gpus = _staticGpus.Select(g => new GpuInfoItem(g.Name, g.TotalVramGb, null, null)).ToList();
 
         (string nicName, string ip, bool connected) = GetActiveNetworkInfo();
+        double? cpuTemp = _temps.GetCpuTemperatureC();
+        double? gpuTemp = _temps.GetGpuTemperatureC();
+        var baseDrives = latest?.Drives is { Count: > 0 } cached ? cached : SampleDrives();
+        var drivesWithTemps = baseDrives
+            .Select(d => d with { TemperatureC = _temps.GetDriveTemperatureC(d.Name) })
+            .ToList();
 
         return new HardwareDetailsSnapshot
         {
@@ -60,13 +67,15 @@ public sealed class HardwareDetailsService : IDisposable
             CpuName = _cpuName,
             LogicalCores = _logicalCores,
             CpuUtilizationPercent = latest?.CpuPercent ?? 0,
-            CpuTemperatureDisplay = "N/A (no kernel driver)",
+            CpuTemperatureDisplay = cpuTemp.HasValue ? $"{cpuTemp.Value:0}°C" : "Unavailable",
+            CpuTemperatureC = cpuTemp,
+            GpuTemperatureC = gpuTemp,
             RamUsedGb = memUsed,
             RamAvailableGb = Math.Max(0, memTotal - memUsed),
             RamTotalGb = memTotal,
             RamPercent = memPct,
             Gpus = gpus,
-            Drives = latest?.Drives is { Count: > 0 } cached ? cached : SampleDrives(),
+            Drives = drivesWithTemps,
             NetworkAdapterName = nicName,
             PrimaryIpAddress = ip,
             IsNetworkConnected = connected,
@@ -256,5 +265,5 @@ public sealed class HardwareDetailsService : IDisposable
         return string.Join(" ", parts);
     }
 
-    public void Dispose() { } // The shared telemetry service owns the counters.
+    public void Dispose() => _temps.Dispose(); // The shared telemetry service owns the PDH counters.
 }

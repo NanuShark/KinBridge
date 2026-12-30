@@ -1,9 +1,9 @@
-# KinBridge v1.0.0 Beta
+# KinBridge v1.0.1 Beta
 
-Install and manage KinBar and KinDeck together. Customise both with KinStudio.
+Install and manage **KinBar** and **KinDeck** together, and customise both with **KinStudio**.
 
-### Windows 10 and 11 · x64
+### Windows 10 and 11
 
-Download [KinBridge-Setup.exe](https://github.com/NanuShark/kinbridge/releases/download/v1.0.0-beta/KinBridge-Setup.exe) and run it for your Windows account. Open KinBridge from Start and choose KinBar, KinDeck or both. KinStudio is included. The manager uses Microsoft Edge WebView2. Removing KinBridge leaves the installed apps in place.
+Download [KinBridge-Setup.exe](https://github.com/NanuShark/KinBridge/releases/download/v1.0.1-beta/KinBridge-Setup.exe) and run it to install KinBridge for your Windows account. Open it from the Start menu and pick KinBar, KinDeck, or both. Removing KinBridge leaves your installed apps working.
 
-[All downloads](../) · [Release history](https://github.com/NanuShark/kinbridge/releases)
+[All downloads](../) · [Release history](https://github.com/NanuShark/KinBridge/releases)

@@ -96,6 +96,16 @@ public partial class HardwareMonitorCard : UserControl
                 CpuBar.Value = s.CpuUtilizationPercent;
                 CpuBar.Foreground = ResolveBrush(s.CpuUtilizationPercent, tokens);
                 CpuCoresText.Text = $"{s.LogicalCores} logical";
+                if (s.CpuTemperatureC is double ct)
+                {
+                    CpuTempText.Text = $"{ct:0}°C";
+                    CpuTempText.Foreground = ResolveTempBrush(ct, 65, 83, tokens);
+                }
+                else
+                {
+                    CpuTempText.Text = "—";
+                    CpuTempText.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+                }
                 var up = TimeSpan.FromMilliseconds(Environment.TickCount64);
                 CpuUptimeText.Text = up.Days > 0 ? $"{up.Days}d {up.Hours}h {up.Minutes}m" : $"{up.Hours}h {up.Minutes}m";
                 Draw(CpuGraph, x => x.CpuPercent, 284, 30);
@@ -115,6 +125,16 @@ public partial class HardwareMonitorCard : UserControl
                 if (s.Gpus.Count > 0 && s.Gpus.All(g => g.TotalVramGb > 0))
                     AdapterText.Text += $" · {s.Gpus.Sum(g => g.TotalVramGb):0.#} GB";
                 GpuText.Text = performance.GpuPercent.Display("%");
+                if (s.GpuTemperatureC is double gt)
+                {
+                    GpuTempBadge.Visibility = Visibility.Visible;
+                    GpuTempText.Text = $"{gt:0}°C";
+                    GpuTempText.Foreground = ResolveTempBrush(gt, 70, 85, tokens);
+                }
+                else
+                {
+                    GpuTempBadge.Visibility = Visibility.Collapsed;
+                }
                 VramText.Text = performance.VramGb.Display(" GB", "0.0");
                 Draw(GpuGraph, x => x.Performance.GpuPercent, 284, 28);
                 Draw(VramGraph, x => x.Performance.VramGb, 284, 22, 0);
@@ -135,7 +155,10 @@ public partial class HardwareMonitorCard : UserControl
                     SpaceText = $"{d.UsedGb:N1} of {d.TotalGb:N1} GiB used",
                     FreeText = $"{d.FreeGb:N1} GiB free",
                     d.UsedPercent,
-                    BarBrush = Freeze(new SolidColorBrush(d.IsLow ? tokens.StatusAlertColor : d.IsWarning ? tokens.StatusWarnColor : tokens.StatusGoodColor))
+                    BarBrush = Freeze(new SolidColorBrush(d.IsLow ? tokens.StatusAlertColor : d.IsWarning ? tokens.StatusWarnColor : tokens.StatusGoodColor)),
+                    TempVisibility = d.TemperatureC.HasValue ? Visibility.Visible : Visibility.Collapsed,
+                    TempText = d.TemperatureC is double dt ? $"{dt:0}°C" : string.Empty,
+                    TempBrush = d.TemperatureC is double dt2 ? ResolveTempBrush(dt2, 45, 56, tokens) : Brushes.Transparent
                 }).ToList();
                 break;
         }
@@ -190,4 +213,7 @@ public partial class HardwareMonitorCard : UserControl
 
     private static SolidColorBrush ResolveBrush(double pct, ThemeTokens tokens) =>
         Freeze(new SolidColorBrush(pct >= 88 ? tokens.StatusAlertColor : pct >= 70 ? tokens.StatusWarnColor : tokens.StatusGoodColor));
+
+    private static SolidColorBrush ResolveTempBrush(double tempC, double warnC, double hotC, ThemeTokens tokens) =>
+        Freeze(new SolidColorBrush(tempC >= hotC ? tokens.StatusAlertColor : tempC >= warnC ? tokens.StatusWarnColor : tokens.StatusGoodColor));
 }

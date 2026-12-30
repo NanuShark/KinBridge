@@ -1,13 +1,13 @@
-# KinDeck v0.1.8
+# KinDeck v0.1.9
 
-Group desktop icons into fences and organise files with rules.
+Group desktop icons into fences and organise files automatically with rules.
 
-### Windows 10 and 11 · x64
+### Windows 10 and 11
 
-KinBridge is optional. Download [KinDeck-Setup.exe](https://github.com/NanuShark/kinbridge/releases/download/v1.0.0-beta/KinDeck-Setup.exe) for a Start menu shortcut and an entry in Windows Installed apps. To switch from a KinBridge-managed installation, uninstall the existing copy first.
+KinBridge is optional. Download [KinDeck-Setup.exe](https://github.com/NanuShark/KinBridge/releases/download/v1.0.1-beta/KinDeck-Setup.exe) to install KinDeck with a Start menu shortcut and an entry in **Settings → Apps → Installed apps**. To switch from a KinBridge-managed copy, uninstall the existing copy first.
 
 ### Portable
 
-Download [KinDeck-Portable.zip](https://github.com/NanuShark/kinbridge/releases/download/v1.0.0-beta/KinDeck-Portable.zip), extract the whole ZIP and open KinDeck.App.exe. Preferences are stored in your Windows profile.
+Download [KinDeck-Portable.zip](https://github.com/NanuShark/KinBridge/releases/download/v1.0.1-beta/KinDeck-Portable.zip), extract the whole ZIP, and open `KinDeck.App.exe`. Your settings stay saved on your PC.
 
-[All downloads](../) · [Release history](https://github.com/NanuShark/kinbridge/releases)
+[All downloads](../) · [Release history](https://github.com/NanuShark/KinBridge/releases)

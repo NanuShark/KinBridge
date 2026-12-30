@@ -18,6 +18,7 @@ public sealed class FenceCoordinator : IDisposable
     private readonly DesktopGestureService _gestures = new();
     private readonly AutoSortRulesService _rulesService;
     private RulesWindow? _rulesWindow;
+    private FenceMarqueeWindow? _marquee;
     private KinDeckConfig _config = new();
     private uint _currentTint = 0x0A101B2Bu;
     private bool _isPeeking;
@@ -39,6 +40,9 @@ public sealed class FenceCoordinator : IDisposable
             Save);
         _gestures.PeekRequested += () => Application.Current?.Dispatcher.InvokeAsync(TogglePeek);
         _gestures.DesktopDoubleClicked += () => Application.Current?.Dispatcher.InvokeAsync(OnDesktopDoubleClicked);
+        _gestures.DesktopCreateDragMoved += rect => Application.Current?.Dispatcher.InvokeAsync(() => OnCreateDragMoved(rect));
+        _gestures.DesktopCreateDragCompleted += rect => Application.Current?.Dispatcher.InvokeAsync(() => OnCreateDragCompleted(rect));
+        _gestures.DesktopCreateDragCancelled += () => Application.Current?.Dispatcher.InvokeAsync(() => _marquee?.HideMarquee());
     }
 
     public void Initialize()
@@ -57,6 +61,7 @@ public sealed class FenceCoordinator : IDisposable
         _rulesService.ReloadWatchers();
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         _bridge.Start();
         _ = PublishStateAsync();
     }
@@ -101,6 +106,65 @@ public sealed class FenceCoordinator : IDisposable
         if (_disposed) return;
         if (_isPeeking) EndPeek();
         else ToggleVisibility();
+    }
+
+    private FenceMarqueeWindow EnsureMarquee() => _marquee ??= new FenceMarqueeWindow();
+
+    private Rect ToDipsRect(Int32Rect physicalRect)
+    {
+        IntPtr refHwnd = _windows.FirstOrDefault()?.Hwnd ?? _marquee?.Hwnd ?? IntPtr.Zero;
+        return DesktopLayerHelper.TransformRectFromDevice(refHwnd, physicalRect);
+    }
+
+    private void OnCreateDragMoved(Int32Rect physicalRect)
+    {
+        if (_disposed) return;
+        var dips = ToDipsRect(physicalRect);
+        EnsureMarquee().UpdateBounds(dips);
+    }
+
+    private void OnCreateDragCompleted(Int32Rect physicalRect)
+    {
+        if (_disposed) return;
+        var dips = ToDipsRect(physicalRect);
+        var marquee = EnsureMarquee();
+        marquee.UpdateBounds(dips);
+
+        var menu = new System.Windows.Controls.ContextMenu
+        {
+            Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint,
+            HasDropShadow = true
+        };
+
+        var createFence = new System.Windows.Controls.MenuItem { Header = "Create Fence Here" };
+        createFence.Click += (_, _) =>
+        {
+            marquee.HideMarquee();
+            CreateNewFence(portalFolderPath: null, customBounds: dips);
+        };
+        menu.Items.Add(createFence);
+
+        var createPortal = new System.Windows.Controls.MenuItem { Header = "Create Folder Portal Here…" };
+        createPortal.Click += (_, _) =>
+        {
+            marquee.HideMarquee();
+            using var dlg = new WinForms.FolderBrowserDialog
+            {
+                Description = "Choose a folder to open as a live desktop portal fence"
+            };
+            if (dlg.ShowDialog() == WinForms.DialogResult.OK && Directory.Exists(dlg.SelectedPath))
+                CreateNewFence(dlg.SelectedPath, customBounds: dips);
+        };
+        menu.Items.Add(createPortal);
+
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        var cancel = new System.Windows.Controls.MenuItem { Header = "Cancel" };
+        cancel.Click += (_, _) => marquee.HideMarquee();
+        menu.Items.Add(cancel);
+
+        menu.Closed += (_, _) => marquee.HideMarquee();
+        marquee.Topmost = true;
+        menu.IsOpen = true;
     }
 
     public void ToggleDoubleClickDesktop()
@@ -153,16 +217,23 @@ public sealed class FenceCoordinator : IDisposable
 
     public void SyncThemeFromBridge() => ApplySharedThemeOrDefault();
 
-    public void CreateNewFence(string? portalFolderPath = null)
+    public void CreateNewFence(string? portalFolderPath = null, Rect? customBounds = null)
     {
         double offset = (_config.Fences.Count % 6) * 28;
+        double width = customBounds.HasValue ? Math.Max(200, customBounds.Value.Width) : 316;
+        double height = customBounds.HasValue ? Math.Max(120, customBounds.Value.Height) : 236;
+        double left = customBounds.HasValue ? customBounds.Value.Left : 72 + offset;
+        double top = customBounds.HasValue ? customBounds.Value.Top : 72 + offset;
+        var (clampedLeft, clampedTop) = DesktopLayerHelper.ClampToVisibleDesktop(left, top, width, height);
+
         var fence = new FenceConfig
         {
             Title = string.IsNullOrWhiteSpace(portalFolderPath) ? $"Fence {_config.Fences.Count + 1}" : Path.GetFileName(portalFolderPath),
-            Left = 72 + offset,
-            Top = 72 + offset,
-            Width = 316,
-            Height = 236,
+            Left = clampedLeft,
+            Top = clampedTop,
+            Width = width,
+            Height = height,
+            IsRolledUp = true,
             AccentHex = string.IsNullOrWhiteSpace(portalFolderPath) ? "#A88BFF" : "#80E6FF",
             PortalFolderPath = portalFolderPath
         };
@@ -170,6 +241,7 @@ public sealed class FenceCoordinator : IDisposable
         _config.FencesVisible = true;
         var win = CreateFenceWindow(fence);
         win.Show();
+        win.ExpandTemporarily();
         _rulesWindow?.RefreshAll();
         Save();
         _ = PublishStateAsync();
@@ -240,6 +312,11 @@ public sealed class FenceCoordinator : IDisposable
             DetachTabToNewFence,
             EndPeek,
             EndPeek);
+        win.SiblingSnapHighlightChanged += (siblingHwnd, edges) =>
+        {
+            var sib = _windows.FirstOrDefault(w => w.Hwnd == siblingHwnd);
+            sib?.SetMirrorSnapGlow(edges);
+        };
         win.UpdateGlassTint(_currentTint);
         _windows.Add(win);
         return win;
@@ -327,12 +404,44 @@ public sealed class FenceCoordinator : IDisposable
         _themeManager.WallpaperEdges = state.WallpaperEdges;
         _themeManager.ReactiveLight = state.ReactiveLight;
         _themeManager.CircadianGlass = state.CircadianGlass;
+        _themeManager.ColorMatchMode = NormalizeColorMatchMode(state.ColorMatchMode);
         _themeManager.ApplyTheme(preset, Application.Current.Resources);
 
-        _currentTint = preset == ThemePreset.SolarDaylight
+        _currentTint = _themeManager.CurrentTokens.TextPrimaryColor.R < 100
             ? 0x28E6F2FFu
             : (state.GlassOpacity <= 12 ? 0x06101B2Bu : 0x10101B2Bu);
         UpdateWindowTints(_currentTint);
+    }
+
+    private static string NormalizeColorMatchMode(string? mode) =>
+        mode?.ToLowerInvariant() switch
+        {
+            "windows" => "windows",
+            "wallpaper" => "wallpaper",
+            _ => "custom"
+        };
+
+    private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (_disposed) return;
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.Desktop or
+            Microsoft.Win32.UserPreferenceCategory.Color or
+            Microsoft.Win32.UserPreferenceCategory.General)
+        {
+            Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                bool isMatch = string.Equals(_themeManager.ColorMatchMode, "windows", StringComparison.OrdinalIgnoreCase) ||
+                               string.Equals(_themeManager.ColorMatchMode, "wallpaper", StringComparison.OrdinalIgnoreCase);
+                if (!isMatch && _themeManager.CurrentPreset != ThemePreset.AdaptiveGlass && !_themeManager.WallpaperEdges)
+                    return;
+                _themeManager.RefreshAdaptiveTheme(invalidateWallpaperCache: true);
+                _currentTint = _themeManager.CurrentTokens.TextPrimaryColor.R < 100
+                    ? 0x28E6F2FFu
+                    : (_themeManager.GlassOpacity <= 12 ? 0x06101B2Bu : 0x10101B2Bu);
+                UpdateWindowTints(_currentTint);
+            });
+        }
     }
 
     private void UpdateWindowTints(uint tint)
@@ -367,11 +476,69 @@ public sealed class FenceCoordinator : IDisposable
                 case KinBridgeTopics.FencesCreate:
                     CreateNewFence();
                     break;
+                case KinBridgeTopics.FencesAddItem:
+                    HandleAddItemMessage(KinBridgeNode.DeserializePayload<KinFenceAddItemPayload>(message));
+                    break;
                 case KinBridgeTopics.Ping:
                     _ = PublishStateAsync();
                     break;
             }
         });
+    }
+
+    private void HandleAddItemMessage(KinFenceAddItemPayload? payload)
+    {
+        if (payload is null || string.IsNullOrWhiteSpace(payload.TargetPath)) return;
+
+        string label = string.IsNullOrWhiteSpace(payload.Label)
+            ? Path.GetFileNameWithoutExtension(payload.TargetPath)
+            : payload.Label.Trim();
+        if (string.IsNullOrWhiteSpace(label)) label = Path.GetFileName(payload.TargetPath);
+
+        if (string.IsNullOrWhiteSpace(payload.TargetFenceId))
+        {
+            double offset = (_config.Fences.Count % 6) * 28;
+            var (left, top) = DesktopLayerHelper.ClampToVisibleDesktop(72 + offset, 72 + offset, 316, 236);
+            var fence = new FenceConfig
+            {
+                Title = string.IsNullOrWhiteSpace(payload.NewFenceTitle) ? label : payload.NewFenceTitle.Trim(),
+                Left = left,
+                Top = top,
+                Width = 316,
+                Height = 236,
+                IsRolledUp = true,
+                AccentHex = "#A88BFF",
+                Items =
+                [
+                    new FenceItemEntry
+                    {
+                        Label = label,
+                        TargetPath = payload.TargetPath,
+                        Arguments = string.IsNullOrWhiteSpace(payload.Arguments) ? null : payload.Arguments
+                    }
+                ]
+            };
+            _config.Fences.Add(fence);
+            _config.FencesVisible = true;
+            var win = CreateFenceWindow(fence);
+            win.Show();
+            win.ExpandTemporarily();
+            foreach (var existing in _windows)
+                if (!existing.IsVisible) existing.Show();
+            _rulesWindow?.RefreshAll();
+            Save();
+            _ = PublishStateAsync();
+            return;
+        }
+
+        var target = _windows.FirstOrDefault(w =>
+            string.Equals(w.Config.Id, payload.TargetFenceId, StringComparison.OrdinalIgnoreCase));
+        if (target is null) return;
+
+        target.AddShortcutItem(label, payload.TargetPath, payload.Arguments);
+        if (!_config.FencesVisible) SetVisibility(true);
+        Save();
+        _ = PublishStateAsync();
     }
 
     private Task PublishStateAsync()
@@ -387,9 +554,12 @@ public sealed class FenceCoordinator : IDisposable
         if (_disposed) return;
         _disposed = true;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _bridge.MessageReceived -= OnBridgeMessageReceived;
         _rulesWindow?.Close();
         _rulesWindow = null;
+        _marquee?.Close();
+        _marquee = null;
         _rulesService.Dispose();
         _gestures.Dispose();
         foreach (var win in _windows.ToList())

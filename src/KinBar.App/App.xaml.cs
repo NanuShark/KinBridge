@@ -122,7 +122,7 @@ public partial class App : Application
             _kinBridge = new KinBridgeNode(
                 KinBridgeAppIds.KinBar,
                 "KinBar",
-                typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.5.2",
+                typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.5.3",
                 ["theme.publish", "theme.receive", "fences.control"]);
             _trayHost = new TrayHostService(_iconCache);
 
@@ -157,6 +157,9 @@ public partial class App : Application
 
             _kinBridge.Start();
             _coordinator.Initialize();
+            _coordinator.ApplyStartupTaskbarMode(
+                UserInstall.IsWindowsInstall,
+                e.Args.Any(arg => arg.StartsWith("--exit-after-ms=", StringComparison.OrdinalIgnoreCase)));
             if (!firstRun && setup == null) _coordinator.PlayStartupAnimation();
             if (pending)
             {

@@ -11,6 +11,14 @@ public partial class SystemStatusCapsuleView : UserControl
 {
     private readonly SystemStatusService _telemetry;
     private readonly KinBarConfig _config;
+    private string _drivesSignature = string.Empty;
+    private static readonly Brush TrackBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)));
+
+    private static Brush Freeze(SolidColorBrush b)
+    {
+        b.Freeze();
+        return b;
+    }
 
     public SystemStatusCapsuleView(
         KinBarConfig config,
@@ -107,17 +115,88 @@ public partial class SystemStatusCapsuleView : UserControl
 
     private void ApplyDrives(IReadOnlyList<DriveHealthItem> drives)
     {
-        if (drives.Count == 0)
+        var shown = drives.Take(3).ToList();
+        string sig = string.Join("|", shown.Select(d => $"{d.Name}:{Math.Round(d.UsedPercent)}"));
+        if (string.Equals(sig, _drivesSignature, StringComparison.Ordinal)) return;
+        _drivesSignature = sig;
+
+        DrivesStack.Children.Clear();
+        if (shown.Count == 0)
         {
-            DriveText.Text = "—";
-            SetArc(DriveArc, 0);
+            var empty = new TextBlock
+            {
+                Text = "DRV —",
+                FontSize = 9,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+            DrivesStack.Children.Add(empty);
             return;
         }
-        var busiest = drives.OrderByDescending(d => d.UsedPercent).First();
-        DriveText.Text = $"{Math.Round(busiest.UsedPercent)}%";
-        SetArc(DriveArc, busiest.UsedPercent);
-        DriveArc.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty,
-            busiest.IsLow ? "Kin.StatusAlertBrush" : busiest.IsWarning ? "Kin.StatusWarnBrush" : "Kin.StatusGoodBrush");
+
+        double barWidth = 38;
+        double barHeight = shown.Count >= 3 ? 3.5 : 4.5;
+        double vMargin = shown.Count >= 3 ? 0.5 : 1.5;
+
+        foreach (var d in shown)
+        {
+            double pct = Math.Clamp(d.UsedPercent, 0, 100);
+            var row = new Grid { Margin = new Thickness(0, vMargin, 0, vMargin) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(barWidth + 8) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25) });
+
+            var letter = new TextBlock
+            {
+                Text = d.Name.Length >= 2 ? d.Name[..2] : d.Name,
+                FontSize = 8.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            letter.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
+
+            var fill = new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Width = barWidth * Math.Clamp(pct, 3, 100) / 100.0,
+                Height = barHeight,
+                CornerRadius = new CornerRadius(barHeight / 2)
+            };
+            fill.SetResourceReference(Border.BackgroundProperty,
+                d.IsLow ? "Kin.StatusAlertBrush" : d.IsWarning ? "Kin.StatusWarnBrush" : "Kin.StatusGoodBrush");
+
+            var track = new Border
+            {
+                Width = barWidth,
+                Height = barHeight,
+                CornerRadius = new CornerRadius(barHeight / 2),
+                Background = TrackBrush,
+                Margin = new Thickness(3, 0, 5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ClipToBounds = true,
+                Child = fill
+            };
+            Grid.SetColumn(track, 1);
+
+            var pctText = new TextBlock
+            {
+                Text = $"{Math.Round(pct):0}%",
+                FontSize = 8.5,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            pctText.SetResourceReference(TextBlock.FontFamilyProperty, "Kin.ReadoutFont");
+            pctText.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+            System.Windows.Documents.Typography.SetNumeralAlignment(pctText, FontNumeralAlignment.Tabular);
+            Grid.SetColumn(pctText, 2);
+
+            row.Children.Add(letter);
+            row.Children.Add(track);
+            row.Children.Add(pctText);
+            DrivesStack.Children.Add(row);
+        }
     }
 
     private static void SetArc(System.Windows.Shapes.Ellipse arc, double percent)

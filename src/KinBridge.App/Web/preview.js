@@ -36,13 +36,24 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 const markStatus=(s,on=true)=>'<span class="tag '+(on?'':'inactive')+'">'+esc(s)+'</span>'
 function btn(text,action,cls='',glyph=''){return '<button class="'+cls+'" onclick="'+action+'">'+(glyph?ic(glyph,17):'')+esc(text)+'</button>'}
 function msg(text){clearTimeout(timer);$('note').textContent=text;$('note').hidden=false;timer=setTimeout(()=>$('note').hidden=true,2600)}
-function go(page){if(tab==='KinStudio'&&page!=='KinStudio')[t,opacity,radius,customAccent,wallpaperEdges,reactiveLight,circadianGlass]=saved;tab=page;trial=false;render();window.scrollTo(0,0)}
-function view(flags,studio=false){
+function go(page){if(tab==='KinStudio'&&page!=='KinStudio')[t,opacity,radius,customAccent,wallpaperEdges,reactiveLight,circadianGlass,colorMatchMode]=saved;tab=page;trial=false;render();window.scrollTo(0,0)}
+function activeThemeView(){
 const def=themeDefs[t]||themeDefs[0]
+if(colorMatchMode==='windows'&&state){
+const light=!!state.windowsLight
+return {name:'Match Windows',color:state.windowsAccent||def.color,hue:0,surface:light?'#eef6ff':'#0f1726',mode:light?'light':'glass'}
+}
+if(colorMatchMode==='wallpaper'&&state){
+return {name:'Match wallpaper',color:state.wallpaperAccent||def.color,hue:0,surface:state.wallpaperSurface||def.surface,mode:'glass'}
+}
+return def
+}
+function view(flags,studio=false){
+const def=activeThemeView()
 const cls=[def.mode==='light'?'preview-light':'',def.mode==='studio'?'preview-mono':'',circadianGlass?'preview-circadian':''].filter(Boolean).join(' ')
 let fence=(name,ids)=>'<div class="fence glass"><b>'+name+'<i>···</i></b><div class="icons">'+ids.map(logo).join('')+'</div></div>'
 let rail='<div class="rail"><div class="glass"><i class="windows"></i>'+[0,1,2,4].map(logo).join('')+'</div><div class="glass">'+logo(3)+'<div class="pulse">'+[20,50,75,45,100,75,35,65,20].map((h,i)=>'<i style="height:'+h+'%;animation-delay:-'+i*.23+'s"></i>').join('')+'</div>Ⅱ</div><div class="glass">10:24</div></div>'
-return '<div class="hero '+(studio?'studio ':'')+cls+'">'+(studio?'':'<div><div class="big">Your desktop.<br><span>Connected.</span></div><p>'+esc(themes[t])+' · Desktop preview</p>'+btn('Open KinStudio',"go(\'KinStudio\')",'','KinStudio')+'</div>')+'<div class="desktop" aria-label="Desktop preview">'+(flags[1]?'<div class="fences">'+fence('Workspace',[0,2,6])+fence('Personal',[1,3,4])+'</div>':'')+(flags[0]?rail:'')+'</div></div>'}
-function style(){const def=themeDefs[t]||themeDefs[0];let s=document.body.style;s.setProperty('--a',customAccent||def.color);s.setProperty('--hue',def.hue+'deg');s.setProperty('--glass',opacity+'%');s.setProperty('--radius',radius+'px');s.setProperty('--surface',def.surface)}
+return '<div class="hero '+(studio?'studio ':'')+cls+'">'+(studio?'':'<div><div class="big">Your desktop.<br><span>Connected.</span></div><p>'+esc(def.name)+' · Desktop preview</p>'+btn('Open KinStudio',"go(\'KinStudio\')",'','KinStudio')+'</div>')+'<div class="desktop" aria-label="Desktop preview">'+(flags[1]?'<div class="fences">'+fence('Workspace',[0,2,6])+fence('Personal',[1,3,4])+'</div>':'')+(flags[0]?rail:'')+'</div></div>'}
+function style(){const def=activeThemeView();const accent=colorMatchMode==='custom'?(customAccent||def.color):def.color;let s=document.body.style;s.setProperty('--a',accent);s.setProperty('--hue',def.hue+'deg');s.setProperty('--glass',opacity+'%');s.setProperty('--radius',radius+'px');s.setProperty('--surface',def.surface)}
 function slider(name,val,key,unit,max){return '<label>'+esc(name)+'<div class="row"><input type="range" aria-label="'+esc(name)+'" min="'+(key==='opacity'?4:0)+'" max="'+max+'" value="'+val+'" oninput="'+key+'=+this.value;this.nextSibling.textContent=this.value+\''+unit+'\';style()"><b style="width:45px">'+val+unit+'</b></div></label>'}
 

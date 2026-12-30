@@ -165,6 +165,16 @@ public partial class FenceWindow
             _portalWatcher.Deleted += handler;
             _portalWatcher.Changed += handler;
             _portalWatcher.Renamed += renamed;
+            _portalWatcher.Error += (_, _) =>
+            {
+                Dispatcher.InvokeAsync(async () =>
+                {
+                    await Task.Delay(500);
+                    if (_allowClose) return;
+                    AttachPortalWatcher();
+                    RefreshItems();
+                });
+            };
         }
         catch
         {

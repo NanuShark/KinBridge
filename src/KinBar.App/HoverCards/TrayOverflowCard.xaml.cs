@@ -14,6 +14,8 @@ public partial class TrayOverflowCard : UserControl
     private readonly IconCacheService _iconCache;
     private readonly TrayHostService? _trayHost;
     private readonly Action _closeDeck;
+    private readonly System.Windows.Threading.DispatcherTimer _debounceTimer;
+    private readonly System.Windows.Threading.DispatcherTimer _autoScanTimer;
     private bool _refreshing;
     private bool _refreshQueued;
 
@@ -35,15 +37,42 @@ public partial class TrayOverflowCard : UserControl
         _iconCache = iconCache;
         _trayHost = trayHost;
         _closeDeck = closeDeck;
+        _debounceTimer = new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(250)
+        };
+        _debounceTimer.Tick += (_, _) =>
+        {
+            _debounceTimer.Stop();
+            if (IsLoaded) _ = RefreshAsync();
+        };
+
+        _autoScanTimer = new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(3)
+        };
+        _autoScanTimer.Tick += (_, _) =>
+        {
+            if (IsLoaded) _ = RefreshAsync();
+        };
 
         Loaded += (_, _) =>
         {
             if (_trayHost is not null)
+            {
                 _trayHost.IconsChanged += OnHostIconsChanged;
+                if (_trayHost.IsRunning && _trayHost.GetActiveIcons().Count == 0)
+                    _trayHost.BroadcastTaskbarCreated();
+            }
+            _autoScanTimer.Start();
             _ = RefreshAsync();
         };
         Unloaded += (_, _) =>
         {
+            _debounceTimer.Stop();
+            _autoScanTimer.Stop();
             if (_trayHost is not null)
                 _trayHost.IconsChanged -= OnHostIconsChanged;
         };
@@ -54,14 +83,9 @@ public partial class TrayOverflowCard : UserControl
         Dispatcher.InvokeAsync(() =>
         {
             if (!IsLoaded) return;
-            _ = RefreshAsync();
+            _debounceTimer.Stop();
+            _debounceTimer.Start();
         });
-    }
-
-    private void OnRefreshClick(object sender, RoutedEventArgs e)
-    {
-        _trayHost?.BroadcastTaskbarCreated();
-        _ = Task.Delay(180).ContinueWith(_ => Dispatcher.InvokeAsync(() => _ = RefreshAsync()));
     }
 
     private void OnTileClick(object sender, RoutedEventArgs e)
@@ -122,14 +146,36 @@ public partial class TrayOverflowCard : UserControl
             menu.Items.Add(revealItem);
         }
 
-        menu.Items.Add(new Separator());
-        var rescanItem = new MenuItem { Header = "Rescan Tray Icons" };
-        rescanItem.Click += (_, _) =>
+        if (model.Entry.ProcessId is not null || !string.IsNullOrWhiteSpace(model.Entry.ExecutablePath))
         {
-            _trayHost?.BroadcastTaskbarCreated();
-            _ = RefreshAsync();
-        };
-        menu.Items.Add(rescanItem);
+            menu.Items.Add(new Separator { Margin = new Thickness(6, 4, 6, 4) });
+            var quitItem = new MenuItem { Header = $"Quit {model.DisplayName}" };
+            quitItem.Click += (_, _) =>
+            {
+                _closeDeck();
+                _ = Task.Run(async () =>
+                {
+                    WindowsTrayService.QuitTrayItem(model.Entry, force: false);
+                    await Task.Delay(500).ConfigureAwait(false);
+                    _ = Dispatcher.InvokeAsync(() => _ = RefreshAsync());
+                });
+            };
+            menu.Items.Add(quitItem);
+
+            var forceQuitItem = new MenuItem { Header = $"Force Quit {model.DisplayName}" };
+            forceQuitItem.SetResourceReference(ForegroundProperty, "Kin.StatusAlertBrush");
+            forceQuitItem.Click += (_, _) =>
+            {
+                _closeDeck();
+                _ = Task.Run(async () =>
+                {
+                    WindowsTrayService.QuitTrayItem(model.Entry, force: true);
+                    await Task.Delay(350).ConfigureAwait(false);
+                    _ = Dispatcher.InvokeAsync(() => _ = RefreshAsync());
+                });
+            };
+            menu.Items.Add(forceQuitItem);
+        }
 
         menu.IsOpen = true;
     }

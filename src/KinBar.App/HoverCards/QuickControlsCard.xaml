@@ -3,156 +3,515 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Width="344"
              TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}">
-    <StackPanel>
-        <!-- Minimal Header -->
-        <Grid Margin="2,0,0,12">
-            <TextBlock Text="Quick Controls"
-                       FontFamily="{DynamicResource Kin.PrimaryFont}"
-                       FontSize="15"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource Kin.TextPrimaryBrush}"
-                       VerticalAlignment="Center" />
-            <Button Content="×" Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Padding="0" FontSize="15" HorizontalAlignment="Right" Click="OnCloseClick" />
-        </Grid>
+    <Grid>
+        <!-- MAIN QUICK CONTROLS PANEL -->
+        <StackPanel x:Name="MainQuickPanel">
+            <!-- Minimal Header -->
+            <Grid Margin="2,0,0,12">
+                <TextBlock Text="Quick Controls"
+                           FontFamily="{DynamicResource Kin.PrimaryFont}"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                           VerticalAlignment="Center" />
+                <Button Content="×" Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Padding="0" FontSize="15" HorizontalAlignment="Right" Click="OnCloseClick" />
+            </Grid>
 
-        <!-- 3x2 Real Windows Quick-Toggle Tiles -->
-        <UniformGrid Columns="3" Rows="2" Margin="-4,0,-4,12">
-            <!-- Wi-Fi -->
-            <Button x:Name="WifiTile" Style="{StaticResource KinPillButtonStyle}" Margin="4" Padding="10,12" Click="OnWifiClick" MouseRightButtonUp="OnWifiRightClick" ToolTip="Click to toggle Wi-Fi · Right-click for settings">
-                <StackPanel HorizontalAlignment="Center">
-                    <Path x:Name="WifiGlyph"
-                          Data="M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z"
-                          Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" Margin="0,0,0,5" />
-                    <TextBlock Text="Wi-Fi" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="WifiSub" Text="Checking…" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="82" />
-                </StackPanel>
-            </Button>
-
-            <!-- Bluetooth -->
-            <Button x:Name="BtTile" Style="{StaticResource KinPillButtonStyle}" Margin="4" Padding="10,12" Click="OnBtClick" MouseRightButtonUp="OnBtRightClick" ToolTip="Click to toggle Bluetooth · Right-click for settings">
-                <StackPanel HorizontalAlignment="Center">
-                    <Path x:Name="BtGlyph"
-                          Data="M14.88,16.29L13,18.17V14.41M13,5.83L14.88,7.71L13,9.58M17.71,7.71L12,2H11V9.58L6.41,5L5,6.41L10.59,12L5,17.58L6.41,19L11,14.41V22H12L17.71,16.29L13.41,12L17.71,7.71Z"
-                          Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" Margin="0,0,0,5" />
-                    <TextBlock Text="Bluetooth" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="BtSub" Text="Checking…" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
-            </Button>
-
-            <!-- Airplane Mode -->
-            <Button x:Name="AirplaneTile" Style="{StaticResource KinPillButtonStyle}" Margin="4" Padding="10,12" Click="OnAirplaneClick" MouseRightButtonUp="OnAirplaneRightClick" ToolTip="Click to toggle Airplane Mode · Right-click for settings">
-                <StackPanel HorizontalAlignment="Center">
-                    <Path x:Name="AirplaneGlyph"
-                          Data="M21,16V14L13,9V3.5A1.5,1.5 0 0,0 11.5,2A1.5,1.5 0 0,0 10,3.5V9L2,14V16L10,13.5V19L8,20.5V22L11.5,21L15,22V20.5L13,19V13.5L21,16Z"
-                          Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" Margin="0,0,0,5" />
-                    <TextBlock Text="Airplane" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="AirplaneSub" Text="Off" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
-            </Button>
-
-            <!-- Focus Mode -->
-            <Button x:Name="FocusTile" Style="{StaticResource KinPillButtonStyle}" Margin="4" Padding="10,12" Click="OnFocusClick" ToolTip="Toggle 25-minute Focus timer">
-                <StackPanel HorizontalAlignment="Center">
-                    <Path x:Name="FocusGlyph"
-                          Data="M12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22C6.47,22 2,17.5 2,12A10,10 0 0,1 12,2M12.5,7V12.25L17,14.92L16.25,16.15L11,13V7H12.5Z"
-                          Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" Margin="0,0,0,5" />
-                    <TextBlock Text="Focus" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="FocusSubText" Text="25 min" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
-            </Button>
-
-            <!-- Night Light -->
-            <Button Style="{StaticResource KinPillButtonStyle}" Margin="4" Padding="10,12" Click="OnNightLightClick" ToolTip="Open Night Light settings">
-                <StackPanel HorizontalAlignment="Center">
-                    <Path Data="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z"
-                          Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" Margin="0,0,0,5" />
-                    <TextBlock Text="Night Light" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock Text="Display" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
-            </Button>
-
-            <!-- Project / Cast -->
-            <Button Style="{StaticResource KinPillButtonStyle}" Margin="4" Padding="10,12" Click="OnProjectClick" ToolTip="Switch display projection mode">
-                <StackPanel HorizontalAlignment="Center">
-                    <Path Data="M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z"
-                          Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="16" Height="16" HorizontalAlignment="Center" Margin="0,0,0,5" />
-                    <TextBlock Text="Project" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock Text="Screens" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
-            </Button>
-        </UniformGrid>
-
-        <!-- Sleek Custom Pill Volume Slider -->
-        <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,12">
-            <Grid>
+            <!-- Row 1: Windows 11-style Split Tiles for Wi-Fi & Bluetooth -->
+            <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="42" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Button x:Name="MuteBtn" Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" Padding="5" Click="OnMuteClick" ToolTip="Toggle Mute">
-                    <Path x:Name="VolumeGlyph"
-                          Data="M3,9H7L12,4V20L7,15H3V9M16.5,12A4.5,4.5 0 0,0 14,7.97V16.02A4.5,4.5 0 0,0 16.5,12M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.85 14,18.71V20.77C18.01,19.86 21,16.28 21,12C21,7.72 18.01,4.14 14,3.23Z"
-                          Fill="{DynamicResource Kin.AccentBrush}" Stretch="Uniform" Width="15" Height="15" />
+                <!-- Wi-Fi Split Tile -->
+                <Border x:Name="WifiTileFrame"
+                        Grid.Column="0"
+                        Background="{DynamicResource Kin.TileFillBrush}"
+                        BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1" />
+                            <ColumnDefinition Width="34" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="WifiTile"
+                                Grid.Column="0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Padding="10,11"
+                                FocusVisualStyle="{StaticResource KinKeyboardFocus}"
+                                Click="OnWifiClick"
+                                MouseRightButtonUp="OnWifiRightClick"
+                                ToolTip="Click to toggle Wi-Fi · Right-click for settings">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#20FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel HorizontalAlignment="Center">
+                                <Path x:Name="WifiGlyph"
+                                      Data="M12,21L15.6,16.2C14.6,15.45 13.35,15 12,15C10.65,15 9.4,15.45 8.4,16.2L12,21M12,3C7.95,3 4.21,4.34 1.2,6.6L3,9C5.5,7.12 8.62,6 12,6C15.38,6 18.5,7.12 21,9L22.8,6.6C19.79,4.34 16.05,3 12,3M12,9C9.3,9 6.81,9.89 4.8,11.4L6.6,13.8C8.1,12.67 9.97,12 12,12C14.03,12 15.9,12.67 17.4,13.8L19.2,11.4C17.19,9.89 14.7,9 12,9Z"
+                                      Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="15" Height="15" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                                <TextBlock Text="Wi-Fi" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                                <TextBlock x:Name="WifiSub" Text="Checking…" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="96" />
+                            </StackPanel>
+                        </Button>
+                        <Rectangle Grid.Column="1" Fill="#28FFFFFF" Margin="0,9" />
+                        <Button x:Name="WifiPickerBtn"
+                                Grid.Column="2"
+                                Cursor="Hand"
+                                FocusVisualStyle="{StaticResource KinKeyboardFocus}"
+                                Click="OnWifiPickerClick"
+                                ToolTip="View available Wi-Fi networks">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent">
+                                        <TextBlock Text="&#xE76C;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource Kin.TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Bluetooth Split Tile -->
+                <Border x:Name="BtTileFrame"
+                        Grid.Column="2"
+                        Background="{DynamicResource Kin.TileFillBrush}"
+                        BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1" />
+                            <ColumnDefinition Width="34" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="BtTile"
+                                Grid.Column="0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Padding="10,11"
+                                FocusVisualStyle="{StaticResource KinKeyboardFocus}"
+                                Click="OnBtClick"
+                                MouseRightButtonUp="OnBtRightClick"
+                                ToolTip="Click to toggle Bluetooth · Right-click for settings">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#20FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel HorizontalAlignment="Center">
+                                <Path x:Name="BtGlyph"
+                                      Data="M14.88,16.29L13,18.17V14.41M13,5.83L14.88,7.71L13,9.58M17.71,7.71L12,2H11V9.58L6.41,5L5,6.41L10.59,12L5,17.58L6.41,19L11,14.41V22H12L17.71,16.29L13.41,12L17.71,7.71Z"
+                                      Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="15" Height="15" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                                <TextBlock Text="Bluetooth" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                                <TextBlock x:Name="BtSub" Text="Checking…" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Rectangle Grid.Column="1" Fill="#28FFFFFF" Margin="0,9" />
+                        <Button x:Name="BtPickerBtn"
+                                Grid.Column="2"
+                                Cursor="Hand"
+                                FocusVisualStyle="{StaticResource KinKeyboardFocus}"
+                                Click="OnBtPickerClick"
+                                ToolTip="View &amp; connect Bluetooth devices">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent">
+                                        <TextBlock Text="&#xE76C;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource Kin.TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Row 2: Do Not Disturb Split Tile + Focus Mode -->
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Do Not Disturb Split Tile -->
+                <Border x:Name="DndTileFrame"
+                        Grid.Column="0"
+                        Background="{DynamicResource Kin.TileFillBrush}"
+                        BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1" />
+                            <ColumnDefinition Width="34" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="DndTile"
+                                Grid.Column="0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Padding="10,10"
+                                FocusVisualStyle="{StaticResource KinKeyboardFocus}"
+                                Click="OnDndClick"
+                                ToolTip="Toggle KinBar Do Not Disturb (silence alerts &amp; copy toasts)">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#20FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock x:Name="DndGlyph"
+                                           Text="&#xE708;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="14.5"
+                                           Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Do Not Disturb" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                                    <TextBlock x:Name="DndSub" Text="Off" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Button>
+                        <Rectangle Grid.Column="1" Fill="#28FFFFFF" Margin="0,9" />
+                        <Button x:Name="DndSettingsBtn"
+                                Grid.Column="2"
+                                Cursor="Hand"
+                                FocusVisualStyle="{StaticResource KinKeyboardFocus}"
+                                Click="OnDndSettingsClick"
+                                ToolTip="Open Windows Do Not Disturb settings">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent">
+                                        <TextBlock Text="&#xE76C;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource Kin.TextSecondaryBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Focus Mode -->
+                <Button x:Name="FocusTile" Grid.Column="2" Style="{StaticResource KinPillButtonStyle}" Padding="10,10" Click="OnFocusClick" ToolTip="Start or pause Focus timer">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Path x:Name="FocusGlyph"
+                              Data="M12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22C6.47,22 2,17.5 2,12A10,10 0 0,1 12,2M12.5,7V12.25L17,14.92L16.25,16.15L11,13V7H12.5Z"
+                              Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Focus" FontSize="10.5" FontWeight="SemiBold" />
+                            <TextBlock x:Name="FocusSubText" Text="25 min" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- Row 3: Compact Airplane, Night Light & Project Tiles -->
+            <UniformGrid Columns="3" Rows="1" Margin="-4,0,-4,12">
+                <!-- Airplane Mode -->
+                <Button x:Name="AirplaneTile" Style="{StaticResource KinPillButtonStyle}" Margin="4,0" Padding="8,9" Click="OnAirplaneClick" MouseRightButtonUp="OnAirplaneRightClick" ToolTip="Click to toggle Airplane Mode · Right-click for settings">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Path x:Name="AirplaneGlyph"
+                              Data="M21,16V14L13,9V3.5A1.5,1.5 0 0,0 11.5,2A1.5,1.5 0 0,0 10,3.5V9L2,14V16L10,13.5V19L8,20.5V22L11.5,21L15,22V20.5L13,19V13.5L21,16Z"
+                              Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="14" Height="14" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                        <TextBlock Text="Airplane" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="AirplaneSub" Text="Off" FontSize="8.5" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
+                    </StackPanel>
                 </Button>
 
-                <Slider Grid.Column="1" x:Name="VolumeSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center"
-                        IsMoveToPointEnabled="True" ValueChanged="OnVolumeSliderChanged" Height="22" />
+                <!-- Night Light -->
+                <Button Style="{StaticResource KinPillButtonStyle}" Margin="4,0" Padding="8,9" Click="OnNightLightClick" ToolTip="Open Night Light settings">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Path Data="M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z"
+                              Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="14" Height="14" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                        <TextBlock Text="Night Light" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="Display" FontSize="8.5" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
 
-                <TextBlock Grid.Column="2" x:Name="VolumePercentText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
-        </Border>
+                <!-- Project / Cast -->
+                <Button Style="{StaticResource KinPillButtonStyle}" Margin="4,0" Padding="8,9" Click="OnProjectClick" ToolTip="Switch display projection mode">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Path Data="M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z"
+                              Fill="{DynamicResource Kin.TextPrimaryBrush}" Stretch="Uniform" Width="14" Height="14" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                        <TextBlock Text="Project" FontSize="10.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="Screens" FontSize="8.5" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
 
-        <!-- Laptop-only Screen Brightness Slider -->
-        <Border x:Name="BrightnessCard" Visibility="Collapsed" Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,12">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="42" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE706;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{DynamicResource Kin.AccentBrush}" VerticalAlignment="Center" Margin="6,0,6,0" />
-                <Slider Grid.Column="1" x:Name="BrightnessSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center"
-                        IsMoveToPointEnabled="True" ValueChanged="OnBrightnessSliderChanged" Height="22" />
-                <TextBlock Grid.Column="2" x:Name="BrightnessPercentText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
-        </Border>
+            <!-- Sleek Custom Pill Volume Slider -->
+            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="42" />
+                    </Grid.ColumnDefinitions>
 
-        <!-- Per-App Volume Mixer (auto-hidden when no app sessions are active) -->
-        <StackPanel x:Name="AppMixerSection" Margin="0,0,0,12" Visibility="Collapsed">
-            <TextBlock Text="App Mixer" FontFamily="{DynamicResource Kin.PrimaryFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="2,0,0,6" />
-            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,6">
-                <ItemsControl x:Name="AppMixerList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="0,3">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="74" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="34" />
-                                </Grid.ColumnDefinitions>
-                                <Button Style="{StaticResource KinIconButtonStyle}" Padding="3,2" HorizontalContentAlignment="Left" Tag="{Binding ProcessId}" Click="OnAppMuteClick" ToolTip="Toggle app mute">
-                                    <TextBlock Text="{Binding DisplayName}" FontSize="10.5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                                </Button>
-                                <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding VolumePercent, Mode=OneTime}" Tag="{Binding ProcessId}"
-                                        Margin="6,0" VerticalAlignment="Center" IsMoveToPointEnabled="True" ValueChanged="OnAppVolumeChanged" Height="18" />
-                                <TextBlock Grid.Column="2" Text="{Binding LabelText}" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="9.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                    <Button x:Name="MuteBtn" Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" Padding="5" Click="OnMuteClick" ToolTip="Toggle Mute">
+                        <Path x:Name="VolumeGlyph"
+                              Data="M3,9H7L12,4V20L7,15H3V9M16.5,12A4.5,4.5 0 0,0 14,7.97V16.02A4.5,4.5 0 0,0 16.5,12M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.85 14,18.71V20.77C18.01,19.86 21,16.28 21,12C21,7.72 18.01,4.14 14,3.23Z"
+                              Fill="{DynamicResource Kin.AccentBrush}" Stretch="Uniform" Width="15" Height="15" />
+                    </Button>
+
+                    <Slider Grid.Column="1" x:Name="VolumeSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center"
+                            IsMoveToPointEnabled="True" ValueChanged="OnVolumeSliderChanged" Height="22" />
+
+                    <TextBlock Grid.Column="2" x:Name="VolumePercentText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- Laptop-only Screen Brightness Slider -->
+            <Border x:Name="BrightnessCard" Visibility="Collapsed" Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="42" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE706;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{DynamicResource Kin.AccentBrush}" VerticalAlignment="Center" Margin="6,0,6,0" />
+                    <Slider Grid.Column="1" x:Name="BrightnessSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center"
+                            IsMoveToPointEnabled="True" ValueChanged="OnBrightnessSliderChanged" Height="22" />
+                    <TextBlock Grid.Column="2" x:Name="BrightnessPercentText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- Per-App Volume Mixer (auto-hidden when no app sessions are active) -->
+            <StackPanel x:Name="AppMixerSection" Margin="0,0,0,12" Visibility="Collapsed">
+                <TextBlock Text="App Mixer" FontFamily="{DynamicResource Kin.PrimaryFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="2,0,0,6" />
+                <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,6">
+                    <ItemsControl x:Name="AppMixerList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="34" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Style="{StaticResource KinIconButtonStyle}" Padding="3,2" HorizontalContentAlignment="Left" Tag="{Binding ProcessId}" Click="OnAppMuteClick" ToolTip="Toggle app mute">
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="10.5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                                    </Button>
+                                    <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding VolumePercent, Mode=OneTime}" Tag="{Binding ProcessId}"
+                                            Margin="6,0" VerticalAlignment="Center" IsMoveToPointEnabled="True" ValueChanged="OnAppVolumeChanged" Height="18" />
+                                    <TextBlock Grid.Column="2" Text="{Binding LabelText}" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="9.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
+
+            <!-- Clean Footer: Power Status only -->
+            <Border BorderBrush="{DynamicResource Kin.DividerBrush}" BorderThickness="0,1,0,0" Padding="2,8,0,0">
+                <TextBlock x:Name="PowerStatusText"
+                           Text="AC Power"
+                           FontFamily="{DynamicResource Kin.ReadoutFont}"
+                           FontSize="10"
+                           Foreground="{DynamicResource Kin.TextMutedBrush}"
+                           VerticalAlignment="Center" />
             </Border>
         </StackPanel>
 
-        <!-- Clean Footer: Power Status only (actions live in System & Power menu) -->
-        <Border BorderBrush="{DynamicResource Kin.DividerBrush}" BorderThickness="0,1,0,0" Padding="2,8,0,0">
-            <TextBlock x:Name="PowerStatusText"
-                       Text="AC Power"
-                       FontFamily="{DynamicResource Kin.ReadoutFont}"
-                       FontSize="10"
-                       Foreground="{DynamicResource Kin.TextMutedBrush}"
-                       VerticalAlignment="Center" />
-        </Border>
-    </StackPanel>
+        <!-- IN-CARD WI-FI PICKER SUBVIEW -->
+        <StackPanel x:Name="WifiSubPanel" Visibility="Collapsed">
+            <DockPanel Margin="0,0,0,10">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Padding="0" Margin="0,0,4,0" ToolTip="Refresh networks" Click="OnRefreshWifiListClick">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                    </Button>
+                    <CheckBox x:Name="WifiSubToggle" Style="{StaticResource KinToggleSwitchStyle}" VerticalAlignment="Center" Click="OnWifiSubToggleClick" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Padding="0" Margin="0,0,6,0" ToolTip="Back to Quick Controls" Click="OnBackToMainClick">
+                        <TextBlock Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                    </Button>
+                    <TextBlock Text="Wi-Fi" FontFamily="{DynamicResource Kin.PrimaryFont}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+
+            <Border x:Name="WifiActionStatusBorder" Visibility="Collapsed" Background="{DynamicResource Kin.SurfaceActiveBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="9,5" Margin="0,0,0,8">
+                <TextBlock x:Name="WifiActionStatus" FontSize="10.5" Foreground="{DynamicResource Kin.AccentBrush}" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- Inline Password Prompt for Unsaved Secured Networks -->
+            <Border x:Name="WifiPasswordPanel" Visibility="Collapsed" Background="{DynamicResource Kin.TileFillBrush}" BorderBrush="{DynamicResource Kin.AccentBrush}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,8">
+                <StackPanel>
+                    <TextBlock x:Name="WifiPasswordTitle" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" Margin="0,0,0,6" />
+                    <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="7" Padding="7,4" Margin="0,0,0,8">
+                        <PasswordBox x:Name="WifiPasswordBox" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Kin.TextPrimaryBrush}" FontSize="11.5" />
+                    </Border>
+                    <UniformGrid Columns="2" Margin="-2,0">
+                        <Button Content="Connect" Style="{StaticResource KinPillButtonStyle}" Margin="2,0" Padding="6,5" FontSize="10.5" Click="OnWifiPasswordConnectClick" />
+                        <Button Content="Cancel" Style="{StaticResource KinIconButtonStyle}" Margin="2,0" Padding="6,5" FontSize="10.5" Click="OnWifiPasswordCancelClick" />
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="6" MinHeight="210">
+                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid>
+                        <TextBlock x:Name="WifiEmptyText" Text="Scanning nearby networks…" FontSize="10.5" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,48" TextAlignment="Center" />
+                        <ItemsControl x:Name="WifiNetworksList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Kin.TileFillBrush}" BorderBrush="{Binding RowBorder}" BorderThickness="1" CornerRadius="9" Padding="10,8" Margin="0,2">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right"
+                                                    Content="{Binding ActionLabel}"
+                                                    Tag="{Binding}"
+                                                    Style="{StaticResource KinPillButtonStyle}"
+                                                    Padding="9,4"
+                                                    FontSize="10"
+                                                    VerticalAlignment="Center"
+                                                    Margin="8,0,0,0"
+                                                    Click="OnWifiNetworkActionClick" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding SignalGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{Binding IconBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Network.Ssid}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="160" />
+                                                    <TextBlock Text="{Binding Subtitle}" FontSize="9.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+
+            <DockPanel Margin="2,10,0,0">
+                <Button DockPanel.Dock="Right" Content="More Wi-Fi settings" Style="{StaticResource KinIconButtonStyle}" FontSize="10" Padding="6,3" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Click="OnWifiRightClick" />
+                <TextBlock Text="Available networks" FontSize="9.5" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </StackPanel>
+
+        <!-- IN-CARD BLUETOOTH PICKER SUBVIEW -->
+        <StackPanel x:Name="BluetoothSubPanel" Visibility="Collapsed">
+            <DockPanel Margin="0,0,0,10">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Padding="0" Margin="0,0,4,0" ToolTip="Refresh devices" Click="OnRefreshBluetoothListClick">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                    </Button>
+                    <CheckBox x:Name="BtSubToggle" Style="{StaticResource KinToggleSwitchStyle}" VerticalAlignment="Center" Click="OnBtSubToggleClick" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Padding="0" Margin="0,0,6,0" ToolTip="Back to Quick Controls" Click="OnBackToMainClick">
+                        <TextBlock Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                    </Button>
+                    <TextBlock Text="Bluetooth" FontFamily="{DynamicResource Kin.PrimaryFont}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </DockPanel>
+
+            <Border x:Name="BtActionStatusBorder" Visibility="Collapsed" Background="{DynamicResource Kin.SurfaceActiveBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="9,5" Margin="0,0,0,8">
+                <TextBlock x:Name="BtActionStatus" FontSize="10.5" Foreground="{DynamicResource Kin.AccentBrush}" TextWrapping="Wrap" />
+            </Border>
+
+            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="6" MinHeight="210">
+                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid>
+                        <TextBlock x:Name="BtEmptyText" Text="Loading paired devices…" FontSize="10.5" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,48" TextAlignment="Center" />
+                        <ItemsControl x:Name="BluetoothDevicesList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Kin.TileFillBrush}" BorderBrush="{Binding RowBorder}" BorderThickness="1" CornerRadius="9" Padding="10,8" Margin="0,2">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right"
+                                                    Content="{Binding ActionLabel}"
+                                                    IsEnabled="{Binding CanClick}"
+                                                    Tag="{Binding}"
+                                                    Style="{StaticResource KinPillButtonStyle}"
+                                                    Padding="9,4"
+                                                    FontSize="10"
+                                                    VerticalAlignment="Center"
+                                                    Margin="8,0,0,0"
+                                                    Click="OnBluetoothDeviceActionClick" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding CategoryGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14.5" Foreground="{Binding IconBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Device.Name}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="160" />
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="9.5" Foreground="{Binding StatusBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+
+            <DockPanel Margin="0,10,0,0">
+                <Button DockPanel.Dock="Right" Content="More Bluetooth settings" Style="{StaticResource KinIconButtonStyle}" FontSize="10" Padding="6,3" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Click="OnBtRightClick" />
+                <Button Content="Scan nearby" Style="{StaticResource KinPillButtonStyle}" FontSize="10" Padding="9,4" HorizontalAlignment="Left" Click="OnScanNearbyBtClick" />
+            </DockPanel>
+        </StackPanel>
+    </Grid>
 </UserControl>

@@ -53,7 +53,12 @@ public static class DesktopLayerHelper
         Bottom = 8
     }
 
-    public readonly record struct SnapState(SnapEdges ScreenEdges, SnapEdges SiblingEdges, bool IsDragging);
+    public readonly record struct SnapState(
+        SnapEdges ScreenEdges,
+        SnapEdges SiblingEdges,
+        bool IsDragging,
+        IntPtr SnappedSiblingHwnd = default,
+        SnapEdges SiblingMirrorEdges = SnapEdges.None);
 
     private sealed class SnapRegistration
     {
@@ -274,6 +279,13 @@ public static class DesktopLayerHelper
         return new Point(x * scale, y * scale);
     }
 
+    public static Rect TransformRectFromDevice(IntPtr hwnd, Int32Rect physicalRect)
+    {
+        Point topLeft = TransformFromDevice(hwnd, physicalRect.X, physicalRect.Y);
+        Point bottomRight = TransformFromDevice(hwnd, physicalRect.X + physicalRect.Width, physicalRect.Y + physicalRect.Height);
+        return new Rect(topLeft, bottomRight);
+    }
+
     public static Point GetCursorPositionDips(IntPtr hwnd)
     {
         try
@@ -406,6 +418,8 @@ public static class DesktopLayerHelper
 
             bool snappedX = (screenEdges & (SnapEdges.Left | SnapEdges.Right)) != 0;
             bool snappedY = (screenEdges & (SnapEdges.Top | SnapEdges.Bottom)) != 0;
+            IntPtr snappedSibling = IntPtr.Zero;
+            SnapEdges siblingMirrorEdges = SnapEdges.None;
 
             if (!snappedX || !snappedY)
             {
@@ -414,16 +428,19 @@ public static class DesktopLayerHelper
                     if (sibHwnd == IntPtr.Zero || sibHwnd == hwnd) continue;
                     if (!GetWindowRect(sibHwnd, out RECT sib)) continue;
 
-                    bool overlapY = rc.Bottom >= sib.Top - snapPx && rc.Top <= sib.Bottom + snapPx;
-                    bool overlapX = rc.Right >= sib.Left - snapPx && rc.Left <= sib.Right + snapPx;
+                    bool nearY = rc.Bottom >= sib.Top - snapPx && rc.Top <= sib.Bottom + snapPx;
+                    bool nearX = rc.Right >= sib.Left - snapPx && rc.Left <= sib.Right + snapPx;
 
-                    if (!snappedX && overlapY)
+                    // 1. Adjacency snapping (clean 8px magnetic gap — never overlapping!)
+                    if (!snappedX && nearY)
                     {
                         if (Math.Abs(rc.Left - (sib.Right + siblingGapPx)) <= snapPx)
                         {
                             rc.Left = sib.Right + siblingGapPx;
                             rc.Right = rc.Left + w;
                             siblingEdges |= SnapEdges.Left;
+                            if (snappedSibling == IntPtr.Zero) snappedSibling = sibHwnd;
+                            if (snappedSibling == sibHwnd) siblingMirrorEdges |= SnapEdges.Right;
                             snappedX = true;
                         }
                         else if (Math.Abs(rc.Right - (sib.Left - siblingGapPx)) <= snapPx)
@@ -431,31 +448,21 @@ public static class DesktopLayerHelper
                             rc.Right = sib.Left - siblingGapPx;
                             rc.Left = rc.Right - w;
                             siblingEdges |= SnapEdges.Right;
-                            snappedX = true;
-                        }
-                        else if (Math.Abs(rc.Left - sib.Left) <= snapPx)
-                        {
-                            rc.Left = sib.Left;
-                            rc.Right = rc.Left + w;
-                            siblingEdges |= SnapEdges.Left;
-                            snappedX = true;
-                        }
-                        else if (Math.Abs(rc.Right - sib.Right) <= snapPx)
-                        {
-                            rc.Right = sib.Right;
-                            rc.Left = rc.Right - w;
-                            siblingEdges |= SnapEdges.Right;
+                            if (snappedSibling == IntPtr.Zero) snappedSibling = sibHwnd;
+                            if (snappedSibling == sibHwnd) siblingMirrorEdges |= SnapEdges.Left;
                             snappedX = true;
                         }
                     }
 
-                    if (!snappedY && overlapX)
+                    if (!snappedY && nearX)
                     {
                         if (Math.Abs(rc.Top - (sib.Bottom + siblingGapPx)) <= snapPx)
                         {
                             rc.Top = sib.Bottom + siblingGapPx;
                             rc.Bottom = rc.Top + h;
                             siblingEdges |= SnapEdges.Top;
+                            if (snappedSibling == IntPtr.Zero) snappedSibling = sibHwnd;
+                            if (snappedSibling == sibHwnd) siblingMirrorEdges |= SnapEdges.Bottom;
                             snappedY = true;
                         }
                         else if (Math.Abs(rc.Bottom - (sib.Top - siblingGapPx)) <= snapPx)
@@ -463,9 +470,19 @@ public static class DesktopLayerHelper
                             rc.Bottom = sib.Top - siblingGapPx;
                             rc.Top = rc.Bottom - h;
                             siblingEdges |= SnapEdges.Bottom;
+                            if (snappedSibling == IntPtr.Zero) snappedSibling = sibHwnd;
+                            if (snappedSibling == sibHwnd) siblingMirrorEdges |= SnapEdges.Top;
                             snappedY = true;
                         }
-                        else if (Math.Abs(rc.Top - sib.Top) <= snapPx)
+                    }
+
+                    // 2. Flush edge alignment ONLY when not overlapping on the orthogonal axis
+                    bool sideBySide = rc.Left >= sib.Right || rc.Right <= sib.Left;
+                    bool stacked = rc.Top >= sib.Bottom || rc.Bottom <= sib.Top;
+
+                    if (!snappedY && sideBySide)
+                    {
+                        if (Math.Abs(rc.Top - sib.Top) <= snapPx)
                         {
                             rc.Top = sib.Top;
                             rc.Bottom = rc.Top + h;
@@ -481,13 +498,31 @@ public static class DesktopLayerHelper
                         }
                     }
 
+                    if (!snappedX && stacked)
+                    {
+                        if (Math.Abs(rc.Left - sib.Left) <= snapPx)
+                        {
+                            rc.Left = sib.Left;
+                            rc.Right = rc.Left + w;
+                            siblingEdges |= SnapEdges.Left;
+                            snappedX = true;
+                        }
+                        else if (Math.Abs(rc.Right - sib.Right) <= snapPx)
+                        {
+                            rc.Right = sib.Right;
+                            rc.Left = rc.Right - w;
+                            siblingEdges |= SnapEdges.Right;
+                            snappedX = true;
+                        }
+                    }
+
                     if (snappedX && snappedY) break;
                 }
             }
 
             Marshal.StructureToPtr(rc, lParam, false);
 
-            var state = new SnapState(screenEdges, siblingEdges, IsDragging: true);
+            var state = new SnapState(screenEdges, siblingEdges, IsDragging: true, snappedSibling, siblingMirrorEdges);
             if (state != reg.LastState)
             {
                 reg.LastState = state;
@@ -614,6 +649,35 @@ public static class DesktopLayerHelper
         }
     }
 
+    public static bool IsCursorOverDesktop()
+    {
+        try
+        {
+            if (!GetCursorPos(out var pt)) return false;
+            IntPtr hit = WindowFromPoint(pt);
+            if (hit == IntPtr.Zero) return false;
+            string cls = GetWindowClassName(hit);
+            if (string.Equals(cls, "SysListView32", StringComparison.Ordinal))
+            {
+                IntPtr parent = GetParent(hit);
+                return parent != IntPtr.Zero &&
+                       string.Equals(GetWindowClassName(parent), "SHELLDLL_DefView", StringComparison.Ordinal);
+            }
+            return string.Equals(cls, "SHELLDLL_DefView", StringComparison.Ordinal) ||
+                   string.Equals(cls, "Progman", StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string GetWindowClassName(IntPtr hwnd)
+    {
+        var sb = new System.Text.StringBuilder(128);
+        return GetClassName(hwnd, sb, sb.Capacity) > 0 ? sb.ToString() : string.Empty;
+    }
+
     public static void RevealInExplorer(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return;
@@ -715,6 +779,12 @@ public static class DesktopLayerHelper
     private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetParent(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
     [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")]

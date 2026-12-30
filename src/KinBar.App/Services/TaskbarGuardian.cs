@@ -38,13 +38,22 @@ internal sealed class TaskbarGuardian : IDisposable
         info.ArgumentList.Add(Environment.ProcessId.ToString());
         info.ArgumentList.Add(_key);
         _worker = Process.Start(info) ?? throw new InvalidOperationException("Guardian could not start.");
-        for (int i = 0; i < 60 && !_worker.HasExited; i++)
+        for (int i = 0; i < 100 && !_worker.HasExited; i++)
         {
             if (!ready.WaitOne(100)) continue;
             _timer.Start();
             return;
         }
-        throw new InvalidOperationException("Guardian could not secure the taskbar or reserve Ctrl+Alt+Shift+K.");
+        string reason = _worker.HasExited
+            ? _worker.ExitCode switch
+            {
+                2 => "executable path check failed.",
+                3 => "the Windows taskbar was unavailable or already guarded.",
+                4 => "the recovery shortcut (Ctrl+Alt+Shift+K / Ctrl+Alt+Shift+R) is already in use.",
+                _ => $"helper exited unexpectedly (code {_worker.ExitCode})."
+            }
+            : "helper did not respond in time.";
+        throw new InvalidOperationException($"Could not enable Replacement Mode: {reason}");
     }
 
     private void Check(object? sender, EventArgs args)
@@ -160,16 +169,21 @@ internal sealed class TaskbarGuardian : IDisposable
             using var pulse = EventWaitHandle.OpenExisting(key + ".pulse");
             using var ready = EventWaitHandle.OpenExisting(key + ".ready");
             using var exclusive = new Mutex(true, GuardMutex, out bool acquired);
-            if (!acquired || stop.WaitOne(0) || !Taskbars().Any(NativeMethods.IsWindowVisible)) return 3;
+            if (!acquired || stop.WaitOne(0) || Taskbars().Count == 0) return 3;
             using var window = new HwndSource(new HwndSourceParameters("KinBar recovery")
             {
                 ParentWindow = new IntPtr(-3), WindowStyle = 0, Width = 0, Height = 0
             });
-            if (!RegisterHotKey(window.Handle, HotKey, 0x4007, HotKey)) return 4;
+            int claimedKey = HotKey;
+            if (!RegisterHotKey(window.Handle, HotKey, 0x4007, HotKey))
+            {
+                claimedKey = 0x52; // Fallback: Ctrl+Alt+Shift+R
+                if (!RegisterHotKey(window.Handle, claimedKey, 0x4007, (uint)claimedKey)) return 4;
+            }
             var frame = new DispatcherFrame();
             window.AddHook((nint hwnd, int msg, nint w, nint l, ref bool handled) =>
             {
-                if (msg == 0x0312 && w == HotKey) frame.Continue = false;
+                if (msg == 0x0312 && w == claimedKey) frame.Continue = false;
                 return 0;
             });
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -195,7 +209,7 @@ internal sealed class TaskbarGuardian : IDisposable
             {
                 timer.Stop();
                 Restore(key);
-                UnregisterHotKey(window.Handle, HotKey);
+                UnregisterHotKey(window.Handle, claimedKey);
             }
             return 0;
         }

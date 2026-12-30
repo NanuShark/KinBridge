@@ -119,6 +119,7 @@
                                     <Button x:Name="ReplaceBtn" Content="Replacement" Style="{StaticResource KinPillButtonStyle}" Margin="4,0,0,0" Click="OnReplace" />
                                 </UniformGrid>
                                 <TextBlock Text="Preview keeps the Windows taskbar visible. Replacement hides it for this session. Press Ctrl+Alt+Shift+K to restore it." FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                <CheckBox x:Name="AutoReplaceStartupCheck" Content="Replace Windows taskbar on startup" Margin="0,9,0,0" Click="OnAutoReplaceStartupChanged" />
                                 <Button x:Name="DisplayBtn" Style="{StaticResource KinPillButtonStyle}" Click="CycleDisplay" Margin="0,10,0,0" />
                             </StackPanel>
                         </Border>
@@ -343,6 +344,10 @@
                                     <CheckBox x:Name="WidgetNetworkCheck" AutomationProperties.Name="Show network traffic" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" Tag="network" Click="OnWidgetToggleClick" />
                                 </Grid>
                                 <Grid Margin="0,4">
+                                    <TextBlock Text="Weather" FontSize="11.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="WidgetWeatherCheck" AutomationProperties.Name="Show weather" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" Tag="weather" Click="OnWidgetToggleClick" />
+                                </Grid>
+                                <Grid Margin="0,4">
                                     <TextBlock Text="Clock &amp; Show Desktop" FontSize="11.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" VerticalAlignment="Center" />
                                     <CheckBox x:Name="WidgetClockCheck" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" Tag="clock" Click="OnWidgetToggleClick" />
                                 </Grid>
@@ -488,39 +493,13 @@
                                 Padding="13"
                                 Margin="0,0,0,10">
                             <StackPanel>
-                                <Grid Margin="0,0,0,10">
-                                    <StackPanel Margin="0,0,50,0">
-                                        <TextBlock Text="Hover previews (420ms dwell)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                                        <TextBlock Text="Glance popovers only open when the cursor rests still. Click always opens details." FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,3,0,0" />
-                                    </StackPanel>
-                                    <CheckBox x:Name="HoverPreviewsCheck" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" IsChecked="{Binding HoverPreviews}" Click="OnMetricChanged" />
-                                </Grid>
-                                <Border BorderBrush="{DynamicResource Kin.DividerBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
-                                    <Grid>
-                                        <StackPanel Margin="0,0,50,0">
-                                            <TextBlock Text="Fullscreen / Game Auto-Hide" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                                            <TextBlock Text="Hides widgets and pauses telemetry during fullscreen games or video." FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,3,0,0" />
-                                        </StackPanel>
-                                        <CheckBox x:Name="FullscreenHideCheck" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnFullscreenHideChanged" />
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Opt-In Connect to Corin Toggle -->
-                        <Border Background="#14818CF8" BorderBrush="#38818CF8" BorderThickness="1" CornerRadius="12" Padding="13">
-                            <StackPanel>
                                 <Grid>
                                     <StackPanel Margin="0,0,50,0">
-                                        <TextBlock Text="Connect to Corin" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                                        <TextBlock Text="OFF by default — KinBar runs 100% standalone." FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,3,0,0" />
+                                        <TextBlock Text="Fullscreen / Game Auto-Hide" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                                        <TextBlock Text="Hides widgets and pauses telemetry during fullscreen games or video." FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,3,0,0" />
                                     </StackPanel>
-                                    <CheckBox x:Name="CorinToggleCheck" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnCorinToggleChanged" />
+                                    <CheckBox x:Name="FullscreenHideCheck" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnFullscreenHideChanged" />
                                 </Grid>
-                                <StackPanel x:Name="CorinDetailsPanel" Margin="0,10,0,0" Visibility="Collapsed">
-                                    <TextBlock x:Name="CorinPipeText" Text="Pipe: \\.\pipe\CoreKin.KinBar.Corin.v1" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="9.5" Foreground="{DynamicResource Kin.CorinSecondaryBrush}" Margin="0,0,0,8" />
-                                    <Button Style="{StaticResource KinPillButtonStyle}" Content="Preview Constellation Edge-Pulse" Padding="8,6" Click="OnTestPulseClick" />
-                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

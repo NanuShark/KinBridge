@@ -3,7 +3,31 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Width="456" TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}">
     <StackPanel>
-        <!-- Compact Pill Tab Bar (Pure Windows Integrations: Hub · Alerts · Clips) -->
+        <!-- KinBar Prism Brand Header + Pill Tab Bar (Hub · Alerts · Clips) -->
+        <Grid Margin="2,0,0,10" x:Name="PrismHeader">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="pack://application:,,,/KinBar.App;component/Assets/KinBar.png"
+                       Width="24" Height="24"
+                       SnapsToDevicePixels="True"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       VerticalAlignment="Center"
+                       Margin="0,0,9,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="KinBar Prism"
+                               FontFamily="{DynamicResource Kin.PrimaryFont}"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                    <TextBlock Text="Center Command"
+                               FontSize="9.5"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               Margin="0,-1,0,0" />
+                </StackPanel>
+            </StackPanel>
+            <Button Content="×" AutomationProperties.Name="Close Command Center"
+                    Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" FontSize="15" HorizontalAlignment="Right" Click="OnClose" />
+        </Grid>
+
         <Grid Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -37,32 +61,71 @@
                     </Border>
                 </StackPanel>
             </DockPanel>
-            <Border x:Name="TabBar" Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="3">
+            <Border x:Name="TabBar" Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="3">
                 <UniformGrid Rows="1" x:Name="Tabs">
-                    <Button Content="Hub" Tag="Overview" Style="{StaticResource KinPillButtonStyle}" BorderThickness="1" Padding="10,5" Margin="0,0,2,0" FontSize="11" Click="OnTab" />
-                    <Button Content="Alerts" Tag="Alerts" Style="{StaticResource KinPillButtonStyle}" BorderThickness="1" Padding="10,5" Margin="1,0" FontSize="11" Click="OnTab" />
-                    <Button Content="Clips" Tag="Clipboard" Style="{StaticResource KinPillButtonStyle}" BorderThickness="1" Padding="10,5" Margin="2,0,0,0" FontSize="11" Click="OnTab" />
+                    <Button Content="Hub" Tag="Overview" Style="{StaticResource KinPillButtonStyle}" BorderThickness="1" Padding="14,6" Margin="0,0,2,0" FontSize="11.5" Click="OnTab" />
+                    <Button Content="Clips" Tag="Clipboard" Style="{StaticResource KinPillButtonStyle}" BorderThickness="1" Padding="14,6" Margin="2,0,0,0" FontSize="11.5" Click="OnTab" />
                 </UniformGrid>
             </Border>
-            <Button Grid.Column="1" Content="×" AutomationProperties.Name="Close Command Center"
-                    Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" FontSize="15" Margin="6,0,0,0" Click="OnClose" />
         </Grid>
 
         <!-- ALERTS TAB -->
         <StackPanel x:Name="AlertsPanel" Visibility="Collapsed">
             <DockPanel Margin="0,0,0,8">
-                <Button DockPanel.Dock="Right" Content="Clear all" Style="{StaticResource KinPillButtonStyle}" Click="OnClearAlerts" />
-                <TextBlock Text="KinBar notifications" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="DndAlertsBtn" Content="DND Off" Style="{StaticResource KinPillButtonStyle}" Padding="9,4" FontSize="10.5" Margin="0,0,6,0" Click="OnToggleDndAlerts" ToolTip="Toggle Do Not Disturb (silence KinBar alerts &amp; copy toasts)" />
+                    <Button DockPanel.Dock="Right" Content="Clear all" Style="{StaticResource KinPillButtonStyle}" Padding="9,4" FontSize="10.5" Click="OnClearAlerts" />
+                </StackPanel>
+                <TextBlock Text="Notifications" VerticalAlignment="Center" FontSize="14.5" FontWeight="SemiBold" />
             </DockPanel>
-            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,6">
-                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+            <Border x:Name="DndBanner"
+                    Visibility="Collapsed"
+                    Background="#2CA88BFF"
+                    BorderBrush="#99A88BFF"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="11,8"
+                    Margin="0,0,0,8">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right"
+                            Content="Turn off"
+                            Style="{StaticResource KinPillButtonStyle}"
+                            Padding="9,4"
+                            FontSize="10"
+                            VerticalAlignment="Center"
+                            Margin="8,0,0,0"
+                            Click="OnTurnOffDndBanner" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE708;"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="14"
+                                   Foreground="#C4B5FD"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,9,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Do not disturb is on"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                            <TextBlock Text="Notifications and popups are silenced"
+                                       FontSize="9.5"
+                                       Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" MinHeight="240">
+                <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="AlertRows"/>
                 </ScrollViewer>
             </Border>
-            <UniformGrid Columns="2" Margin="0,10,0,0">
-                <Button Content="Windows notifications" Style="{StaticResource KinPillButtonStyle}" Click="OnWindowsAlerts" Margin="0,0,4,0" />
-                <Button Content="Do not disturb settings" Style="{StaticResource KinPillButtonStyle}" Click="OnNotificationSettings" Margin="4,0,0,0"/>
-            </UniformGrid>
+            <DockPanel Margin="2,10,0,0">
+                <Button DockPanel.Dock="Right" Content="DND settings" Style="{StaticResource KinPillButtonStyle}" Padding="10,4" FontSize="10.5" Click="OnNotificationSettings"/>
+                <TextBlock Text="KinBar alerts · Do Not Disturb silences popups"
+                           FontSize="10"
+                           Foreground="{DynamicResource Kin.TextMutedBrush}"
+                           VerticalAlignment="Center" />
+            </DockPanel>
         </StackPanel>
 
         <!-- STANDALONE MEDIA PLAYER CARD -->
@@ -293,6 +356,93 @@
                 </Border>
             </Grid>
 
+            <!-- Row 0.5: Inline Prism Media Hero Card (distinct from standalone MediaPanel) -->
+            <Border x:Name="HubMediaCard"
+                    Background="{DynamicResource Kin.TileFillBrush}"
+                    BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="12,11"
+                    Margin="0,0,0,8">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Width="62" Height="62" CornerRadius="11" Background="#20FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" ClipToBounds="True" Margin="0,0,12,0">
+                            <Grid>
+                                <Path x:Name="HubMusicGlyph"
+                                      Data="M12,3V13.55C11.41,13.21 10.73,13 10,13A4,4 0 0,0 6,17A4,4 0 0,0 10,21A4,4 0 0,0 14,17V7H18V3H12Z"
+                                      Fill="{DynamicResource Kin.AccentBrush}"
+                                      Stretch="Uniform" Width="22" Height="22"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Image x:Name="HubAlbumArt" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="HubMediaTitle" Text="Nothing playing" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="HubMediaArtist" Text="Start music in any player" FontSize="10.5" Foreground="{DynamicResource Kin.TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,6" />
+
+                            <!-- 9-bar Prism waveform strip -->
+                            <StackPanel x:Name="HubWavePanel" Orientation="Horizontal" Height="16" VerticalAlignment="Center" Opacity="0.88">
+                                <Border x:Name="Hw0" Width="2.5" Height="6" CornerRadius="1.25" Margin="0,0,2.5,0" Background="{DynamicResource Kin.AccentBrush}" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw1" Width="2.5" Height="11" CornerRadius="1.25" Margin="0,0,2.5,0" Background="{DynamicResource Kin.AccentBrush}" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw2" Width="2.5" Height="15" CornerRadius="1.25" Margin="0,0,2.5,0" Background="{DynamicResource Kin.AccentBrush}" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw3" Width="2.5" Height="9" CornerRadius="1.25" Margin="0,0,2.5,0" Background="{DynamicResource Kin.AccentBrush}" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw4" Width="2.5" Height="16" CornerRadius="1.25" Margin="0,0,2.5,0" Background="#A88BFF" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw5" Width="2.5" Height="12" CornerRadius="1.25" Margin="0,0,2.5,0" Background="#A88BFF" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw6" Width="2.5" Height="14" CornerRadius="1.25" Margin="0,0,2.5,0" Background="{DynamicResource Kin.AccentBrush}" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw7" Width="2.5" Height="8" CornerRadius="1.25" Margin="0,0,2.5,0" Background="{DynamicResource Kin.AccentBrush}" RenderTransformOrigin="0.5,0.5" />
+                                <Border x:Name="Hw8" Width="2.5" Height="11" CornerRadius="1.25" Background="#A88BFF" RenderTransformOrigin="0.5,0.5" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Thin Progress Bar -->
+                    <Grid x:Name="HubMediaTimeline" Margin="0,8,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="HubElapsed" Text="0:00" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Height="3.5" CornerRadius="1.75" Background="#22FFFFFF" Margin="8,0" ClipToBounds="True" VerticalAlignment="Center">
+                            <ProgressBar x:Name="HubMediaProgress" Maximum="100" Value="0" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Kin.AccentBrush}" />
+                        </Border>
+                        <TextBlock x:Name="HubRemaining" Grid.Column="2" Text="0:00" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- Compact Transport Controls -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,9,0,0">
+                        <Button x:Name="HubShuffleBtn" Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Margin="0,0,8,0" Click="OnShuffleClick" ToolTip="Shuffle">
+                            <TextBlock Text="&#xE8B1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                        </Button>
+                        <Button x:Name="HubPrevBtn" Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" Margin="0,0,8,0" Click="OnPrevClick" ToolTip="Previous">
+                            <Path Data="M6,18V6H8V18H6M9.5,12L18,6V18L9.5,12Z" Fill="{DynamicResource Kin.TextSecondaryBrush}" Stretch="Uniform" Width="11.5" Height="11.5" />
+                        </Button>
+                        <Button x:Name="HubPlayPauseBtn" Width="34" Height="34" Cursor="Hand" FocusVisualStyle="{StaticResource KinKeyboardFocus}" Click="OnPlayPauseClick" ToolTip="Play / Pause">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border CornerRadius="17" Background="{DynamicResource Kin.AccentBrush}" BorderBrush="#99FFFFFF" BorderThickness="1">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <Path x:Name="HubPlayPauseGlyph" Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="#0A1424" Stretch="Uniform" Width="12" Height="12" />
+                        </Button>
+                        <Button x:Name="HubNextBtn" Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" Margin="8,0,0,0" Click="OnNextClick" ToolTip="Next">
+                            <Path Data="M16,18H18V6H16M6,18L14.5,12L6,6V18Z" Fill="{DynamicResource Kin.TextSecondaryBrush}" Stretch="Uniform" Width="11.5" Height="11.5" />
+                        </Button>
+                        <Button x:Name="HubRepeatBtn" Style="{StaticResource KinIconButtonStyle}" Width="26" Height="26" Margin="8,0,0,0" Click="OnRepeatClick" ToolTip="Repeat">
+                            <TextBlock x:Name="HubRepeatGlyph" Text="&#xE8EE;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Row 1: Asymmetric Hero Grid — Live System Vitals (1.38*) | Focus Reactor (1*) -->
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
@@ -367,51 +517,67 @@
                     </StackPanel>
                 </Border>
 
-                <Button Grid.Column="2" x:Name="FocusButton" Cursor="Hand" FocusVisualStyle="{StaticResource KinKeyboardFocus}" Click="OnFocus">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd"
-                                    Background="{DynamicResource Kin.TileFillBrush}"
-                                    BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="13"
-                                    Padding="12,10">
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <Grid Width="58" Height="58" HorizontalAlignment="Center" Margin="0,0,0,6">
-                                        <Ellipse Stroke="#22FFFFFF" StrokeThickness="4" />
-                                        <Ellipse x:Name="FocusRingArc"
-                                                 Stroke="{DynamicResource Kin.AccentBrush}"
-                                                 StrokeThickness="4"
-                                                 StrokeDashCap="Round"
-                                                 StrokeDashArray="0 60"
-                                                 RenderTransformOrigin="0.5,0.5">
-                                            <Ellipse.RenderTransform>
-                                                <RotateTransform Angle="-90" />
-                                            </Ellipse.RenderTransform>
-                                        </Ellipse>
-                                        <TextBlock x:Name="FocusRingLabel"
-                                                   Text="{TemplateBinding Content}"
-                                                   FontFamily="{DynamicResource Kin.ReadoutFont}"
-                                                   Typography.NumeralAlignment="Tabular"
-                                                   FontSize="11.5"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Kin.TextPrimaryBrush}"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" />
-                                    </Grid>
-                                    <TextBlock Text="Focus" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                                    <TextBlock x:Name="FocusHintText" Text="Start 25 min" FontSize="9.5" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,1,0,0" />
-                                </StackPanel>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
-                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Kin.BorderBrush}" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+                <Border Grid.Column="2"
+                        Background="{DynamicResource Kin.TileFillBrush}"
+                        BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="13"
+                        Padding="10,10">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Stretch">
+                        <Grid Width="54" Height="54" HorizontalAlignment="Center" Margin="0,0,0,5">
+                            <Ellipse Stroke="#22FFFFFF" StrokeThickness="4" />
+                            <Ellipse x:Name="FocusRingArc"
+                                     Stroke="{DynamicResource Kin.AccentBrush}"
+                                     StrokeThickness="4"
+                                     StrokeDashCap="Round"
+                                     StrokeDashArray="0 60"
+                                     RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform>
+                                    <RotateTransform Angle="-90" />
+                                </Ellipse.RenderTransform>
+                            </Ellipse>
+                            <TextBlock x:Name="FocusTimeText"
+                                       Text="25:00"
+                                       FontFamily="{DynamicResource Kin.ReadoutFont}"
+                                       Typography.NumeralAlignment="Tabular"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+
+                        <TextBlock Text="Focus" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextPrimaryBrush}" Margin="0,0,0,5" />
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,7">
+                            <Button x:Name="FocusButton" Width="28" Height="28" Cursor="Hand" FocusVisualStyle="{StaticResource KinKeyboardFocus}" ToolTip="Start / Pause Focus timer" Click="OnFocusPlayPause">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" CornerRadius="14" Background="{DynamicResource Kin.AccentBrush}" BorderBrush="#88FFFFFF" BorderThickness="1">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <Path x:Name="FocusPlayPauseGlyph" Data="M8,5.14V19.14L19,12.14L8,5.14Z" Fill="#0A1424" Stretch="Uniform" Width="10.5" Height="10.5" Margin="1,0,0,0" />
+                            </Button>
+                            <Button x:Name="FocusResetBtn" Style="{StaticResource KinIconButtonStyle}" Width="24" Height="24" Padding="0" Margin="6,0,0,0" ToolTip="Reset timer" Visibility="Collapsed" Click="OnFocusReset">
+                                <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10.5" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
+                            </Button>
+                        </StackPanel>
+
+                        <UniformGrid x:Name="FocusPresetGrid" Rows="1" Columns="4" Margin="-1,0">
+                            <Button Content="5" Tag="5" Style="{StaticResource KinPillButtonStyle}" FontSize="9" Padding="0,3" Margin="1,0" ToolTip="5 minutes" Click="OnFocusPresetClick" />
+                            <Button Content="15" Tag="15" Style="{StaticResource KinPillButtonStyle}" FontSize="9" Padding="0,3" Margin="1,0" ToolTip="15 minutes" Click="OnFocusPresetClick" />
+                            <Button Content="30" Tag="30" Style="{StaticResource KinPillButtonStyle}" FontSize="9" Padding="0,3" Margin="1,0" ToolTip="30 minutes" Click="OnFocusPresetClick" />
+                            <Button Content="60" Tag="60" Style="{StaticResource KinPillButtonStyle}" FontSize="9" Padding="0,3" Margin="1,0" ToolTip="60 minutes" Click="OnFocusPresetClick" />
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
             </Grid>
 
             <!-- Row 2: Audio & Laptop Display Deck + Quick System Actions -->
@@ -559,11 +725,42 @@
             </Border>
         </StackPanel>
 
-        <!-- CLIPBOARD TAB (Text & Screenshots in RAM) -->
+        <!-- CLIPS TAB (Prism Search · Filters · Rich Rows · Quick Stash) -->
         <StackPanel x:Name="ClipboardPanel">
+            <!-- Search Box -->
+            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="9,6" Margin="0,0,0,8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11.5" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Grid Grid.Column="1">
+                        <TextBlock x:Name="ClipSearchHint" Text="Search clips…" FontSize="11" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                        <TextBox x:Name="ClipSearchBox"
+                                 Background="Transparent" BorderThickness="0"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                                 CaretBrush="{DynamicResource Kin.AccentBrush}"
+                                 VerticalContentAlignment="Center"
+                                 TextChanged="OnClipSearchChanged" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Category Filter Pills -->
+            <UniformGrid x:Name="ClipFilters" Rows="1" Columns="5" Margin="-2,0,-2,8">
+                <Button Content="All" Tag="All" Style="{StaticResource KinPillButtonStyle}" FontSize="10" Padding="4,4" Margin="2,0" Click="OnClipFilterClick" />
+                <Button Content="Text" Tag="Text" Style="{StaticResource KinPillButtonStyle}" FontSize="10" Padding="4,4" Margin="2,0" Click="OnClipFilterClick" />
+                <Button Content="Images" Tag="Image" Style="{StaticResource KinPillButtonStyle}" FontSize="10" Padding="4,4" Margin="2,0" Click="OnClipFilterClick" />
+                <Button Content="Files" Tag="File" Style="{StaticResource KinPillButtonStyle}" FontSize="10" Padding="4,4" Margin="2,0" Click="OnClipFilterClick" />
+                <Button Content="Links" Tag="Link" Style="{StaticResource KinPillButtonStyle}" FontSize="10" Padding="4,4" Margin="2,0" Click="OnClipFilterClick" />
+            </UniformGrid>
+
+            <!-- Controls Row -->
             <DockPanel Margin="0,0,0,8">
-                <TextBlock VerticalAlignment="Center" Text="Keep history" FontSize="11" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,0,10,0"/>
-                <ComboBox x:Name="Retention" AutomationProperties.Name="Clipboard expiry" Width="120" HorizontalAlignment="Left">
+                <TextBlock VerticalAlignment="Center" Text="Keep" FontSize="10.5" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,0,8,0"/>
+                <ComboBox x:Name="Retention" AutomationProperties.Name="Clipboard expiry" Width="112" HorizontalAlignment="Left" FontSize="10.5">
                     <ComboBoxItem Content="Until exit" Tag="0"/>
                     <ComboBoxItem Content="15 minutes" Tag="15"/>
                     <ComboBoxItem Content="1 hour" Tag="60"/>
@@ -575,62 +772,84 @@
                 </StackPanel>
             </DockPanel>
 
-            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="6" MaxHeight="208">
+            <!-- Clips List -->
+            <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="8" MinHeight="220" MaxHeight="280">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid>
                         <TextBlock x:Name="EmptyClipboardText"
-                                   Text="Copy text or take a screenshot — recent items appear here (RAM only)."
-                                   FontSize="10.5"
+                                   Text="Copy text, links, files, or screenshots to see them here."
+                                   FontSize="11"
                                    Foreground="{DynamicResource Kin.TextMutedBrush}"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    TextAlignment="Center"
-                                   Margin="12,18" />
+                                   Margin="16,74" />
 
                         <ItemsControl x:Name="ClipboardList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Tag="{Binding}" Content="×" Click="RemoveClip"
-                                                Style="{StaticResource KinIconButtonStyle}" Width="26" ToolTip="Remove from KinBar" AutomationProperties.Name="Remove clip"/>
-                                        <Button Margin="0,1" Padding="7,5" HorizontalContentAlignment="Stretch" Cursor="Hand"
-                                                Background="Transparent" BorderThickness="0" Tag="{Binding}" Click="OnClipboardItemClick">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                                        <ContentPresenter />
+                                    <Border Background="{DynamicResource Kin.TileFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="8" Margin="0,2">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Tag="{Binding Entry}" Content="×" Click="RemoveClip"
+                                                    Style="{StaticResource KinIconButtonStyle}" Width="26" ToolTip="Remove from KinBar" AutomationProperties.Name="Remove clip"/>
+                                            <Button Padding="8,6" HorizontalContentAlignment="Stretch" Cursor="Hand"
+                                                    Background="Transparent" BorderThickness="0" Tag="{Binding Entry}" Click="OnClipboardItemClick">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="32" Height="24" CornerRadius="5" Background="{Binding BadgeBg}" BorderBrush="#28FFFFFF" BorderThickness="1" ClipToBounds="True" Margin="0,0,9,0">
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding BadgeGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11.5" Foreground="{Binding BadgeFg}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding GlyphVisibility}" />
+                                                            <Image Source="{Binding Entry.ImageThumbnail}" Stretch="UniformToFill" Visibility="{Binding ThumbVisibility}" />
+                                                        </Grid>
                                                     </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <Border x:Name="ThumbWrap" Width="34" Height="24" CornerRadius="4" ClipToBounds="True" Margin="0,0,8,0" Visibility="Collapsed">
-                                                    <Image Source="{Binding ImageThumbnail}" Stretch="UniformToFill" />
-                                                </Border>
-                                                <TextBlock Grid.Column="1" Text="{Binding PreviewText}" FontFamily="{DynamicResource Kin.PrimaryFont}" FontSize="11" Foreground="{DynamicResource Kin.TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="2" Text="{Binding MetaLabel}" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Button>
-                                    </DockPanel>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Kind}" Value="Image">
-                                            <Setter TargetName="ThumbWrap" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Entry.PreviewText}" FontFamily="{DynamicResource Kin.PrimaryFont}" FontSize="11" Foreground="{DynamicResource Kin.TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Entry.MetaLabel}" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="9" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10.5" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="8,0,2,0" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Button>
+                                        </DockPanel>
+                                    </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </Grid>
                 </ScrollViewer>
+            </Border>
+
+            <!-- Quick Stash Drop Zone -->
+            <Border x:Name="QuickStashZone"
+                    AllowDrop="True"
+                    DragOver="OnQuickStashDragOver"
+                    DragLeave="OnQuickStashDragLeave"
+                    Drop="OnQuickStashDrop"
+                    Background="{DynamicResource Kin.WellFillBrush}"
+                    BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="12,10"
+                    Margin="0,9,0,0">
+                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                    <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Kin.AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="Quick Stash — drop files, text, or images here" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                </StackPanel>
             </Border>
         </StackPanel>
     </StackPanel>

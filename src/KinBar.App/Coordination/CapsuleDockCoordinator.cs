@@ -22,7 +22,7 @@ namespace KinBar.App.Coordination;
 /// </summary>
 public sealed class CapsuleDockCoordinator : IDisposable
 {
-    private const int SafePreviewMarginPx = 12;
+    private const int SafePreviewMarginPx = 6;
     private const int BarHeightPx = 50;
     private const int UnlinkVerticalThresholdPx = 36;
     private const int SnapBackVerticalThresholdPx = 68;
@@ -40,6 +40,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
     private TaskbarGuardian? _guardian;
     private readonly SmtcMediaService _mediaService;
     private readonly CenterState _center;
+    private readonly WeatherService _weather;
     private readonly ClipboardHistoryService _clipboard;
     private readonly QuickNotesService _notes = new();
     private readonly SystemStatusService _systemStatus;
@@ -123,6 +124,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _trayHost = trayHost;
         _kinBridge = kinBridge;
         _center = new CenterState(config);
+        _weather = new WeatherService(config, () => persistence.Save(config));
         _persistence = persistence;
         _themeManager = themeManager;
         _registry = registry;
@@ -160,6 +162,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _linkedDock.RelinkAllRequested += RelinkAllWidgets;
         _linkedDock.OpenSettingsRequested += OpenSettings;
         _linkedDock.SystemThemeOrWallpaperChanged += () => _themeManager.RefreshAdaptiveTheme();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         _layoutSave.Tick += (_, _) =>
         {
             _layoutSave.Stop();
@@ -196,6 +199,8 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
         _center.Changed += SyncAiVisibility;
         _center.Start();
+        if (_config.IsWidgetEnabled(WidgetPackRegistry.CapsuleWeather))
+            _weather.Start();
         _volumeMonitor.VolumeChanged += snap => Application.Current.Dispatcher.InvokeAsync(() =>
         {
             if (!_config.ShowVolumeHud) return;
@@ -266,6 +271,12 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _config.WallpaperEdges = theme.WallpaperEdges;
         _config.ReactiveLight = theme.ReactiveLight;
         _config.CircadianGlass = theme.CircadianGlass;
+        _config.ColorMatchMode = theme.ColorMatchMode?.ToLowerInvariant() switch
+        {
+            "windows" => "windows",
+            "wallpaper" => "wallpaper",
+            _ => "custom"
+        };
         _config.StudioRadius = theme.CornerRadius is int r ? Math.Clamp(r, 0, 30) : null;
         _config.ApplyGlassOptions(_themeManager);
         _themeManager.ApplyTheme(_config.ActiveTheme);
@@ -285,7 +296,9 @@ public sealed class CapsuleDockCoordinator : IDisposable
             ReactiveLight: _config.ReactiveLight,
             CircadianGlass: _config.CircadianGlass,
             UpdatedByApp: KinBridgeAppIds.KinBar,
-            UpdatedUtc: DateTimeOffset.UtcNow, CornerRadius: _config.StudioRadius);
+            UpdatedUtc: DateTimeOffset.UtcNow,
+            CornerRadius: _config.StudioRadius,
+            ColorMatchMode: _config.ColorMatchMode);
         _ = _kinBridge.PublishSharedThemeAsync(state);
     }
 
@@ -405,6 +418,11 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
         if (widgetId is WidgetPackRegistry.CapsuleSystem or WidgetPackRegistry.CapsuleNetwork)
             _systemStatus.SetPaused(!_config.IsWidgetEnabled("system") && !_config.IsWidgetEnabled("network"));
+        if (string.Equals(widgetId, WidgetPackRegistry.CapsuleWeather, StringComparison.OrdinalIgnoreCase))
+        {
+            if (enabled) _weather.Start();
+            else _weather.Pause();
+        }
 
         RebuildWidgets();
         _persistence.Save(_config);
@@ -456,8 +474,28 @@ public sealed class CapsuleDockCoordinator : IDisposable
         PositionAllWindows();
     }
 
-    public void SetSafePreviewMode(bool safePreview)
+    public void ApplyStartupTaskbarMode(bool isWindowsInstall, bool isSmokeRun)
     {
+        if (_disposed || _persistence.IsTemporary || isSmokeRun) return;
+        if (!_config.ShouldReplaceTaskbarOnStartup(isWindowsInstall)) return;
+
+        Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            if (!_disposed && _config.SafePreviewMode)
+                SetSafePreviewMode(false, persistChoice: false, silent: true);
+        }, DispatcherPriority.Loaded);
+    }
+
+    public void SetSafePreviewMode(bool safePreview) =>
+        SetSafePreviewMode(safePreview, persistChoice: true, silent: false);
+
+    public void SetSafePreviewMode(bool safePreview, bool persistChoice, bool silent)
+    {
+        if (persistChoice && !_persistence.IsTemporary)
+        {
+            _config.ReplaceTaskbarOnStartup = !safePreview;
+            _persistence.Save(_config);
+        }
         if (safePreview)
         {
             RestoreTaskbar();
@@ -465,7 +503,8 @@ public sealed class CapsuleDockCoordinator : IDisposable
         }
         if (_persistence.IsTemporary)
         {
-            MessageBox.Show("Complete installation before replacing the Windows taskbar.", "KinBar temporary test");
+            if (!silent)
+                MessageBox.Show("Complete installation before replacing the Windows taskbar.", "KinBar temporary test");
             return;
         }
         if (_guardian != null || _disposed) return;
@@ -485,8 +524,9 @@ public sealed class CapsuleDockCoordinator : IDisposable
         {
             RestoreTaskbar();
             _log($"Replacement Mode unavailable: {ex.Message}");
-            MessageBox.Show($"KinBar stayed in Preview Mode. {ex.Message}", "KinBar Alpha",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            if (!silent)
+                MessageBox.Show($"KinBar stayed in Preview Mode. {ex.Message}", "KinBar",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 
@@ -583,7 +623,9 @@ public sealed class CapsuleDockCoordinator : IDisposable
             _iconCache,
             () => _persistence.Save(_config),
             PinEntryToBar,
-            OpenSettings);
+            OpenSettings,
+            _kinBridge,
+            msg => _center.Notify("KinDeck", msg));
         _appDrawer.UpdateAcrylicTint(_currentAcrylicTint);
 
         if (_appDrawer.IsVisible)
@@ -823,14 +865,19 @@ public sealed class CapsuleDockCoordinator : IDisposable
             anchor => _hoverController.TogglePinned(
                 "center",
                 anchor,
-                () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config), _hoverController.HideNow, _hoverController.KeepOpen, _notes, _mediaService.CurrentState.HasSession ? "Media" : "Overview", _systemStatus, OpenSettings, OpenAiDashboard)),
+                () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config), _hoverController.HideNow, _hoverController.KeepOpen, _notes, "Overview", _systemStatus, OpenSettings, OpenAiDashboard)),
             ToggleQuickControls,
             anchor => _hoverController.TogglePinned("notifications", anchor,
                 () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
                     _hoverController.HideNow, _hoverController.KeepOpen, _notes, "Alerts", _systemStatus, OpenSettings, OpenAiDashboard)),
-            anchor => _hoverController.TogglePinned("media", anchor,
-                () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
-                    _hoverController.HideNow, _hoverController.KeepOpen, _notes, "Media", _systemStatus, OpenSettings, OpenAiDashboard)),
+            anchor =>
+            {
+                bool activeMedia = _mediaService.CurrentState is { HasSession: true, IsPlaying: true };
+                string tab = activeMedia ? "Overview" : "Media";
+                _hoverController.TogglePinned(activeMedia ? "center" : "media", anchor,
+                    () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
+                        _hoverController.HideNow, _hoverController.KeepOpen, _notes, tab, _systemStatus, OpenSettings, OpenAiDashboard));
+            },
             (anchor, tab) => _hoverController.TogglePinned(tab.ToLowerInvariant(), anchor,
                 () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
                     _hoverController.HideNow, _hoverController.KeepOpen, _notes, tab, _systemStatus, OpenSettings, OpenAiDashboard)),
@@ -846,6 +893,10 @@ public sealed class CapsuleDockCoordinator : IDisposable
             anchor => _hoverController.RequestHoverOpen("network-hover", anchor, () => NetworkView.Card(_systemStatus, false)),
             () => _hoverController.RequestHoverClose(),
             anchor => _hoverController.TogglePinned("network-detail", anchor, () => NetworkView.Card(_systemStatus, true, _hoverController.HideNow))),
+        WidgetPackRegistry.CapsuleWeather => new WeatherView(_weather, _config,
+            anchor => _hoverController.RequestHoverOpen("weather-hover", anchor, () => WeatherView.Card(_weather, _config, interactive: false)),
+            () => _hoverController.RequestHoverClose(),
+            anchor => _hoverController.TogglePinned("weather-detail", anchor, () => WeatherView.Card(_weather, _config, interactive: true, _hoverController.HideNow))),
         WidgetPackRegistry.CapsuleSystem => new SystemStatusCapsuleView(_config,
             _systemStatus,
             anchor => _hoverController.RequestHoverOpen(
@@ -1104,7 +1155,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
     private int GetDockRailY(MonitorBounds primary)
     {
         var bounds = _config.SafePreviewMode ? primary.WorkRect : primary.MonitorRect;
-        int inset = _config.SafePreviewMode ? SafePreviewMarginPx : 6;
+        int inset = _config.SafePreviewMode ? SafePreviewMarginPx : 3;
         return _config.DockEdge == DockEdge.Top ? bounds.Top + inset : bounds.Bottom - DockHeight() - inset;
     }
 
@@ -1492,10 +1543,26 @@ public sealed class CapsuleDockCoordinator : IDisposable
         };
     }
 
+    private void OnUserPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (_disposed) return;
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.Desktop or
+            Microsoft.Win32.UserPreferenceCategory.Color or
+            Microsoft.Win32.UserPreferenceCategory.General)
+        {
+            Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                _themeManager.RefreshAdaptiveTheme(invalidateWallpaperCache: true);
+            });
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         if (_kinBridge != null) _kinBridge.MessageReceived -= OnManagerMessage;
         RestoreTaskbar();
         if (_layoutSave.IsEnabled)
@@ -1510,6 +1577,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _volumeMonitor.Dispose();
         _center.Changed -= SyncAiVisibility;
         _center.Dispose();
+        _weather.Dispose();
         _pinTimer.Tick -= CheckWindowsPins;
         _corinBridge.StatusChanged -= OnCorinStatusChanged;
         _hoverController.Dispose();

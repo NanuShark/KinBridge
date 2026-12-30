@@ -44,6 +44,7 @@ public sealed class ThemeManager
     public bool WallpaperEdges { get; set; } = true;
     public bool ReactiveLight { get; set; } = true;
     public bool FollowWindows { get; set; }
+    public string ColorMatchMode { get; set; } = "custom";
     public bool CircadianGlass { get; set; }
     public string GlassAccent { get; set; } = "#80E6FF";
     /// <summary>Transient opacity shift applied by Dynamic Glass (never persisted).</summary>
@@ -159,7 +160,22 @@ public sealed class ThemeManager
         }
 
         ThemeTokens tokens;
-        if (preset == ThemePreset.AdaptiveGlass)
+        bool matchOverride = IsColorMatchOverride();
+        if (matchOverride && preset != ThemePreset.AdaptiveGlass && !IsLivingGlass(preset))
+        {
+            tokens = BuildCuratedGlass(
+                preset,
+                preset == ThemePreset.StudioMissionControl ? "Studio / Mission Control" : "Frosted Obsidian",
+                preset == ThemePreset.StudioMissionControl ? "Studio" : "Obsidian",
+                "Matches your Windows theme or desktop wallpaper automatically.",
+                defaultAccent: Color.FromRgb(128, 230, 255),
+                baseSurface: Color.FromRgb(12, 18, 28),
+                rimStart: Color.FromArgb(182, 245, 253, 255),
+                rimEnd: Color.FromArgb(72, 158, 226, 255),
+                forceLight: false);
+            LastAdaptiveSource = ColorMatchMode;
+        }
+        else if (preset == ThemePreset.AdaptiveGlass)
         {
             tokens = BuildAdaptiveGlass(out string source);
             LastAdaptiveSource = source;
@@ -187,6 +203,10 @@ public sealed class ThemeManager
         return tokens;
     }
 
+    private bool IsColorMatchOverride() =>
+        string.Equals(ColorMatchMode, "windows", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(ColorMatchMode, "wallpaper", StringComparison.OrdinalIgnoreCase);
+
     public ThemeTokens RefreshAdaptiveTheme(bool invalidateWallpaperCache = true)
     {
         if (invalidateWallpaperCache)
@@ -194,7 +214,7 @@ public sealed class ThemeManager
             WallpaperAccentSampler.InvalidateCache();
         }
 
-        if (CurrentPreset == ThemePreset.AdaptiveGlass || IsLivingGlass(CurrentPreset))
+        if (CurrentPreset == ThemePreset.AdaptiveGlass || IsLivingGlass(CurrentPreset) || IsColorMatchOverride())
         {
             return ApplyTheme(CurrentPreset);
         }
@@ -364,19 +384,36 @@ public sealed class ThemeManager
         if (GlassAccent is { Length: 7 } && GlassAccent[0] == '#' &&
             int.TryParse(GlassAccent.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int rgb))
             ice = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        bool matchWindows = string.Equals(ColorMatchMode, "windows", StringComparison.OrdinalIgnoreCase);
+        bool matchWallpaper = string.Equals(ColorMatchMode, "wallpaper", StringComparison.OrdinalIgnoreCase);
         bool light = forceLight;
-        if (!forceLight && FollowWindows)
+        Color effectiveBase = baseSurface;
+        Color tint;
+        if (matchWindows)
         {
-            try
-            {
-                light = Microsoft.Win32.Registry.GetValue(
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                    "AppsUseLightTheme", 0) is 1;
-            }
-            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException) { }
+            light = WallpaperAccentSampler.IsWindowsLightTheme();
+            if (WallpaperAccentSampler.TryGetWindowsAccentColor(out var winAccent))
+                ice = winAccent;
+            effectiveBase = light
+                ? Color.FromRgb(234, 242, 252)
+                : WallpaperAccentSampler.MixColors(Color.FromRgb(12, 18, 28), ice, 0.24);
+            tint = WallpaperEdges ? WallpaperAccentSampler.Sample().AccentColor : ice;
         }
-        Color tint = WallpaperEdges ? WallpaperAccentSampler.Sample().AccentColor : ice;
-        Color effectiveBase = light && !forceLight ? Color.FromRgb(230, 243, 255) : baseSurface;
+        else if (matchWallpaper)
+        {
+            var sampled = WallpaperAccentSampler.Sample();
+            light = false;
+            ice = sampled.AccentColor;
+            tint = sampled.AccentColor;
+            effectiveBase = sampled.TintedSurfaceBase;
+        }
+        else
+        {
+            if (!forceLight && FollowWindows)
+                light = WallpaperAccentSampler.IsWindowsLightTheme();
+            tint = WallpaperEdges ? WallpaperAccentSampler.Sample().AccentColor : ice;
+            effectiveBase = light && !forceLight ? Color.FromRgb(230, 243, 255) : baseSurface;
+        }
         if (CircadianGlass)
         {
             var (circAccent, circSurface, _) = ComputeCircadianPalette(DateTime.Now);

@@ -281,6 +281,155 @@ public static class WindowsTrayService
         return false;
     }
 
+    public static bool QuitTrayItem(TrayItemEntry item, bool force = false)
+    {
+        var targets = new Dictionary<int, Process>();
+        try
+        {
+            if (item.ProcessId is int pid && pid > 0 && pid != Environment.ProcessId)
+            {
+                try
+                {
+                    var p = Process.GetProcessById(pid);
+                    if (!p.HasExited && !IgnoredExecutables.Contains(p.ProcessName + ".exe"))
+                        targets[p.Id] = p;
+                    else
+                        p.Dispose();
+                }
+                catch { }
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.ExecutablePath))
+            {
+                string exeFile = Path.GetFileName(item.ExecutablePath);
+                if (!IgnoredExecutables.Contains(exeFile) &&
+                    !string.Equals(exeFile, "KinBar.App.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    string procName = Path.GetFileNameWithoutExtension(item.ExecutablePath);
+                    foreach (var p in Process.GetProcessesByName(procName))
+                    {
+                        try
+                        {
+                            if (p.Id == Environment.ProcessId || p.HasExited)
+                            {
+                                p.Dispose();
+                                continue;
+                            }
+                            string? path = null;
+                            try { path = p.MainModule?.FileName; } catch { }
+                            if (string.IsNullOrWhiteSpace(path))
+                                path = NativeMethods.GetProcessExecutablePath((uint)p.Id);
+                            if (string.IsNullOrWhiteSpace(path) ||
+                                string.Equals(path, item.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (!targets.TryAdd(p.Id, p))
+                                    p.Dispose();
+                            }
+                            else
+                            {
+                                p.Dispose();
+                            }
+                        }
+                        catch { p.Dispose(); }
+                    }
+                }
+            }
+
+            if (targets.Count == 0 && item.HostedIcon is { OwnerHwnd: var ownerHwnd } &&
+                ownerHwnd != IntPtr.Zero && NativeMethods.IsWindow(ownerHwnd))
+            {
+                PostMessage(ownerHwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            }
+
+            if (targets.Count == 0) return false;
+
+            if (force)
+            {
+                bool killedAny = false;
+                foreach (var p in targets.Values)
+                {
+                    try { p.Kill(entireProcessTree: true); killedAny = true; } catch { }
+                }
+                return killedAny;
+            }
+
+            bool signaledAny = false;
+            foreach (var p in targets.Values)
+            {
+                try
+                {
+                    if (p.MainWindowHandle != IntPtr.Zero && p.CloseMainWindow())
+                        signaledAny = true;
+                }
+                catch { }
+            }
+
+            if (signaledAny)
+            {
+                var sw = Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 600)
+                {
+                    if (targets.Values.All(p => { try { return p.HasExited; } catch { return true; } }))
+                        return true;
+                    Thread.Sleep(50);
+                }
+            }
+
+            // Tray-only apps (e.g. Spotify/Discord) often hide their main window; send WM_CLOSE to their windows.
+            var targetPids = targets.Keys.ToHashSet();
+            NativeMethods.EnumWindows((hwnd, _) =>
+            {
+                NativeMethods.GetWindowThreadProcessId(hwnd, out uint wpid);
+                if (targetPids.Contains((int)wpid))
+                {
+                    PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
+                    signaledAny = true;
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            if (item.HostedIcon is { OwnerHwnd: var h } && h != IntPtr.Zero && NativeMethods.IsWindow(h))
+            {
+                PostMessage(h, WmClose, IntPtr.Zero, IntPtr.Zero);
+                signaledAny = true;
+            }
+
+            // Wait briefly for graceful shutdown; tray-resident apps (e.g. Spotify, Discord, Steam)
+            // often intercept WM_CLOSE to minimize to tray instead of exiting, so terminate stragglers.
+            var grace = Stopwatch.StartNew();
+            while (grace.ElapsedMilliseconds < 900)
+            {
+                if (targets.Values.All(p => { try { return p.HasExited; } catch { return true; } }))
+                    return true;
+                Thread.Sleep(50);
+            }
+
+            bool killedStraggler = false;
+            foreach (var p in targets.Values)
+            {
+                try
+                {
+                    if (!p.HasExited)
+                    {
+                        p.Kill(entireProcessTree: true);
+                        killedStraggler = true;
+                    }
+                }
+                catch { }
+            }
+
+            return signaledAny || killedStraggler;
+        }
+        finally
+        {
+            foreach (var p in targets.Values)
+            {
+                try { p.Dispose(); } catch { }
+            }
+        }
+    }
+
     internal static string ResolveKnownFolderPath(string rawPath)
     {
         if (string.IsNullOrWhiteSpace(rawPath)) return string.Empty;
@@ -600,6 +749,11 @@ public static class WindowsTrayService
 
         return (shellTray, overflow);
     }
+
+    private const uint WmClose = 0x0010;
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetShellWindow();

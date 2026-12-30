@@ -193,6 +193,7 @@
                                                 Background="Transparent"
                                                 BorderThickness="0"
                                                 Tag="{Binding}"
+                                                ContextMenuOpening="OnFrequentContextMenuOpening"
                                                 Click="OnFrequentAppClick">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
@@ -214,6 +215,17 @@
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
                                             </Button.Template>
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Run as Administrator" Click="OnRunAdminInstalledClick" />
+                                                    <MenuItem Header="Open File Location" Click="OnRevealInstalledClick" />
+                                                    <MenuItem Header="Add to Folder" />
+                                                    <MenuItem Header="Send to KinDeck Fence" />
+                                                    <Separator />
+                                                    <MenuItem Header="Pin to Drawer" Click="OnPinToDrawerClick" />
+                                                    <MenuItem Header="Pin to KinBar" Click="OnPinToBarFromSearchClick" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -361,6 +373,7 @@
                                                                         Background="Transparent"
                                                                         BorderThickness="0"
                                                                         Tag="{Binding}"
+                                                                        ContextMenuOpening="OnFolderAppContextMenuOpening"
                                                                         Click="OnFolderAppClick">
                                                                     <Button.Template>
                                                                         <ControlTemplate TargetType="Button">
@@ -388,6 +401,7 @@
                                                                             <MenuItem Header="Open File Location" Click="OnRevealFolderAppClick" />
                                                                             <Separator />
                                                                             <MenuItem Header="Remove from Folder" Click="OnRemoveFromFolderClick" />
+                                                                            <MenuItem Header="Send to KinDeck Fence" />
                                                                             <MenuItem Header="Pin to KinBar" Click="OnPinToBarFromFolderAppClick" />
                                                                         </ContextMenu>
                                                                     </Button.ContextMenu>
@@ -443,6 +457,7 @@
                                                     <MenuItem Header="Run as Administrator" Click="OnRunAdminPinnedClick" />
                                                     <MenuItem Header="Open File Location" Click="OnRevealPinnedClick" />
                                                     <MenuItem Header="Add to Folder" />
+                                                    <MenuItem Header="Send to KinDeck Fence" />
                                                     <Separator />
                                                     <MenuItem Header="Unpin from Drawer" Click="OnUnpinDrawerClick" />
                                                     <MenuItem Header="Pin to KinBar" Click="OnPinToBarFromPinnedClick" />
@@ -550,10 +565,11 @@
                                                 </ControlTemplate>
                                             </Button.Template>
                                             <Button.ContextMenu>
-                                                <ContextMenu Tag="{Binding App}" Visibility="{Binding ContextMenuVisibility}">
+                                                <ContextMenu>
                                                     <MenuItem Header="Run as Administrator" Click="OnRunAdminInstalledClick" />
                                                     <MenuItem Header="Open File Location" Click="OnRevealInstalledClick" />
                                                     <MenuItem Header="Add to Folder" />
+                                                    <MenuItem Header="Send to KinDeck Fence" />
                                                     <Separator />
                                                     <MenuItem Header="Pin to Drawer" Click="OnPinToDrawerClick" />
                                                     <MenuItem Header="Pin to KinBar" Click="OnPinToBarFromSearchClick" />

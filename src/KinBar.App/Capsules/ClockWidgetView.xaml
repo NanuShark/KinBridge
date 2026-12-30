@@ -57,28 +57,23 @@
         <!-- System & Power Menu Trigger -->
         <Button x:Name="ClockSettings" AutomationProperties.Name="System &amp; Power" ToolTip="System &amp; Power" Style="{StaticResource KinIconButtonStyle}"
                 Width="28"
-                Height="34"
+                Height="28"
                 Padding="5"
                 Click="OnSettingsClick">
-            <Grid Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Path Data="M16.8,6.2 A6.8,6.8 0 1 1 7.2,6.2 M1.5,12 H3.2 M20.8,12 H22.5 M12,20.8 V22.5"
-                      Stroke="{DynamicResource Kin.TextSecondaryBrush}"
-                      StrokeThickness="1.6"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round"
-                      StrokeLineJoin="Round"
-                      Stretch="Uniform"
-                      Width="15"
-                      Height="15" />
-                <Path Data="M12,2.2 V10.2"
-                      Stroke="{DynamicResource Kin.AccentBrush}"
-                      StrokeThickness="1.8"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round"
-                      Stretch="Uniform"
-                      Width="15"
-                      Height="15" />
-            </Grid>
+            <Viewbox Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Canvas Width="24" Height="24">
+                    <Path Data="M17.2,6.4 A7.5,7.5 0 1 1 6.8,6.4"
+                          Stroke="{DynamicResource Kin.TextPrimaryBrush}"
+                          StrokeThickness="2"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
+                    <Path Data="M12,3.2 V11.2"
+                          Stroke="{DynamicResource Kin.AccentBrush}"
+                          StrokeThickness="2.2"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
+                </Canvas>
+            </Viewbox>
         </Button>
     </StackPanel>
 </UserControl>

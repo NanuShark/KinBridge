@@ -23,7 +23,7 @@ internal sealed record SuiteReleaseCheck(
 
 internal static class GitHubUpdates
 {
-    private const string Repo = "NanuShark/kinbridge";
+    private const string Repo = "NanuShark/KinBridge";
     private const string Asset = "KinBridge-Setup.exe";
     private const long Limit = 1024L * 1024 * 1024;
     private const long MaxSignatureBytes = 4096;
@@ -60,7 +60,7 @@ internal static class GitHubUpdates
                 long bytes = item.GetProperty("size").GetInt64();
                 if (bytes is <= 0 or > Limit) continue;
                 var url = new Uri($"https://github.com/{Repo}/releases/download/{tag}/{Asset}");
-                if (item.GetProperty("browser_download_url").GetString() != url.AbsoluteUri) continue;
+                if (!string.Equals(item.GetProperty("browser_download_url").GetString(), url.AbsoluteUri, StringComparison.OrdinalIgnoreCase)) continue;
                 var sigUrl = FindSignatureUrl(release.GetProperty("assets"), tag, Asset);
                 best = new(number, preview, tag, url, bytes, digest[7..], sigUrl);
             }
@@ -117,7 +117,7 @@ internal static class GitHubUpdates
                 long bytes = item.GetProperty("size").GetInt64();
                 if (bytes is <= 0 or > Limit) continue;
                 var url = new Uri($"https://github.com/{Repo}/releases/download/{tag}/{assetName}");
-                if (item.GetProperty("browser_download_url").GetString() != url.AbsoluteUri) continue;
+                if (!string.Equals(item.GetProperty("browser_download_url").GetString(), url.AbsoluteUri, StringComparison.OrdinalIgnoreCase)) continue;
                 var sigUrl = FindSignatureUrl(release.GetProperty("assets"), tag, assetName);
                 best = new(number, preview, tag, url, bytes, digest[7..], sigUrl);
                 bestFromSuite = fromSuite;
@@ -160,7 +160,12 @@ internal static class GitHubUpdates
             {
                 if ((int)response.StatusCode is < 300 or >= 400 || response.Headers.Location is not Uri next ||
                     !next.IsAbsoluteUri || next.Scheme != Uri.UriSchemeHttps || !next.IsDefaultPort ||
-                    next.UserInfo.Length != 0 || next.Host is not ("release-assets.githubusercontent.com" or "objects.githubusercontent.com"))
+                    next.UserInfo.Length != 0)
+                    throw new IOException("Unexpected GitHub download response.");
+                bool allowedHost = next.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com" ||
+                    (string.Equals(next.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
+                     next.AbsolutePath.StartsWith($"/{Repo}/releases/download/", StringComparison.OrdinalIgnoreCase));
+                if (!allowedHost)
                     throw new IOException("Unexpected GitHub download response.");
                 url = next;
             }
@@ -220,7 +225,7 @@ internal static class GitHubUpdates
             if (item.GetProperty("name").GetString() != sigName || item.GetProperty("state").GetString() != "uploaded") continue;
             long bytes = item.GetProperty("size").GetInt64();
             if (bytes is <= 0 or > MaxSignatureBytes) continue;
-            if (item.GetProperty("browser_download_url").GetString() != expectedUrl.AbsoluteUri) continue;
+            if (!string.Equals(item.GetProperty("browser_download_url").GetString(), expectedUrl.AbsoluteUri, StringComparison.OrdinalIgnoreCase)) continue;
             return expectedUrl;
         }
         return null;

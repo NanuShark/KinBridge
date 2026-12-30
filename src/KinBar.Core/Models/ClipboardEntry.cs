@@ -5,7 +5,9 @@ namespace KinBar.Core.Models;
 public enum ClipboardItemKind
 {
     Text = 0,
-    Image = 1
+    Image = 1,
+    File = 2,
+    Link = 3
 }
 
 /// <summary>
@@ -20,5 +22,7 @@ public sealed record ClipboardEntry
     public string PreviewText { get; init; } = string.Empty;
     public BitmapSource? ImageThumbnail { get; init; }
     public BitmapSource? FullImage { get; init; }
+    public IReadOnlyList<string>? FilePaths { get; init; }
+    public string? ColorHex { get; init; }
     public string MetaLabel { get; init; } = string.Empty;
 }

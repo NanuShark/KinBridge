@@ -50,12 +50,12 @@ Cross-app features spanning **KinBridge**, **KinBar**, and **KinDeck** over `Kin
 - **Seamless Unified Linked Bar** — zero gaps between linked widgets inside a single Windows 11 Acrylic bar with crisp 1px hairline dividers and DWM-matched 8px corners (no corner halo).
 - **Magnetic Link & Unlink** — hover-only drag grips; drag horizontally to reorder, pull off onto desktop or second monitor as independent floating mini-widgets, snap back magnetically with Snap-Glow preview.
 - **Real Windows Taskbar Sync** — automatically imports pinned classic & Store/UWP `.lnk` shortcuts from the user's Windows taskbar and merges with live event-driven running apps.
-- **Customizable App Drawer** — Start Menu instant search, customizable pinned app grid, right-click pin to Drawer/Bar, and quick system actions (Settings, Task Manager, Lock, Sleep).
+- **Customisable App Drawer** — Start Menu instant search, customisable pinned app grid, right-click pin to Drawer/Bar, and quick system actions (Settings, Task Manager, Lock, Sleep).
 - **Universal Anti-Flicker Hover Popovers** — 180ms hover-in / 260ms hover-out grace across every widget:
   - **Main Center Command Deck**: expanded SMTC Media Player and in-memory password-manager-safe Clipboard History (text + copied screenshots).
   - **Hardware Diagnostics Card**: CPU specs/cores/utilization/thermal readout, RAM breakdown, GPU specs, VRAM and busiest engine load, Fixed Drives/SSDs capacity bars, Network adapter/IP/speed.
   - **Clock Detail Card**: full date, ISO week number, timezone, system uptime.
-  - **App Preview Card**: full title, status badge, Focus/Minimize/New Window/Pin/Close.
+  - **App Preview Card**: full title, status badge, Focus/Minimise/New Window/Pin/Close.
 - **Toggleable Widgets** — enable/disable individual widgets right from Settings (disabled widgets pause their background work).
 - **Switchable Theme Token System** — *Frosted Obsidian*, *Studio / Mission Control*, and *Adaptive Glass* (cached wallpaper accent sampling).
 - **Safe Preview Mode (ON by default)**, **Fullscreen/Game Auto-Hide**, and **Opt-in Corin Bridge (OFF by default)**.
@@ -64,6 +64,7 @@ Cross-app features spanning **KinBridge**, **KinBar**, and **KinDeck** over `Kin
 - Smooth spring animations when detaching/re-merging widgets and rearranging inside the unified bar.
 - Per-widget quick resize & custom accent override.
 - Optional **Weather**, **Calendar Agenda**, **Volume Mixer**, and **Focus Timer** modular widgets.
+- **Subtle live weather animations** — Gentle drifting clouds, rain/snow particles, sun glow, and starry night shimmer inside the Weather pill and forecast card (respecting Windows reduced motion).
 - Custom App Drawer folders/categories and drag-to-reorder pinned drawer tiles.
 - Native multi-monitor taskbar option (mirror bar or assign widgets per display).
 - **Self-contained portable mode** — Keep the profile, layouts, themes, notes and other user data beside the executable so a writable USB drive can carry them between compatible PCs. Keep Windows startup registration local to each PC and opt-in.
@@ -77,4 +78,4 @@ Cross-app features spanning **KinBridge**, **KinBar**, and **KinDeck** over `Kin
 
 ## Ecosystem — Corin & KinDeck (Future)
 - **Corin Companion** — bidirectional local named-pipe bridge (`\\.\pipe\CoreKin.KinBar.Corin.v1`) with Constellation edge-pulse alerts, quick commands, and live status summaries (always opt-in).
-- **KinDeck Desktop Fences** — reuse `CoreKin.UI.Tokens` for cohesive frosted-glass desktop organization sharing themes, Adaptive Glass, and Magnetic Link physics with KinBar.
+- **KinDeck Desktop Fences** — reuse `CoreKin.UI.Tokens` for cohesive frosted-glass desktop organisation sharing themes, Adaptive Glass, and Magnetic Link physics with KinBar.

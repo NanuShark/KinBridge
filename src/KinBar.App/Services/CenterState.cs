@@ -61,6 +61,8 @@ public sealed class CenterState(KinBarConfig config) : IDisposable
     private bool _reading;
     private bool _disposed;
     private DateTimeOffset? _focusEnd;
+    private TimeSpan? _focusPausedRemaining;
+    public int FocusMinutes { get; private set; } = 25;
     private readonly List<BarAlert> _alerts = [];
     private readonly HashSet<string> _warnings = [];
     public IReadOnlyList<BarAlert> Alerts => _alerts;
@@ -116,14 +118,67 @@ public sealed class CenterState(KinBarConfig config) : IDisposable
     public KinBarConfig Config => config;
     public CodexUsage? Usage { get; private set; }
     public event Action? Changed;
+    public bool IsFocusRunning => _focusEnd.HasValue && _focusEnd.Value > DateTimeOffset.Now;
+    public bool IsFocusPaused => !_focusEnd.HasValue && _focusPausedRemaining.HasValue;
+    public bool IsFocusComplete => _focusEnd.HasValue && _focusEnd.Value <= DateTimeOffset.Now;
+    public TimeSpan FocusDisplayRemaining => _focusEnd is { } end
+        ? (end <= DateTimeOffset.Now ? TimeSpan.Zero : end - DateTimeOffset.Now)
+        : (_focusPausedRemaining ?? TimeSpan.FromMinutes(FocusMinutes));
+
     public string? Focus => _focusEnd is { } end
         ? end <= DateTimeOffset.Now ? "Focus complete" : $"Focus {Math.Ceiling((end - DateTimeOffset.Now).TotalMinutes)}m"
-        : null;
+        : _focusPausedRemaining is { } rem
+            ? $"Focus {Math.Ceiling(rem.TotalMinutes)}m (Paused)"
+            : null;
+
+    public void SetFocusMinutes(int minutes)
+    {
+        FocusMinutes = Math.Clamp(minutes, 1, 180);
+        _warnings.Remove("Focus");
+        _focusEnd = null;
+        _focusPausedRemaining = null;
+        Changed?.Invoke();
+    }
+
+    public void StartOrTogglePauseFocus()
+    {
+        _warnings.Remove("Focus");
+        if (IsFocusComplete)
+        {
+            _focusEnd = null;
+            _focusPausedRemaining = null;
+        }
+        else if (IsFocusRunning)
+        {
+            _focusPausedRemaining = _focusEnd!.Value - DateTimeOffset.Now;
+            if (_focusPausedRemaining < TimeSpan.Zero) _focusPausedRemaining = TimeSpan.Zero;
+            _focusEnd = null;
+        }
+        else if (IsFocusPaused)
+        {
+            _focusEnd = DateTimeOffset.Now + _focusPausedRemaining!.Value;
+            _focusPausedRemaining = null;
+        }
+        else
+        {
+            _focusEnd = DateTimeOffset.Now.AddMinutes(FocusMinutes);
+        }
+        Changed?.Invoke();
+    }
+
+    public void ResetFocus()
+    {
+        _warnings.Remove("Focus");
+        _focusEnd = null;
+        _focusPausedRemaining = null;
+        Changed?.Invoke();
+    }
 
     public void ToggleFocus()
     {
         _warnings.Remove("Focus");
-        _focusEnd = _focusEnd.HasValue ? null : DateTimeOffset.Now.AddMinutes(25);
+        _focusPausedRemaining = null;
+        _focusEnd = _focusEnd.HasValue ? null : DateTimeOffset.Now.AddMinutes(FocusMinutes);
         Changed?.Invoke();
     }
 

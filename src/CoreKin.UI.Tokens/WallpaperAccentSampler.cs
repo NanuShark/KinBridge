@@ -118,6 +118,51 @@ public static class WallpaperAccentSampler
         return nullIndex >= 0 ? new string(buffer, 0, nullIndex) : new string(buffer);
     }
 
+    public static bool IsWindowsLightTheme()
+    {
+        try
+        {
+            return Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 0) is 1;
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryGetWindowsAccentColor(out Color color)
+    {
+        color = default;
+        try
+        {
+            object? raw = Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM",
+                "AccentColor", null);
+            uint? abgr = raw switch
+            {
+                int i => unchecked((uint)i),
+                uint u => u,
+                _ => null
+            };
+            if (abgr is uint val)
+            {
+                color = Color.FromRgb(
+                    (byte)(val & 0xFF),
+                    (byte)((val >> 8) & 0xFF),
+                    (byte)((val >> 16) & 0xFF));
+                return true;
+            }
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            // Fall through to DWM colorization.
+        }
+
+        return TryGetDwmColorizationColor(out color);
+    }
+
     private static bool TryGetDwmColorizationColor(out Color color)
     {
         color = default;

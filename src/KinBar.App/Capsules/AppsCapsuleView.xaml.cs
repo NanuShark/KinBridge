@@ -183,6 +183,12 @@ public partial class AppsCapsuleView : UserControl
             () => WindowTrackerService.LaunchApp(item.LaunchTarget, item.Arguments), canLaunch);
         Add(item.IsPinned ? "Unpin from KinBar" : "Pin to KinBar", () => _togglePin(item), canLaunch);
         if (item.IsRunning) Add("Close window", () => _tracker.CloseWindow(item.Hwnd));
+        if (item.IsRunning && item.Windows.Count > 1)
+            Add("Close all windows", () =>
+            {
+                foreach (var w in item.Windows.ToList())
+                    _tracker.CloseWindow(w.Hwnd);
+            });
         _menuOpen = true;
         menu.Closed += (_, _) => _menuOpen = false;
         menu.IsOpen = true;

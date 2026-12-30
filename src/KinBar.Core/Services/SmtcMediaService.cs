@@ -14,6 +14,7 @@ public sealed class SmtcMediaService : IDisposable
 {
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _currentSession;
+    private int _refreshGen;
     private bool _disposed;
 
     public MediaState CurrentState { get; private set; } = MediaState.Empty;
@@ -206,6 +207,7 @@ public sealed class SmtcMediaService : IDisposable
 
     private async Task RefreshMediaStateAsync()
     {
+        int gen = Interlocked.Increment(ref _refreshGen);
         var session = _currentSession;
         if (session is null)
         {
@@ -216,13 +218,29 @@ public sealed class SmtcMediaService : IDisposable
         try
         {
             var playback = session.GetPlaybackInfo();
+            if (playback.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed
+                or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped)
+            {
+                if (Volatile.Read(ref _refreshGen) == gen)
+                    Publish(MediaState.Empty);
+                return;
+            }
+
             bool isPlaying = playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             var props = await session.TryGetMediaPropertiesAsync();
+            if (Volatile.Read(ref _refreshGen) != gen) return;
+
+            if (!isPlaying && string.IsNullOrWhiteSpace(props.Title))
+            {
+                Publish(MediaState.Empty);
+                return;
+            }
 
             BitmapSource? thumb = null;
             if (props.Thumbnail is not null)
             {
                 thumb = await LoadThumbnailAsync(props.Thumbnail);
+                if (Volatile.Read(ref _refreshGen) != gen) return;
             }
 
             string title = string.IsNullOrWhiteSpace(props.Title) ? "Active media" : props.Title.Trim();
@@ -297,7 +315,18 @@ public sealed class SmtcMediaService : IDisposable
 
         int bang = aumid.IndexOf('!');
         string raw = bang > 0 ? aumid[(bang + 1)..] : aumid;
-        raw = raw.Replace(".exe", "", StringComparison.OrdinalIgnoreCase);
+        raw = raw.Replace(".exe", "", StringComparison.OrdinalIgnoreCase).Trim();
+
+        if (bang > 0 && raw is "" or "App" or "Application" or "Main" or "AppId")
+        {
+            string pkg = aumid[..bang];
+            int under = pkg.IndexOf('_');
+            if (under > 0) pkg = pkg[..under];
+            int dot = pkg.LastIndexOf('.');
+            if (dot >= 0 && dot + 1 < pkg.Length) pkg = pkg[(dot + 1)..];
+            raw = pkg.Trim();
+        }
+
         return string.IsNullOrWhiteSpace(raw) ? "Media" : raw;
     }
 

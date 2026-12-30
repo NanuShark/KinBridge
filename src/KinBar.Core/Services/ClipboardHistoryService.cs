@@ -118,18 +118,110 @@ public sealed class ClipboardHistoryService : IDisposable
         InsertEntry(entry);
     }
 
+    public void RecordText(string raw)
+    {
+        if (_disposed || _isPaused || string.IsNullOrWhiteSpace(raw)) return;
+
+        string clipped = raw.Length > MaxTextLength ? raw[..MaxTextLength] : raw;
+        string trimmed = clipped.Trim();
+        string preview = clipped
+            .Replace("\r\n", " ")
+            .Replace('\n', ' ')
+            .Replace('\r', ' ')
+            .Replace('\t', ' ')
+            .Trim();
+
+        if (preview.Length > 84)
+            preview = preview[..84] + "…";
+
+        // Skip consecutive identical text copies
+        if (_entries.Count > 0 &&
+            _entries[0].Kind is ClipboardItemKind.Text or ClipboardItemKind.Link &&
+            string.Equals(_entries[0].FullText, clipped, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        bool isLink = !trimmed.Contains('\n') && !trimmed.Contains(' ') &&
+            Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+        string? colorHex = System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"\A#[0-9a-fA-F]{6}\z")
+            ? trimmed.ToUpperInvariant()
+            : null;
+
+        string meta = colorHex is not null
+            ? "Color"
+            : isLink && Uri.TryCreate(trimmed, UriKind.Absolute, out var hostUri)
+                ? hostUri.Host
+                : $"{raw.Length} chars";
+
+        InsertEntry(new ClipboardEntry
+        {
+            Id = Guid.NewGuid(),
+            Kind = isLink ? ClipboardItemKind.Link : ClipboardItemKind.Text,
+            CapturedAt = DateTime.Now,
+            FullText = clipped,
+            PreviewText = preview,
+            ColorHex = colorHex,
+            MetaLabel = meta
+        });
+    }
+
+    public void RecordFiles(IEnumerable<string> paths)
+    {
+        if (_disposed || _isPaused) return;
+        var list = paths.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
+        if (list.Count == 0) return;
+
+        string preview = list.Count == 1
+            ? System.IO.Path.GetFileName(list[0])
+            : $"{list.Count} files ({System.IO.Path.GetFileName(list[0])}…)";
+        if (string.IsNullOrWhiteSpace(preview)) preview = list[0];
+
+        string meta = $"{list.Count} item{(list.Count == 1 ? "" : "s")}";
+        if (list.Count == 1 && System.IO.File.Exists(list[0]))
+        {
+            try
+            {
+                long len = new System.IO.FileInfo(list[0]).Length;
+                meta = len < 1024 ? $"{len} B"
+                    : len < 1024 * 1024 ? $"{len / 1024.0:0.#} KB"
+                    : $"{len / (1024.0 * 1024.0):0.#} MB";
+            }
+            catch { }
+        }
+
+        InsertEntry(new ClipboardEntry
+        {
+            Id = Guid.NewGuid(),
+            Kind = ClipboardItemKind.File,
+            CapturedAt = DateTime.Now,
+            PreviewText = preview,
+            FullText = string.Join(Environment.NewLine, list),
+            FilePaths = list,
+            MetaLabel = meta
+        });
+    }
+
     public void CopyBack(ClipboardEntry entry)
     {
         try
         {
             _ignoreNextUpdate = true;
-            if (entry.Kind == ClipboardItemKind.Text && !string.IsNullOrEmpty(entry.FullText))
+            if (entry.Kind is ClipboardItemKind.Text or ClipboardItemKind.Link && !string.IsNullOrEmpty(entry.FullText))
             {
                 Clipboard.SetText(entry.FullText);
             }
             else if (entry.Kind == ClipboardItemKind.Image && entry.FullImage is not null)
             {
                 Clipboard.SetImage(entry.FullImage);
+            }
+            else if (entry.Kind == ClipboardItemKind.File && entry.FilePaths is { Count: > 0 } files)
+            {
+                var drop = new System.Collections.Specialized.StringCollection();
+                foreach (string f in files) drop.Add(f);
+                Clipboard.SetFileDropList(drop);
             }
         }
         catch
@@ -173,6 +265,21 @@ public sealed class ClipboardHistoryService : IDisposable
                 return;
             }
 
+            if (Clipboard.ContainsFileDropList())
+            {
+                var dropped = Clipboard.GetFileDropList();
+                var paths = new List<string>(dropped.Count);
+                foreach (string? p in dropped)
+                {
+                    if (!string.IsNullOrWhiteSpace(p)) paths.Add(p);
+                }
+                if (paths.Count > 0)
+                {
+                    RecordFiles(paths);
+                    return;
+                }
+            }
+
             if (Clipboard.ContainsImage())
             {
                 BitmapSource? bmp = Clipboard.GetImage();
@@ -185,42 +292,7 @@ public sealed class ClipboardHistoryService : IDisposable
 
             if (Clipboard.ContainsText())
             {
-                string raw = Clipboard.GetText();
-                if (string.IsNullOrWhiteSpace(raw))
-                {
-                    return;
-                }
-
-                string clipped = raw.Length > MaxTextLength ? raw[..MaxTextLength] : raw;
-                string preview = clipped
-                    .Replace("\r\n", " ")
-                    .Replace('\n', ' ')
-                    .Replace('\r', ' ')
-                    .Replace('\t', ' ')
-                    .Trim();
-
-                if (preview.Length > 84)
-                {
-                    preview = preview[..84] + "…";
-                }
-
-                // Skip consecutive identical text copies
-                if (_entries.Count > 0 &&
-                    _entries[0].Kind == ClipboardItemKind.Text &&
-                    string.Equals(_entries[0].FullText, clipped, StringComparison.Ordinal))
-                {
-                    return;
-                }
-
-                InsertEntry(new ClipboardEntry
-                {
-                    Id = Guid.NewGuid(),
-                    Kind = ClipboardItemKind.Text,
-                    CapturedAt = DateTime.Now,
-                    FullText = clipped,
-                    PreviewText = preview,
-                    MetaLabel = $"{raw.Length} chars"
-                });
+                RecordText(Clipboard.GetText());
             }
         }
         catch

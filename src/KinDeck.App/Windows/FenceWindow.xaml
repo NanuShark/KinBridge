@@ -54,6 +54,11 @@
             <!-- Draggable Header -->
             <Border x:Name="HeaderBorder"
                     Grid.Row="1"
+                    AllowDrop="True"
+                    DragEnter="OnFenceDragEnter"
+                    DragLeave="OnFenceDragLeave"
+                    DragOver="OnBodyDragOver"
+                    Drop="OnBodyDrop"
                     Background="{DynamicResource Kin.PillIdleBrush}"
                     BorderBrush="{DynamicResource Kin.DividerBrush}"
                     BorderThickness="0,0,0,1">
@@ -197,79 +202,181 @@
             <Border x:Name="TabStripBorder"
                     Grid.Row="2"
                     Visibility="Collapsed"
-                    Background="{DynamicResource Kin.WellFillBrush}"
+                    Background="Transparent"
                     BorderBrush="{DynamicResource Kin.DividerBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="6,3">
+                    Padding="8,5">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ScrollViewer Grid.Column="0"
-                                  HorizontalScrollBarVisibility="Hidden"
-                                  VerticalScrollBarVisibility="Disabled">
-                        <ItemsControl x:Name="TabsList">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border CornerRadius="5"
-                                            Padding="7,2"
-                                            Margin="0,0,4,0"
-                                            BorderThickness="1"
-                                            Cursor="Hand"
-                                            Tag="{Binding}"
-                                            ToolTip="{Binding Title}"
-                                            MouseLeftButtonDown="OnTabPillMouseLeftButtonDown">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="Transparent" />
-                                                <Setter Property="BorderBrush" Value="Transparent" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource Kin.SurfaceActiveBrush}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource Kin.SubtleBorderBrush}" />
-                                                    </DataTrigger>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <Border.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="Rename Tab" Click="OnTabRenameClick" />
-                                                <MenuItem Header="Link Folder Portal…" Click="OnTabLinkPortalClick" />
-                                                <MenuItem Header="Detach Tab to Fence" Click="OnTabDetachClick" />
-                                                <Separator />
-                                                <MenuItem Header="Close Tab" Click="OnTabCloseClick" />
-                                            </ContextMenu>
-                                        </Border.ContextMenu>
-                                        <TextBlock Text="{Binding Title}"
-                                                   FontSize="10.5"
-                                                   FontWeight="Medium"
-                                                   Foreground="{DynamicResource Kin.TextPrimaryBrush}"
-                                                   MaxWidth="110"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    <Border Grid.Column="0"
+                            HorizontalAlignment="Left"
+                            Background="{DynamicResource Kin.WellFillBrush}"
+                            BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="9"
+                            Padding="2">
+                        <ScrollViewer HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="TabsList">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="TabPill"
+                                                Height="24"
+                                                CornerRadius="7"
+                                                Padding="9,0,6,0"
+                                                Margin="0,0,2,0"
+                                                BorderThickness="1"
+                                                Cursor="Hand"
+                                                Tag="{Binding}"
+                                                ToolTip="{Binding Title}"
+                                                MouseLeftButtonDown="OnTabPillMouseLeftButtonDown">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource Kin.SurfaceActiveBrush}" />
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Kin.BorderBrush}" />
+                                                        </DataTrigger>
+                                                        <MultiTrigger>
+                                                            <MultiTrigger.Conditions>
+                                                                <Condition Property="IsMouseOver" Value="True" />
+                                                            </MultiTrigger.Conditions>
+                                                            <Setter Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                                                        </MultiTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Rename Tab" Click="OnTabRenameClick" />
+                                                    <MenuItem Header="Link Folder Portal…" Click="OnTabLinkPortalClick" />
+                                                    <MenuItem Header="Detach Tab to Fence" Click="OnTabDetachClick" />
+                                                    <Separator />
+                                                    <MenuItem Header="Close Tab" Click="OnTabCloseClick" />
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+                                            <Grid>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="&#xE8B7;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="9.5"
+                                                               Foreground="{DynamicResource Kin.AccentBrush}"
+                                                               Margin="0,0,5,0"
+                                                               VerticalAlignment="Center"
+                                                               Visibility="{Binding PortalIconVisibility}" />
+                                                    <TextBlock x:Name="TabLabel"
+                                                               Text="{Binding Title}"
+                                                               FontFamily="{DynamicResource Kin.PrimaryFont}"
+                                                               FontSize="10.5"
+                                                               VerticalAlignment="Center"
+                                                               MaxWidth="104"
+                                                               TextTrimming="CharacterEllipsis">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Kin.TextSecondaryBrush}" />
+                                                                <Setter Property="FontWeight" Value="Normal" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Kin.TextPrimaryBrush}" />
+                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <Button x:Name="CloseTabBtn"
+                                                            Content="×"
+                                                            Tag="{Binding}"
+                                                            Width="15" Height="15"
+                                                            Padding="0"
+                                                            Margin="5,0,0,0"
+                                                            FontSize="10.5"
+                                                            VerticalAlignment="Center"
+                                                            ToolTip="Close tab"
+                                                            Click="OnInlineTabCloseClick">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource KinIconButtonStyle}">
+                                                                <Setter Property="Opacity" Value="0" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Kin.TextMutedBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                        <Setter Property="Opacity" Value="0.72" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=TabPill}" Value="True">
+                                                                        <Setter Property="Opacity" Value="0.88" />
+                                                                    </DataTrigger>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter Property="Opacity" Value="1" />
+                                                                    </Trigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                    </Button>
+                                                </StackPanel>
+                                                <Border Width="16"
+                                                        Height="2"
+                                                        CornerRadius="1"
+                                                        Background="{DynamicResource Kin.AccentBrush}"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Bottom"
+                                                        Margin="0,0,0,-1">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
                     <Button x:Name="AddTabBtn"
                             Grid.Column="1"
-                            Style="{StaticResource KinIconButtonStyle}"
-                            Width="20" Height="20" Padding="0"
-                            Margin="4,0,0,0"
+                            Width="24" Height="24"
+                            Padding="0"
+                            Margin="6,0,0,0"
+                            Cursor="Hand"
                             ToolTip="Add new tab"
                             Click="OnAddTabClick">
-                        <TextBlock Text="+" FontSize="12" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Kin.TextSecondaryBrush}"
-                                   Margin="0,-1,0,0" />
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd"
+                                        Background="{DynamicResource Kin.WellFillBrush}"
+                                        BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                    <TextBlock Text="+" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Kin.TextSecondaryBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Margin="0,-1,0,0" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Kin.BorderBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
                     </Button>
                 </Grid>
             </Border>
@@ -284,6 +391,8 @@
                   MouseRightButtonUp="OnBodyMouseRightButtonUp"
                   ContextMenuOpening="OnBodyContextMenuOpening"
                   ContextMenuClosing="OnBodyContextMenuClosing"
+                  DragEnter="OnFenceDragEnter"
+                  DragLeave="OnFenceDragLeave"
                   DragOver="OnBodyDragOver"
                   Drop="OnBodyDrop">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
@@ -318,6 +427,7 @@
                                             Tag="{Binding}"
                                             ToolTip="{Binding TargetPath}"
                                             MouseLeftButtonDown="OnTileMouseLeftButtonDown"
+                                            MouseMove="OnTileMouseMove"
                                             MouseLeftButtonUp="OnTileMouseLeftButtonUp"
                                             MouseLeave="OnTileMouseLeave">
                                         <Border.Style>
@@ -383,6 +493,11 @@
             <!-- Collapsed Vertical Side-Dock Tab -->
             <Grid x:Name="SideTabHost"
                   Grid.RowSpan="4"
+                  AllowDrop="True"
+                  DragEnter="OnFenceDragEnter"
+                  DragLeave="OnFenceDragLeave"
+                  DragOver="OnBodyDragOver"
+                  Drop="OnBodyDrop"
                   Visibility="Collapsed"
                   Background="{DynamicResource Kin.PillIdleBrush}"
                   Cursor="Hand"
@@ -514,13 +629,13 @@
             </Thumb>
 
             <!-- Edge Attachment Glow Indicators -->
-            <Border x:Name="EdgeGlowLeft" Grid.RowSpan="4" Width="2" HorizontalAlignment="Left"
+            <Border x:Name="EdgeGlowLeft" Grid.RowSpan="4" Width="3" Margin="0,12,0,12" CornerRadius="1.5" HorizontalAlignment="Left"
                     Background="{DynamicResource Kin.AccentBrush}" Opacity="0" IsHitTestVisible="False" />
-            <Border x:Name="EdgeGlowRight" Grid.RowSpan="4" Width="2" HorizontalAlignment="Right"
+            <Border x:Name="EdgeGlowRight" Grid.RowSpan="4" Width="3" Margin="0,12,0,12" CornerRadius="1.5" HorizontalAlignment="Right"
                     Background="{DynamicResource Kin.AccentBrush}" Opacity="0" IsHitTestVisible="False" />
-            <Border x:Name="EdgeGlowTop" Grid.RowSpan="4" Height="2" VerticalAlignment="Top"
+            <Border x:Name="EdgeGlowTop" Grid.RowSpan="4" Height="3" Margin="12,0,12,0" CornerRadius="1.5" VerticalAlignment="Top"
                     Background="{DynamicResource Kin.AccentBrush}" Opacity="0" IsHitTestVisible="False" />
-            <Border x:Name="EdgeGlowBottom" Grid.RowSpan="4" Height="2" VerticalAlignment="Bottom"
+            <Border x:Name="EdgeGlowBottom" Grid.RowSpan="4" Height="3" Margin="12,0,12,0" CornerRadius="1.5" VerticalAlignment="Bottom"
                     Background="{DynamicResource Kin.AccentBrush}" Opacity="0" IsHitTestVisible="False" />
         </Grid>
     </Border>

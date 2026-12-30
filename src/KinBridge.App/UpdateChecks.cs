@@ -82,12 +82,14 @@ internal static class UpdateChecks
                     browser_download_url = $"{sigHost}/NanuShark/kinbridge/releases/download/{tag}/{assetName}.sig" } } } });
 
         var withSig = GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120), current, false);
-        if (withSig?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/kinbridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 25;
+        if (withSig?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/KinBridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 25;
         if (GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 8192), current, false)?.SignatureUrl != null) return 26;
         if (GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120, "https://example.org"), current, false)?.SignatureUrl != null) return 27;
 
         var appWithSig = GitHubUpdates.SelectApp(FixtureWithSig("kinbar-v0.5.3", "KinBar-Setup.exe", 120), "KinBar", new Version(0, 5, 2, 0), false);
-        if (appWithSig.Asset?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/kinbridge/releases/download/kinbar-v0.5.3/KinBar-Setup.exe.sig") return 28;
+        if (appWithSig.Asset?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/KinBridge/releases/download/kinbar-v0.5.3/KinBar-Setup.exe.sig") return 28;
+        var canonicalCase = GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120).Replace("NanuShark/kinbridge", "NanuShark/KinBridge"), current, false);
+        if (canonicalCase?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/KinBridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 36;
 
         // ECDSA P-256 detached signature verification checks
         string tempFile = Path.Combine(Path.GetTempPath(), $"kinbridge-sigcheck-{Guid.NewGuid():N}.bin");

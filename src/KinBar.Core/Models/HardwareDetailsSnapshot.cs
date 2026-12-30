@@ -6,7 +6,8 @@ public sealed record DriveHealthItem(
     double UsedGb,
     double TotalGb,
     double UsedPercent,
-    double FreeGb)
+    double FreeGb,
+    double? TemperatureC = null)
 {
     public bool IsWarning => UsedPercent >= 80;
     public bool IsLow => UsedPercent >= 90;
@@ -29,6 +30,8 @@ public sealed record HardwareDetailsSnapshot
     public required int LogicalCores { get; init; }
     public required double CpuUtilizationPercent { get; init; }
     public required string CpuTemperatureDisplay { get; init; }
+    public double? CpuTemperatureC { get; init; }
+    public double? GpuTemperatureC { get; init; }
 
     public required double RamUsedGb { get; init; }
     public required double RamAvailableGb { get; init; }

@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -112,5 +112,7 @@ public partial class SetupWindow : Window
         config.ActiveTheme = Dark.IsChecked == true ? ThemePreset.FrostedObsidian : ThemePreset.PremiumGlass;
         config.GlassAccent = Violet.IsChecked == true ? "#B665FF" :
             Frost.IsChecked == true ? "#65DBFF" : "#80E6FF";
+        config.SetWidgetEnabled("weather", OptWeatherCheck.IsChecked == true);
+        config.SetWidgetEnabled("ai", OptAiCheck.IsChecked == true);
     }
 }

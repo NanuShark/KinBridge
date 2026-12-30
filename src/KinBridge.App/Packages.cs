@@ -2,11 +2,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace KinBridge.Manager;
 
 internal sealed class Packages(string source, string root, string programs)
 {
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     internal static readonly string[] Names = ["KinBar", "KinDeck"];
     private readonly Dictionary<string, (DateTime WriteUtc, string TargetPath)> _shortcutCache = new(StringComparer.OrdinalIgnoreCase);
     private static string Exe(string name) => name + ".App.exe";
@@ -81,6 +83,54 @@ internal sealed class Packages(string source, string root, string programs)
         return folder == null ? null : VersionAt(folder, name);
     }
 
+    internal string? InstalledExe(string name)
+    {
+        var folder = InstalledFolder(name);
+        if (folder == null) return null;
+        string exe = Path.Combine(folder, Exe(name));
+        return File.Exists(exe) ? exe : null;
+    }
+
+    internal bool IsStartupEnabled(string name)
+    {
+        if (!Names.Contains(name)) return false;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue(name) is string command &&
+                   command.EndsWith($"\\{Exe(name)}\"", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    internal void SetStartupEnabled(string name, bool enabled)
+    {
+        if (!Names.Contains(name)) throw new ArgumentException(nameof(name));
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+        var existing = key.GetValue(name);
+        if (existing is not null &&
+            (existing is not string cmd || !cmd.EndsWith($"\\{Exe(name)}\"", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new IOException($"Another startup entry already uses the name {name}.");
+        }
+
+        if (enabled)
+        {
+            string exe = InstalledExe(name) ?? throw new IOException($"Install {name} first.");
+            string command = $"\"{exe}\"";
+            if (command.Length > 260)
+                throw new IOException($"Move {name} to a shorter folder path to enable startup.");
+            key.SetValue(name, command, RegistryValueKind.String);
+        }
+        else if (existing is not null)
+        {
+            key.DeleteValue(name, throwOnMissingValue: false);
+        }
+    }
+
     internal bool IsManaged(string name) =>
         string.Equals(InstalledFolder(name), Folder(name), StringComparison.OrdinalIgnoreCase);
 
@@ -100,6 +150,7 @@ internal sealed class Packages(string source, string root, string programs)
         return new
         {
             name, running = peer != null, installed = installed != null, managed,
+            startup = installed != null && IsStartupEnabled(name),
             version = peer?.Version ?? installed?.ToString(3) ?? available?.ToString(3),
             package = available?.ToString(3),
             update = localUpdate,
@@ -192,12 +243,16 @@ internal sealed class Packages(string source, string root, string programs)
     internal void Remove(string name)
     {
         if (!Names.Contains(name)) throw new ArgumentException(nameof(name));
-        string folder = Folder(name);
-        CheckOwned(folder, name);
-        CheckLink(name);
+        string folder = InstalledFolder(name) ?? throw new IOException($"{name} is not installed.");
+        bool managed = string.Equals(folder, Folder(name), StringComparison.OrdinalIgnoreCase);
+        if (managed)
+        {
+            CheckOwned(folder, name);
+            CheckLink(name);
+        }
         string exe = Path.Combine(folder, "unins000.exe");
         if (!File.Exists(exe))
-            throw new IOException($"Update this earlier {name} build in Updates to register its Windows uninstaller first.");
+            throw new IOException($"No Windows uninstaller found for {name}. Update it in Updates first or remove it from Settings → Apps.");
         RunSetup(exe, name, true);
         if (File.Exists(Path.Combine(folder, Exe(name))))
             throw new IOException($"Close {name} before removing it.");

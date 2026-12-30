@@ -42,6 +42,8 @@ main{padding:29px 34px 30px}
 header{margin-bottom:24px}
 .primary{color:#07192a;border:1px solid #bff9ff90;background:linear-gradient(115deg,#95ecff,#87c0ff);box-shadow:0 4px 18px #359dff21}
 .primary:hover{filter:brightness(1.1)}
+.danger{color:#ffb4b4;border-color:#ff7b7b44;background:#ff5c5c12}
+.danger:hover{background:#ff5c5c28;border-color:#ff8a8a88;color:#fff}
 .quiet{background:none;border-color:transparent;color:var(--a);padding:6px}
 .tag{color:#78e3bc;display:inline-flex;align-items:center;gap:7px;font-size:12px}
 .tag:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 9px #59efb278}

@@ -14,14 +14,12 @@ public partial class SettingsFlyoutWindow : Window
 {
     private readonly KinBarConfig _config;
     private readonly ThemeManager _themeManager;
-    private readonly CorinBridgeService _corin;
     private readonly Action<ThemePreset> _setTheme;
     private readonly Action<string?> _setDisplay;
     private readonly Action<DockEdge> _setEdge;
     private readonly Action<string, bool> _setWidgetEnabled;
     private readonly Action<bool> _setSafePreview;
     private readonly Action<bool> _setFullscreenHide;
-    private readonly Action<bool> _setCorinEnabled;
     private readonly Action _relinkAll;
     private readonly Action _resetLayout;
     private readonly Action _exitApp;
@@ -58,14 +56,14 @@ public partial class SettingsFlyoutWindow : Window
         _config = config;
         DataContext = config;
         _themeManager = themeManager;
-        _corin = corin;
+        _ = corin;
         _setTheme = setTheme;
         _setEdge = setEdge;
         _setDisplay = setDisplay;
         _setWidgetEnabled = setWidgetEnabled;
         _setSafePreview = setSafePreview;
         _setFullscreenHide = setFullscreenHide;
-        _setCorinEnabled = setCorinEnabled;
+        _ = setCorinEnabled;
         _relinkAll = relinkAll;
         _resetLayout = resetLayout;
         _exitApp = exitApp;
@@ -247,6 +245,7 @@ public partial class SettingsFlyoutWindow : Window
         WidgetSystemCheck.IsChecked = _config.IsWidgetEnabled("system");
         WidgetAiCheck.IsChecked = _config.IsWidgetEnabled("ai");
         WidgetNetworkCheck.IsChecked = _config.IsWidgetEnabled("network");
+        WidgetWeatherCheck.IsChecked = _config.IsWidgetEnabled("weather");
         WidgetClockCheck.IsChecked = _config.IsWidgetEnabled("clock");
 
         _syncingUtility = true;
@@ -269,15 +268,12 @@ public partial class SettingsFlyoutWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         UserNameInput.Text = _config.UserDisplayName;
         UserNameHint.Visibility = string.IsNullOrEmpty(UserNameInput.Text) ? Visibility.Visible : Visibility.Collapsed;
-        HoverPreviewsCheck.IsChecked = _config.HoverPreviews;
         _syncingUtility = false;
 
         SetPillState(PreviewBtn, _config.SafePreviewMode, activeFill, activeBorder, idleFill, idleBorder);
         SetPillState(ReplaceBtn, !_config.SafePreviewMode, activeFill, activeBorder, idleFill, idleBorder);
+        AutoReplaceStartupCheck.IsChecked = _config.ShouldReplaceTaskbarOnStartup(Services.UserInstall.IsWindowsInstall);
         FullscreenHideCheck.IsChecked = _config.FullscreenAutoHide;
-        CorinToggleCheck.IsChecked = _config.CorinIntegrationEnabled;
-        CorinDetailsPanel.Visibility = _config.CorinIntegrationEnabled ? Visibility.Visible : Visibility.Collapsed;
-        CorinPipeText.Text = $@"Pipe: \\.\pipe\{_corin.PipeName}  ({_corin.CurrentStatus.StatusText})";
         ModeBadgeText.Text = _config.SafePreviewMode ? "SAFE PREVIEW" : "REPLACEMENT";
     }
 
@@ -503,9 +499,12 @@ public partial class SettingsFlyoutWindow : Window
         _setSafePreview(false);
         SyncUi();
     }
+    private void OnAutoReplaceStartupChanged(object sender, RoutedEventArgs e)
+    {
+        _config.ReplaceTaskbarOnStartup = AutoReplaceStartupCheck.IsChecked == true;
+        _metricsChanged();
+    }
     private void OnFullscreenHideChanged(object sender, RoutedEventArgs e) { _setFullscreenHide(FullscreenHideCheck.IsChecked == true); SyncUi(); }
-    private void OnCorinToggleChanged(object sender, RoutedEventArgs e) { _setCorinEnabled(CorinToggleCheck.IsChecked == true); SyncUi(); }
-    private async void OnTestPulseClick(object sender, RoutedEventArgs e) => await _corin.TriggerLocalTestPulseAsync();
     private void OnRelinkAllClick(object sender, RoutedEventArgs e) { _relinkAll(); Hide(); }
     private void OnResetLayoutClick(object sender, RoutedEventArgs e) { _resetLayout(); Hide(); }
     private void OnExitClick(object sender, RoutedEventArgs e) => _exitApp();

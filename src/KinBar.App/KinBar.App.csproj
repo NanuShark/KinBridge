@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\KinBar.ico;Assets\Dusk.png" />
+    <Resource Include="Assets\KinBar.ico;Assets\KinBar.png;Assets\Dusk.png" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>

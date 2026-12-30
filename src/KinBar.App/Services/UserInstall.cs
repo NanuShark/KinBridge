@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Text.Json;
 
@@ -8,9 +8,20 @@ public static class UserInstall
 {
     private const string AppName = "KinBar.App";
 
-    public static bool IsWindowsInstall =>
-        File.Exists(Path.Combine(AppContext.BaseDirectory, ".kinbridge-install")) ||
-        File.Exists(Path.Combine(AppContext.BaseDirectory, ".standalone-install"));
+    public static bool IsWindowsInstall
+    {
+        get
+        {
+            string baseDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            if (File.Exists(Path.Combine(baseDir, ".kinbridge-install")) ||
+                File.Exists(Path.Combine(baseDir, ".standalone-install")))
+                return true;
+            string programsKinBar = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "KinBar") + Path.DirectorySeparatorChar;
+            return baseDir.StartsWith(programsKinBar, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     public static string InstallDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -50,6 +61,11 @@ public static class UserInstall
                 linked = true;
             }
             saveProfile();
+            try
+            {
+                File.WriteAllText(Path.Combine(destination, ".standalone-install"), "KinBar");
+            }
+            catch { }
         }
         catch
         {

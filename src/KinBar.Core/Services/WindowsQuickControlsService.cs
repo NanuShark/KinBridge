@@ -1,9 +1,30 @@
+using System.Diagnostics;
+using System.IO;
 using System.Net.NetworkInformation;
+using System.Security;
+using System.Text;
 using KinBar.Core.Interop;
 using Microsoft.Win32;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Enumeration;
 using Windows.Devices.Radios;
 
 namespace KinBar.Core.Services;
+
+public sealed record WifiNetworkInfo(
+    string Ssid,
+    int SignalPercent,
+    bool IsSecured,
+    bool IsConnected,
+    bool IsSaved);
+
+public sealed record BluetoothDeviceInfo(
+    string Id,
+    string Name,
+    bool IsConnected,
+    bool IsPaired,
+    string Category,
+    bool IsLowEnergy);
 
 public sealed record WindowsQuickState
 {
@@ -197,5 +218,329 @@ public static class WindowsQuickControlsService
         }
 
         return (false, -1, false);
+    }
+
+    public static Task<List<WifiNetworkInfo>> GetWifiNetworksAsync() => Task.Run(() =>
+    {
+        var results = new List<WifiNetworkInfo>();
+        try
+        {
+            string ifaceOut = RunNetsh("wlan show interfaces");
+            string? connectedSsid = null;
+            int connectedSignal = 0;
+            foreach (string raw in ifaceOut.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("SSID", StringComparison.OrdinalIgnoreCase) &&
+                    !line.StartsWith("BSSID", StringComparison.OrdinalIgnoreCase))
+                {
+                    int colon = line.IndexOf(':');
+                    if (colon >= 0)
+                    {
+                        string val = line[(colon + 1)..].Trim();
+                        if (!string.IsNullOrEmpty(val)) connectedSsid = val;
+                    }
+                }
+                else if (line.StartsWith("Signal", StringComparison.OrdinalIgnoreCase))
+                {
+                    int colon = line.IndexOf(':');
+                    if (colon >= 0)
+                    {
+                        string num = line[(colon + 1)..].Trim().TrimEnd('%');
+                        if (int.TryParse(num, out int s)) connectedSignal = Math.Clamp(s, 0, 100);
+                    }
+                }
+            }
+
+            var savedProfiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string profilesOut = RunNetsh("wlan show profiles");
+            foreach (string raw in profilesOut.Split('\n'))
+            {
+                string line = raw.Trim();
+                int idx = line.IndexOf(':');
+                if (idx > 0 && line.Contains("Profile", StringComparison.OrdinalIgnoreCase))
+                {
+                    string name = line[(idx + 1)..].Trim();
+                    if (!string.IsNullOrWhiteSpace(name))
+                        savedProfiles.Add(name);
+                }
+            }
+
+            var map = new Dictionary<string, WifiNetworkInfo>(StringComparer.OrdinalIgnoreCase);
+            string netOut = RunNetsh("wlan show networks mode=bssid");
+            string? curSsid = null;
+            bool curSecured = false;
+            int curSignal = 0;
+
+            void FlushCurrent()
+            {
+                if (string.IsNullOrWhiteSpace(curSsid)) return;
+                bool isConn = connectedSsid is not null && string.Equals(curSsid, connectedSsid, StringComparison.OrdinalIgnoreCase);
+                bool isSaved = savedProfiles.Contains(curSsid);
+                int sig = isConn && connectedSignal > curSignal ? connectedSignal : curSignal;
+                if (!map.TryGetValue(curSsid, out var existing) || sig > existing.SignalPercent)
+                {
+                    map[curSsid] = new WifiNetworkInfo(curSsid, sig, curSecured || existing?.IsSecured == true, isConn, isSaved);
+                }
+            }
+
+            foreach (string raw in netOut.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("SSID ", StringComparison.OrdinalIgnoreCase))
+                {
+                    FlushCurrent();
+                    int colon = line.IndexOf(':');
+                    curSsid = colon >= 0 ? line[(colon + 1)..].Trim() : null;
+                    curSecured = false;
+                    curSignal = 0;
+                }
+                else if (line.StartsWith("Authentication", StringComparison.OrdinalIgnoreCase))
+                {
+                    int colon = line.IndexOf(':');
+                    if (colon >= 0)
+                    {
+                        string auth = line[(colon + 1)..].Trim();
+                        if (!auth.Contains("Open", StringComparison.OrdinalIgnoreCase))
+                            curSecured = true;
+                    }
+                }
+                else if (line.StartsWith("Signal", StringComparison.OrdinalIgnoreCase))
+                {
+                    int colon = line.IndexOf(':');
+                    if (colon >= 0)
+                    {
+                        string num = line[(colon + 1)..].Trim().TrimEnd('%');
+                        if (int.TryParse(num, out int s) && s > curSignal)
+                            curSignal = Math.Clamp(s, 0, 100);
+                    }
+                }
+            }
+            FlushCurrent();
+
+            if (!string.IsNullOrWhiteSpace(connectedSsid) && !map.ContainsKey(connectedSsid))
+            {
+                map[connectedSsid] = new WifiNetworkInfo(
+                    connectedSsid, connectedSignal, true, true, savedProfiles.Contains(connectedSsid));
+            }
+
+            results = map.Values
+                .OrderByDescending(n => n.IsConnected)
+                .ThenByDescending(n => n.IsSaved)
+                .ThenByDescending(n => n.SignalPercent)
+                .ThenBy(n => n.Ssid, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch { }
+        return results;
+    });
+
+    public static Task<(bool Ok, string Message)> ConnectWifiAsync(string ssid, string? password = null, bool isOpenUnsaved = false) => Task.Run(() =>
+    {
+        if (string.IsNullOrWhiteSpace(ssid))
+            return (false, "Invalid network name.");
+        string? tmpFile = null;
+        try
+        {
+            if (!string.IsNullOrEmpty(password) || isOpenUnsaved)
+            {
+                string escSsid = SecurityElement.Escape(ssid) ?? ssid;
+                string hexSsid = Convert.ToHexString(Encoding.UTF8.GetBytes(ssid));
+                string authXml = isOpenUnsaved && string.IsNullOrEmpty(password)
+                    ? "<MSM><security><authEncryption><authentication>open</authentication><encryption>none</encryption><useOneX>false</useOneX></authEncryption></security></MSM>"
+                    : $"<MSM><security><authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption><sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>{SecurityElement.Escape(password)}</keyMaterial></sharedKey></security></MSM>";
+                string xml = $"""
+                    <?xml version="1.0"?>
+                    <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+                      <name>{escSsid}</name>
+                      <SSIDConfig><SSID><hex>{hexSsid}</hex><name>{escSsid}</name></SSID></SSIDConfig>
+                      <connectionType>ESS</connectionType>
+                      <connectionMode>auto</connectionMode>
+                      {authXml}
+                    </WLANProfile>
+                    """;
+                tmpFile = Path.Combine(Path.GetTempPath(), $"kinbar-wlan-{Guid.NewGuid():N}.xml");
+                File.WriteAllText(tmpFile, xml, Encoding.UTF8);
+                string addOut = RunNetsh($"wlan add profile filename=\"{tmpFile}\" user=current");
+                if (addOut.Contains("error", StringComparison.OrdinalIgnoreCase) ||
+                    addOut.Contains("invalid", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (false, "Could not save Wi-Fi profile.");
+                }
+            }
+
+            string safeSsid = ssid.Replace("\"", string.Empty);
+            string connOut = RunNetsh($"wlan connect name=\"{safeSsid}\" ssid=\"{safeSsid}\"");
+            if (connOut.Contains("completed successfully", StringComparison.OrdinalIgnoreCase))
+                return (true, $"Connecting to {ssid}…");
+            if (connOut.Contains("not available", StringComparison.OrdinalIgnoreCase))
+                return (false, "Network is no longer in range.");
+            if (connOut.Contains("no profile", StringComparison.OrdinalIgnoreCase))
+                return (false, "Password required to connect.");
+            return (false, string.IsNullOrWhiteSpace(connOut) ? "Connection failed." : connOut.Split('\n')[0].Trim());
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+        finally
+        {
+            if (tmpFile is not null)
+            {
+                try { File.Delete(tmpFile); } catch { }
+            }
+        }
+    });
+
+    public static Task<bool> DisconnectWifiAsync() => Task.Run(() =>
+    {
+        try
+        {
+            string output = RunNetsh("wlan disconnect");
+            return output.Contains("completed successfully", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    });
+
+    private static string RunNetsh(string args)
+    {
+        using var proc = new Process
+        {
+            StartInfo = new ProcessStartInfo("netsh.exe", args)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+        if (!proc.Start()) return string.Empty;
+        string stdout = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(3000);
+        try { if (!proc.HasExited) proc.Kill(); } catch { }
+        return stdout;
+    }
+
+    public static async Task<List<BluetoothDeviceInfo>> GetBluetoothDevicesAsync(bool includeUnpaired = false)
+    {
+        string[] props = ["System.Devices.Aep.IsConnected", "System.Devices.Aep.Category"];
+        var byName = new Dictionary<string, BluetoothDeviceInfo>(StringComparer.OrdinalIgnoreCase);
+
+        static string Classify(DeviceInformation info)
+        {
+            string name = info.Name ?? string.Empty;
+            if (info.Properties.TryGetValue("System.Devices.Aep.Category", out object? catObj) &&
+                catObj is string[] cats)
+            {
+                string joined = string.Join(" ", cats);
+                if (joined.Contains("Audio", StringComparison.OrdinalIgnoreCase)) return "Audio";
+                if (joined.Contains("Input", StringComparison.OrdinalIgnoreCase) ||
+                    joined.Contains("Keyboard", StringComparison.OrdinalIgnoreCase) ||
+                    joined.Contains("Mouse", StringComparison.OrdinalIgnoreCase)) return "Input";
+                if (joined.Contains("Phone", StringComparison.OrdinalIgnoreCase)) return "Phone";
+            }
+            if (name.Contains("Headphone", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("AirPod", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Bud", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Speaker", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Audio", StringComparison.OrdinalIgnoreCase)) return "Audio";
+            if (name.Contains("Keyboard", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Mouse", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Controller", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Xbox", StringComparison.OrdinalIgnoreCase)) return "Input";
+            if (name.Contains("Phone", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("iPhone", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Galaxy", StringComparison.OrdinalIgnoreCase)) return "Phone";
+            return "Device";
+        }
+
+        void AddDevices(DeviceInformationCollection? collection, bool isPaired, bool isLe)
+        {
+            if (collection is null) return;
+            foreach (var info in collection)
+            {
+                if (string.IsNullOrWhiteSpace(info.Name)) continue;
+                bool connected = info.Properties.TryGetValue("System.Devices.Aep.IsConnected", out object? cObj) &&
+                                 cObj is bool b && b;
+                var candidate = new BluetoothDeviceInfo(info.Id, info.Name.Trim(), connected, isPaired, Classify(info), isLe);
+                if (!byName.TryGetValue(candidate.Name, out var existing) ||
+                    (candidate.IsConnected && !existing.IsConnected) ||
+                    (!existing.IsConnected && candidate.IsPaired && !existing.IsPaired) ||
+                    (!existing.IsConnected && existing.IsPaired == candidate.IsPaired && !candidate.IsLowEnergy && existing.IsLowEnergy))
+                {
+                    byName[candidate.Name] = candidate;
+                }
+            }
+        }
+
+        try
+        {
+            AddDevices(await DeviceInformation.FindAllAsync(BluetoothDevice.GetDeviceSelectorFromPairingState(true), props).AsTask().WaitAsync(TimeSpan.FromSeconds(3)), isPaired: true, isLe: false);
+        }
+        catch { }
+        try
+        {
+            AddDevices(await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true), props).AsTask().WaitAsync(TimeSpan.FromSeconds(3)), isPaired: true, isLe: true);
+        }
+        catch { }
+
+        if (includeUnpaired)
+        {
+            try
+            {
+                AddDevices(await DeviceInformation.FindAllAsync(BluetoothDevice.GetDeviceSelectorFromPairingState(false), props).AsTask().WaitAsync(TimeSpan.FromSeconds(4)), isPaired: false, isLe: false);
+            }
+            catch { }
+            try
+            {
+                AddDevices(await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(false), props).AsTask().WaitAsync(TimeSpan.FromSeconds(4)), isPaired: false, isLe: true);
+            }
+            catch { }
+        }
+
+        return byName.Values
+            .OrderByDescending(d => d.IsConnected)
+            .ThenByDescending(d => d.IsPaired)
+            .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public static async Task<(bool Ok, string Message)> ConnectBluetoothDeviceAsync(BluetoothDeviceInfo device)
+    {
+        try
+        {
+            if (!device.IsPaired)
+            {
+                var info = await DeviceInformation.CreateFromIdAsync(device.Id);
+                if (info is null) return (false, "Device not found.");
+                var pair = await info.Pairing.PairAsync();
+                return pair.Status is DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired
+                    ? (true, $"Paired with {device.Name}")
+                    : (false, "Could not pair device.");
+            }
+
+            if (device.IsLowEnergy)
+            {
+                using var le = await BluetoothLEDevice.FromIdAsync(device.Id);
+                if (le is null) return (false, "Device unavailable.");
+                var gatt = await le.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+                return gatt.Status == Windows.Devices.Bluetooth.GenericAttributeProfile.GattCommunicationStatus.Success
+                    ? (true, $"Connected to {device.Name}")
+                    : (false, "Turn on device to connect.");
+            }
+            else
+            {
+                using var bt = await BluetoothDevice.FromIdAsync(device.Id);
+                if (bt is null) return (false, "Device unavailable.");
+                var rf = await bt.GetRfcommServicesAsync(BluetoothCacheMode.Uncached);
+                return rf.Services.Count > 0 || bt.ConnectionStatus == BluetoothConnectionStatus.Connected
+                    ? (true, $"Connected to {device.Name}")
+                    : (false, "Turn on device or open Bluetooth settings.");
+            }
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
     }
 }

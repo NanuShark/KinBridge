@@ -6,15 +6,6 @@
     <StackPanel>
         <!-- Compact Header -->
         <DockPanel Margin="2,0,2,4">
-            <Button x:Name="RefreshButton"
-                    DockPanel.Dock="Right"
-                    Style="{StaticResource KinIconButtonStyle}"
-                    Width="18" Height="18" Padding="0"
-                    ToolTip="Rescan hidden icons"
-                    Click="OnRefreshClick">
-                <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="8.5"
-                           Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
-            </Button>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="Hidden Icons"
                            FontSize="10.5"

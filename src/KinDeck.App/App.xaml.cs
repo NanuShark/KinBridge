@@ -39,7 +39,7 @@ public partial class App : Application
             KinBridgeAppIds.KinDeck,
             "KinDeck",
             AppVersion,
-            ["fences.manage", "theme.receive"]);
+            ["fences.manage", "fences.add-item", "theme.receive"]);
 
         _coordinator = new FenceCoordinator(persistence, themeManager, _bridge);
         _coordinator.Initialize();
@@ -54,7 +54,22 @@ public partial class App : Application
             () => _coordinator.ToggleVisibility(),
             () => _coordinator.ToggleLockAll(),
             () => _coordinator.SyncThemeFromBridge(),
-            () => Shutdown(0));
+            () => Shutdown(0),
+            () => _coordinator.Config.Fences.Count,
+            () => _coordinator.Config.FencesVisible,
+            () => _coordinator.Config.Fences.Count > 0 && _coordinator.Config.Fences.All(f => f.IsLocked),
+            WindowsStartup.IsEnabled,
+            () =>
+            {
+                try
+                {
+                    WindowsStartup.SetEnabled(!WindowsStartup.IsEnabled());
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Couldn't change startup setting.\n\n{ex.Message}", "KinDeck", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            });
     }
 
     protected override void OnExit(ExitEventArgs e)

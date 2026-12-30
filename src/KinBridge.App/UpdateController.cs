@@ -99,7 +99,7 @@ internal sealed partial class Manager
     {
         if (checking || (onlyApp == null && download && staged != null) || lifetime.IsCancellationRequested) return;
         checking = true;
-        updateStatus = onlyApp != null ? $"Checking {onlyApp} updates…" : "Checking GitHub…";
+        updateStatus = onlyApp != null ? $"Checking {onlyApp} updates…" : "Checking for updates…";
         Push(true);
         try
         {
@@ -108,7 +108,7 @@ internal sealed partial class Manager
                 try { await UpdateClosedAppsAsync(); }
                 catch (Exception ex)
                 {
-                    updateStatus = ex is InvalidDataException ? ex.Message : "Bundled app update failed; checking GitHub…";
+                    updateStatus = ex is InvalidDataException ? ex.Message : "Bundled app update failed; checking online…";
                     Push(true);
                 }
             }
@@ -128,7 +128,7 @@ internal sealed partial class Manager
                 {
                     appOffers[onlyApp] = appStatus;
                     updateStatus = appStatus.IsUpdateAvailable && appStatus.LatestVersion != null
-                        ? $"{onlyApp} v{appStatus.LatestVersion.ToString(3)} available on GitHub"
+                        ? $"{onlyApp} v{appStatus.LatestVersion.ToString(3)} available"
                         : appStatus.LatestVersion != null
                             ? $"{onlyApp} is up to date (v{appStatus.LatestVersion.ToString(3)})"
                             : $"No online release found for {onlyApp}";

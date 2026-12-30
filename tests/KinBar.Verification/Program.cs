@@ -436,16 +436,17 @@ internal static class Program
         var cfg = new KinBarConfig();
 
         var defaultIds = registry.ResolveActiveWidgets(cfg).Select(c => c.Id).ToList();
-        Assert(defaultIds.SequenceEqual(["drawer", "ai", "apps", "center", "system", "network", "clock"]),
+        Assert(defaultIds.SequenceEqual(["drawer", "apps", "center", "system", "network", "clock"]),
             $"Unexpected default widgets: {string.Join(",", defaultIds)}");
 
         cfg.SetWidgetEnabled("system", false);
-        cfg.SetWidgetEnabled("ai", false);
+        cfg.SetWidgetEnabled("ai", true);
+        cfg.SetWidgetEnabled("weather", true);
         cfg.SetWidgetEnabled("center", false);
         cfg.CorinIntegrationEnabled = true;
 
         var customIds = registry.ResolveActiveWidgets(cfg).Select(c => c.Id).ToList();
-        Assert(customIds.SequenceEqual(["drawer", "apps", "network", "clock", "corin"]),
+        Assert(customIds.SequenceEqual(["drawer", "ai", "apps", "network", "weather", "clock", "corin"]),
             $"Unexpected toggled widgets: {string.Join(",", customIds)}");
     }
 
@@ -666,6 +667,13 @@ internal static class Program
         Assert(networkPanel.Width <= 265, $"Network card uses compact width ({networkPanel.Width})");
         networkPanel.Measure(new Size(265, 450));
         Assert(networkPanel.DesiredSize.Height > 0, "Network panel measures with controls");
+        using var weatherSvc = new WeatherService(state.Config, () => {});
+        var weatherPill = new KinBar.App.Capsules.WeatherView(weatherSvc, state.Config, _ => {}, () => {}, _ => {});
+        weatherPill.Measure(new Size(200, 50));
+        Assert(weatherPill.DesiredSize.Width > 0, "Weather pill measures cleanly");
+        var weatherCard = KinBar.App.Capsules.WeatherView.Card(weatherSvc, state.Config, interactive: true);
+        weatherCard.Measure(new Size(296, 400));
+        Assert(weatherCard.DesiredSize.Height > 0, "Weather card measures cleanly");
         var menuIndex = new StartMenuIndexService(new IconCacheService());
         menuIndex.WarmUpAsync().GetAwaiter().GetResult();
         Assert(menuIndex.IsIndexed, "StartMenuIndexService pre-warms asynchronously");
@@ -740,8 +748,18 @@ internal static class Program
         state.Notify("Battery", "Low battery");
         Assert(state.Unread == 2, "Alert badge counts new alerts");
         var tabs = (System.Windows.Controls.Panel)card.FindName("Tabs");
-        Assert(tabs.Children.Count == 3 && ((FrameworkElement)card.FindName("MediaPanel")).Visibility == Visibility.Collapsed,
-            "Hub leaves playback to the dedicated Media shortcut and uses Windows-native apps");
+        Assert(tabs.Children.Count == 2 && ((FrameworkElement)card.FindName("MediaPanel")).Visibility == Visibility.Collapsed,
+            "Hub has Hub and Clips tabs and keeps standalone Media collapsed");
+        var alertsCard = new KinBar.App.HoverCards.CenterDeckCard(media, clips, state, () => {}, () => {}, () => {}, initialTab: "Alerts");
+        Assert(((FrameworkElement)alertsCard.FindName("AlertsPanel")).Visibility == Visibility.Visible &&
+            ((FrameworkElement)alertsCard.FindName("TabBar")).Visibility == Visibility.Collapsed,
+            "Bell opens standalone Alerts panel without duplicate tab bar");
+        state.Config.QuietAlerts = true;
+        state.Refresh();
+        var dndBannerCard = new KinBar.App.HoverCards.CenterDeckCard(media, clips, state, () => {}, () => {}, () => {}, initialTab: "Alerts");
+        Assert(((FrameworkElement)dndBannerCard.FindName("DndBanner")).Visibility == Visibility.Visible,
+            "DND banner stays visible atop Alerts panel when Do Not Disturb is on");
+        state.Config.QuietAlerts = false;
         var player = new KinBar.App.HoverCards.CenterDeckCard(media, clips, state, () => {}, () => {}, () => {}, initialTab: "Media");
         Assert(((FrameworkElement)player.FindName("MediaPanel")).Visibility == Visibility.Visible &&
             ((FrameworkElement)player.FindName("TabBar")).Visibility == Visibility.Collapsed, "Standalone Media player");

@@ -68,11 +68,11 @@
                     Opacity="0"
                     IsHitTestVisible="False" />
 
-            <StackPanel x:Name="IslandContent" Orientation="Horizontal" VerticalAlignment="Center" Margin="9,0,14,0">
+            <StackPanel x:Name="IslandContent" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,10,0">
                 <Border x:Name="DragGrip"
                         Background="Transparent"
                         Cursor="SizeAll"
-                        Padding="3,12,5,12"
+                        Padding="2,12,4,12"
                         Opacity="0"
                         MouseLeftButtonDown="OnDragMouseDown"
                         MouseMove="OnDragMouseMove"

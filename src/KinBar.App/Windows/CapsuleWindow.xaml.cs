@@ -44,14 +44,14 @@ public partial class CapsuleWindow : Window
         _locked = locked;
         DragGrip.IsHitTestVisible = !locked;
         DragGrip.Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
-        IslandContent.Margin = (_pinned || _locked) ? new Thickness(10, 0, 10, 0) : new Thickness(9, 0, 14, 0);
+        IslandContent.Margin = (_pinned || _locked) ? new Thickness(8, 0, 8, 0) : new Thickness(6, 0, 10, 0);
     }
 
     public void SetFeatured(bool featured, bool pinned)
     {
         _pinned = pinned;
         ShellBorder.Featured = featured;
-        IslandContent.Margin = (pinned || _locked) ? new Thickness(10, 0, 10, 0) : new Thickness(9, 0, 14, 0);
+        IslandContent.Margin = (pinned || _locked) ? new Thickness(8, 0, 8, 0) : new Thickness(6, 0, 10, 0);
         if (featured)
         {
             ShellBorder.CornerRadius = new CornerRadius(18);

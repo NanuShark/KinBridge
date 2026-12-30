@@ -594,32 +594,67 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Bd"
-                            Background="Transparent"
-                            CornerRadius="6"
-                            Padding="{TemplateBinding Padding}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="CheckMark"
-                                       Text="✓"
-                                       FontSize="11"
-                                       Margin="0,0,7,0"
-                                       Foreground="{DynamicResource Kin.AccentBrush}"
-                                       Visibility="Collapsed"
-                                       VerticalAlignment="Center" />
-                            <ContentPresenter Grid.Column="1"
-                                              ContentSource="Header"
-                                              VerticalAlignment="Center" />
-                        </Grid>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Bd"
+                                Background="Transparent"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="CheckMark"
+                                           Text="✓"
+                                           FontSize="11"
+                                           Margin="0,0,7,0"
+                                           Foreground="{DynamicResource Kin.AccentBrush}"
+                                           Visibility="Collapsed"
+                                           VerticalAlignment="Center" />
+                                <ContentPresenter Grid.Column="1"
+                                                  ContentSource="Header"
+                                                  VerticalAlignment="Center" />
+                                <TextBlock x:Name="SubmenuArrow"
+                                           Grid.Column="2"
+                                           Text="&#xE76C;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="9"
+                                           Margin="12,0,0,0"
+                                           Foreground="{DynamicResource Kin.TextMutedBrush}"
+                                           Visibility="Collapsed"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup"
+                               AllowsTransparency="True"
+                               Focusable="False"
+                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                               Placement="Right"
+                               HorizontalOffset="2"
+                               VerticalOffset="-4"
+                               PopupAnimation="Fade">
+                            <Border Background="{DynamicResource Kin.SurfaceFallbackBrush}"
+                                    BorderBrush="{DynamicResource Kin.DirectionalRimBrush}"
+                                    BorderThickness="{DynamicResource Kin.BorderThickness}"
+                                    CornerRadius="10"
+                                    Padding="4"
+                                    MinWidth="156">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </Border>
+                        </Popup>
+                    </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="True">
+                            <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSubmenuOpen" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">

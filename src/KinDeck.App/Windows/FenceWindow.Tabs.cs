@@ -66,7 +66,11 @@ public partial class FenceWindow
         int active = Math.Clamp(Config.ActiveTabIndex, 0, Config.Tabs.Count - 1);
         Config.ActiveTabIndex = active;
         TabsList.ItemsSource = Config.Tabs
-            .Select((t, i) => new FenceTabVm(t.Id, t.Title, i == active, !string.IsNullOrWhiteSpace(t.PortalFolderPath)))
+            .Select((t, i) =>
+            {
+                bool isPortal = !string.IsNullOrWhiteSpace(t.PortalFolderPath);
+                return new FenceTabVm(t.Id, t.Title, i == active, isPortal, isPortal ? Visibility.Visible : Visibility.Collapsed);
+            })
             .ToList();
     }
 
@@ -146,6 +150,13 @@ public partial class FenceWindow
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(tab.PortalFolderPath))
+        {
+            foreach (var item in tab.Items)
+                RestoreManagedItemToDesktop(item.TargetPath);
+            CleanupEmptyManagedFolder();
+        }
+
         Config.Tabs.Remove(tab);
         CollapseSingleTabIfNeeded();
         AttachPortalWatcher();
@@ -155,6 +166,16 @@ public partial class FenceWindow
     }
 
     private void OnAddTabClick(object sender, RoutedEventArgs e) => AddNewTab();
+
+    private void OnInlineTabCloseClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FenceTabVm vm })
+        {
+            var tab = Config.Tabs.FirstOrDefault(t => t.Id == vm.Id);
+            if (tab is not null) CloseTab(tab);
+        }
+        e.Handled = true;
+    }
 
     private void OnTabPillMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -212,6 +233,28 @@ public partial class FenceWindow
     {
         var tab = ResolveTabFromMenu(sender);
         if (tab is not null) CloseTab(tab);
+    }
+
+    public bool AddShortcutItem(string label, string targetPath, string? arguments = null)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath)) return false;
+        var list = ActiveItems;
+        if (list.Any(i => string.Equals(i.TargetPath, targetPath, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        string safeLabel = string.IsNullOrWhiteSpace(label)
+            ? Path.GetFileNameWithoutExtension(targetPath)
+            : label.Trim();
+        if (string.IsNullOrWhiteSpace(safeLabel)) safeLabel = Path.GetFileName(targetPath);
+
+        list.Add(new FenceItemEntry
+        {
+            Label = safeLabel,
+            TargetPath = targetPath,
+            Arguments = string.IsNullOrWhiteSpace(arguments) ? null : arguments
+        });
+        RefreshItems();
+        return true;
     }
 
     public bool RouteFile(string filePath, string? targetTabTitle, bool moveIntoPortal)

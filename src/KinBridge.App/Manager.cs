@@ -81,8 +81,18 @@ internal sealed partial class Manager : Window
         Content = view;
         Loaded += Start;
         node.PipeError += OnPipeError;
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         Closing += (_, e) => e.Cancel = busy || (checking && updateStatus.StartsWith("Updating ", StringComparison.Ordinal));
-        Closed += (_, _) => { lifetime.Cancel(); updateTimer.Stop(); refresh.Stop(); node.PipeError -= OnPipeError; node.Dispose(); view.Dispose(); };
+        Closed += (_, _) => { lifetime.Cancel(); updateTimer.Stop(); refresh.Stop(); SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged; node.PipeError -= OnPipeError; node.Dispose(); view.Dispose(); };
+    }
+
+    private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.Color or UserPreferenceCategory.General)
+        {
+            SystemThemeProbe.InvalidateCache();
+            Dispatcher.InvokeAsync(() => { if (!lifetime.IsCancellationRequested && !busy) Push(true); });
+        }
     }
 
     private void OnPipeError(object? sender, Exception ex)
@@ -153,6 +163,7 @@ internal sealed partial class Manager : Window
                 return packages.Status(name, peer, appOffers.GetValueOrDefault(name), pingMs, pingOk);
             }).ToArray();
             using var key = Registry.CurrentUser.OpenSubKey(Run);
+            var (wallAccent, wallSurface) = SystemThemeProbe.GetWallpaperColors();
             string state = JsonSerializer.Serialize(new {
                 apps, auto, lastCheck, lastPing, pipeError = lastPipeError, checking, installAutomatically, updateStatus, installedManager = InstalledManager,
                 release = offer?.Tag, staged = staged != null, version = Version, launch = key?.GetValue("KinBridge") != null,
@@ -162,7 +173,12 @@ internal sealed partial class Manager : Window
                 radius = theme?.CornerRadius ?? 18,
                 wallpaperEdges = theme?.WallpaperEdges ?? true,
                 reactiveLight = theme?.ReactiveLight ?? true,
-                circadianGlass = theme?.CircadianGlass ?? false
+                circadianGlass = theme?.CircadianGlass ?? false,
+                colorMatchMode = NormalizeColorMatchMode(theme?.ColorMatchMode),
+                windowsAccent = SystemThemeProbe.GetWindowsAccentHex(),
+                windowsLight = SystemThemeProbe.IsWindowsLightTheme(),
+                wallpaperAccent = wallAccent,
+                wallpaperSurface = wallSurface
             });
             if (force || state != previous) view.CoreWebView2.PostWebMessageAsJson(state);
             previous = state;
@@ -236,6 +252,12 @@ internal sealed partial class Manager : Window
                 if (data.GetProperty("enabled").GetBoolean()) key.SetValue("KinBridge", command);
                 else key.DeleteValue("KinBridge", false);
             }
+            else if (action == "appStartup")
+            {
+                bool enable = data.GetProperty("enabled").GetBoolean();
+                packages.SetStartupEnabled(name, enable);
+                result = enable ? $"{name} will start with Windows." : $"{name} removed from Windows startup.";
+            }
             else if (action == "theme")
             {
                 var current = node.LoadSharedTheme();
@@ -248,11 +270,12 @@ internal sealed partial class Manager : Window
                 bool wallpaperEdges = data.TryGetProperty("wallpaperEdges", out var wEl) ? wEl.GetBoolean() : current?.WallpaperEdges ?? true;
                 bool reactiveLight = data.TryGetProperty("reactiveLight", out var rEl) ? rEl.GetBoolean() : current?.ReactiveLight ?? true;
                 bool circadianGlass = data.TryGetProperty("circadianGlass", out var cEl) ? cEl.GetBoolean() : current?.CircadianGlass ?? false;
+                string colorMatchMode = NormalizeColorMatchMode(data.TryGetProperty("colorMatchMode", out var mEl) ? mEl.GetString() : current?.ColorMatchMode);
 
                 var theme = new KinSharedThemeState(preset,
                     Math.Clamp(data.GetProperty("opacity").GetInt32(), 4, 95),
                     accent, wallpaperEdges, reactiveLight, circadianGlass, "kinstudio",
-                    DateTimeOffset.UtcNow, Math.Clamp(data.GetProperty("radius").GetInt32(), 0, 30));
+                    DateTimeOffset.UtcNow, Math.Clamp(data.GetProperty("radius").GetInt32(), 0, 30), colorMatchMode);
                 await node.PublishSharedThemeAsync(theme);
                 if (!string.Equals(node.LoadSharedTheme()?.GlassAccent, theme.GlassAccent, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Unable to save the shared theme.");
@@ -293,6 +316,7 @@ internal sealed partial class Manager : Window
                         GlassOpacity = Math.Clamp(loaded.GlassOpacity, 4, 95),
                         GlassAccent = loaded.GlassAccent!.ToLowerInvariant(),
                         CornerRadius = loaded.CornerRadius is int cr ? Math.Clamp(cr, 0, 30) : 18,
+                        ColorMatchMode = NormalizeColorMatchMode(loaded.ColorMatchMode),
                         UpdatedByApp = "kinstudio",
                         UpdatedUtc = DateTimeOffset.UtcNow
                     };
@@ -304,19 +328,38 @@ internal sealed partial class Manager : Window
             {
                 var selection = data.GetProperty("selection").EnumerateArray().Select(x => x.GetBoolean()).ToArray();
                 if (selection.Length != 2) return;
+                bool startWithWindows = !data.TryGetProperty("startWithWindows", out var swEl) || swEl.GetBoolean();
                 foreach (var app in Packages.Names.Where((_, i) => selection[i]))
                 {
                     EnsureStopped(app);
                     await Task.Run(() => packages.Install(app));
+                    if (startWithWindows)
+                    {
+                        try { packages.SetStartupEnabled(app, true); } catch { }
+                    }
                 }
                 result = "Installation complete. Launch your apps from Applications or Start.";
             }
             else if (action == "remove")
             {
-                EnsureStopped(name);
-                if (MessageBox.Show(this, $"Uninstall {name} from Windows? Your settings will stay.",
+                if (MessageBox.Show(this, $"Uninstall {name} from Windows?\n\nYour settings and themes will stay saved.",
                     "KinBridge", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                {
+                    bool wasRunning = node.DiscoverPeers().Any(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    if (wasRunning)
+                    {
+                        await node.SendAsync(name.ToLowerInvariant(), KinBridgeTopics.RequestExit);
+                        for (int attempt = 0; attempt < 25; attempt++)
+                        {
+                            await Task.Delay(100);
+                            if (!node.DiscoverPeers().Any(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                                break;
+                        }
+                    }
+                    EnsureStopped(name);
                     await Task.Run(() => packages.Remove(name));
+                    result = $"{name} uninstalled.";
+                }
             }
             else if (action == "launch")
             {
@@ -339,6 +382,14 @@ internal sealed partial class Manager : Window
             Post(new { complete = true, result });
         }
     }
+
+    private static string NormalizeColorMatchMode(string? mode) =>
+        mode?.ToLowerInvariant() switch
+        {
+            "windows" => "windows",
+            "wallpaper" => "wallpaper",
+            _ => "custom"
+        };
 
     private void EnsureStopped(string name)
     {

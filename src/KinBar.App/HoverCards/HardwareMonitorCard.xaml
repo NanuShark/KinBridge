@@ -45,12 +45,16 @@
                             <Border Height="4" CornerRadius="2" Background="#22FFFFFF" ClipToBounds="True" Margin="0,2,0,6">
                                 <ProgressBar x:Name="CpuBar" Maximum="100" Value="0" Background="Transparent" BorderThickness="0" Foreground="#60E5BB" />
                             </Border>
-                            <UniformGrid Columns="3">
-                                <StackPanel>
+                            <UniformGrid Columns="2" Margin="0,2,0,0">
+                                <StackPanel Margin="0,0,6,5">
                                     <TextBlock Text="Cores" FontSize="8.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
                                     <TextBlock x:Name="CpuCoresText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="10" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <StackPanel>
+                                <StackPanel Margin="0,0,0,5">
+                                    <TextBlock Text="Temp" FontSize="8.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                    <TextBlock x:Name="CpuTempText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="10" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,6,0">
                                     <TextBlock Text="Processes / Threads" FontSize="8.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
                                     <TextBlock x:Name="CpuProcText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="10" FontWeight="SemiBold" />
                                 </StackPanel>
@@ -88,7 +92,25 @@
                     <Border Background="{DynamicResource Kin.TileFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,3">
-                                <TextBlock x:Name="GpuText" DockPanel.Dock="Right" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="15.5" FontWeight="SemiBold" Foreground="#BDABFF" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border x:Name="GpuTempBadge"
+                                            Visibility="Collapsed"
+                                            Background="{DynamicResource Kin.WellFillBrush}"
+                                            BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="5,1"
+                                            Margin="0,0,6,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="GpuTempText"
+                                                   Text="—"
+                                                   FontFamily="{DynamicResource Kin.ReadoutFont}"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   FontSize="9.5"
+                                                   FontWeight="SemiBold" />
+                                    </Border>
+                                    <TextBlock x:Name="GpuText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="15.5" FontWeight="SemiBold" Foreground="#BDABFF" />
+                                </StackPanel>
                                 <StackPanel>
                                     <TextBlock Text="GRAPHICS ADAPTER" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Kin.TextMutedBrush}" />
                                     <TextBlock x:Name="AdapterText" Text="Graphics" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,1,8,0" />
@@ -114,8 +136,25 @@
                                     <DataTemplate>
                                         <StackPanel Margin="0,6,0,2">
                                             <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding UsedPercent, StringFormat={}{0:0}% used}"
-                                                           Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" FontSize="10" Foreground="{Binding BarBrush}" />
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Visibility="{Binding TempVisibility}"
+                                                            Background="{DynamicResource Kin.WellFillBrush}"
+                                                            BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="5"
+                                                            Padding="4,0.5"
+                                                            Margin="0,0,6,0"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding TempText}"
+                                                                   FontFamily="{DynamicResource Kin.ReadoutFont}"
+                                                                   Typography.NumeralAlignment="Tabular"
+                                                                   FontSize="8.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{Binding TempBrush}" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding UsedPercent, StringFormat={}{0:0}% used}"
+                                                               Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" FontSize="10" Foreground="{Binding BarBrush}" VerticalAlignment="Center" />
+                                                </StackPanel>
                                                 <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                                                            FontWeight="SemiBold" FontSize="10.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
                                             </DockPanel>

@@ -17,6 +17,7 @@ public sealed class KinBarConfig
     public bool WallpaperEdges { get; set; } = true;
     public bool ReactiveLight { get; set; } = true;
     public bool FollowWindows { get; set; }
+    public string ColorMatchMode { get; set; } = "custom";
     public bool CircadianGlass { get; set; }
     public bool PanelTilt { get; set; }
     public bool DynamicGlass { get; set; } = true;
@@ -42,6 +43,7 @@ public sealed class KinBarConfig
         manager.ReactiveLight = ReactiveLight;
         manager.GlassAccent = GlassAccent;
         manager.FollowWindows = FollowWindows;
+        manager.ColorMatchMode = ColorMatchMode;
         manager.CircadianGlass = CircadianGlass;
     }
 
@@ -54,6 +56,10 @@ public sealed class KinBarConfig
     public bool QuietAlerts { get; set; }
     public bool HideAlertDetails { get; set; }
     public int CodexWarningPercent { get; set; } = 20;
+    public string WeatherLocation { get; set; } = string.Empty;
+    public double? WeatherLatitude { get; set; }
+    public double? WeatherLongitude { get; set; }
+    public bool WeatherUseFahrenheit { get; set; }
 
     public bool CpuOnBar { get; set; } = true;
     public bool CpuOnHover { get; set; } = true;
@@ -78,6 +84,8 @@ public sealed class KinBarConfig
     // Replacement is session-only. Never interpret a legacy AppBar setting as consent to hide Explorer.
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SafePreviewMode { get; set; } = true;
+    public bool? ReplaceTaskbarOnStartup { get; set; }
+    public bool ShouldReplaceTaskbarOnStartup(bool isWindowsInstall) => ReplaceTaskbarOnStartup ?? isWindowsInstall;
     public string? DockDisplay { get; set; }
     public bool FloatingLayout { get; set; } = true;
     public bool FreeformLayout { get; set; }
@@ -106,9 +114,10 @@ public sealed class KinBarConfig
         ["drawer"] = true,
         ["apps"] = true,
         ["center"] = true,
-        ["ai"] = true,
+        ["ai"] = false,
         ["system"] = true,
         ["network"] = true,
+        ["weather"] = false,
         ["clock"] = true
     };
 
@@ -117,6 +126,12 @@ public sealed class KinBarConfig
         if (string.Equals(widgetId, "corin", StringComparison.OrdinalIgnoreCase))
         {
             return CorinIntegrationEnabled;
+        }
+
+        if (string.Equals(widgetId, "ai", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(widgetId, "weather", StringComparison.OrdinalIgnoreCase))
+        {
+            return EnabledWidgets.TryGetValue(widgetId, out bool optIn) && optIn;
         }
 
         return !EnabledWidgets.TryGetValue(widgetId, out bool enabled) || enabled;

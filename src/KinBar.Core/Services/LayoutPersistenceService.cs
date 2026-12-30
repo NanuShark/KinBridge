@@ -53,7 +53,7 @@ public sealed class LayoutPersistenceService
                     loaded.PinnedApps ??= [];
                     loaded.DrawerPinnedApps ??= [];
                     loaded.CenterUtility = string.IsNullOrWhiteSpace(loaded.CenterUtility) || loaded.CenterUtility is "Notes" or "Snip"
-                        ? "Clipboard" : loaded.CenterUtility;
+                        ? "KinDesk" : loaded.CenterUtility;
                     loaded.CenterUtilityCustomCommand ??= string.Empty;
                     loaded.UserDisplayName ??= string.Empty;
                     loaded.AiLocalAmounts ??= [];

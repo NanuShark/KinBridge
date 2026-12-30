@@ -27,7 +27,11 @@ public sealed class DesktopGestureService : IDisposable
     private const uint RIDEV_INPUTSINK = 0x00000100;
     private const uint RID_INPUT = 0x10000003;
     private const uint RIM_TYPEMOUSE = 0;
+    private const ushort RI_MOUSE_LEFT_BUTTON_DOWN = 0x0001;
     private const ushort RI_MOUSE_LEFT_BUTTON_UP = 0x0002;
+    private const ushort RI_MOUSE_RIGHT_BUTTON_DOWN = 0x0004;
+    private const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
+    private const ushort RI_MOUSE_MIDDLE_BUTTON_UP = 0x0020;
 
     private const uint LVM_GETSELECTEDCOUNT = 0x1032;
     private const uint SMTO_ABORTIFHUNG = 0x0002;
@@ -40,6 +44,10 @@ public sealed class DesktopGestureService : IDisposable
     private IntPtr _rawInputBuffer;
     private long _lastClickTick;
     private POINT _lastClickPt;
+    private bool _createDragArmed;
+    private bool _createDragging;
+    private POINT _createOrigin;
+    private long _lastDragEmitTick;
     private bool _hotkeyRegistered;
     private bool _rawInputRegistered;
     private bool _disposed;
@@ -48,6 +56,9 @@ public sealed class DesktopGestureService : IDisposable
 
     public event Action? PeekRequested;
     public event Action? DesktopDoubleClicked;
+    public event Action<System.Windows.Int32Rect>? DesktopCreateDragMoved;
+    public event Action<System.Windows.Int32Rect>? DesktopCreateDragCompleted;
+    public event Action? DesktopCreateDragCancelled;
 
     public void Start()
     {
@@ -97,7 +108,7 @@ public sealed class DesktopGestureService : IDisposable
             return IntPtr.Zero;
         }
 
-        if (msg == WM_INPUT && QuickHideEnabled && lParam != IntPtr.Zero)
+        if (msg == WM_INPUT && lParam != IntPtr.Zero)
         {
             HandleRawInput(lParam);
         }
@@ -122,7 +133,69 @@ public sealed class DesktopGestureService : IDisposable
 
             IntPtr mousePtr = IntPtr.Add(_rawInputBuffer, (int)headerSize);
             var mouse = Marshal.PtrToStructure<RAWINPUTMOUSE>(mousePtr);
-            if ((mouse.usButtonFlags & RI_MOUSE_LEFT_BUTTON_UP) == 0)
+            ushort flags = mouse.usButtonFlags;
+
+            // Middle-button drag on empty desktop (create Fence / Folder Portal)
+            if ((flags & RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0)
+            {
+                if (GetCursorPos(out var downPt) && IsEmptyDesktopClick(WindowFromPoint(downPt)))
+                {
+                    _createDragArmed = true;
+                    _createDragging = false;
+                    _createOrigin = downPt;
+                }
+                else
+                {
+                    _createDragArmed = false;
+                    _createDragging = false;
+                }
+            }
+            else if (_createDragArmed)
+            {
+                if ((flags & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN)) != 0)
+                {
+                    bool wasDragging = _createDragging;
+                    _createDragArmed = false;
+                    _createDragging = false;
+                    if (wasDragging) DesktopCreateDragCancelled?.Invoke();
+                }
+                else if ((flags & RI_MOUSE_MIDDLE_BUTTON_UP) != 0)
+                {
+                    bool wasDragging = _createDragging;
+                    POINT origin = _createOrigin;
+                    _createDragArmed = false;
+                    _createDragging = false;
+                    if (wasDragging && GetCursorPos(out var upPt))
+                    {
+                        var rect = BuildPhysicalRect(origin, upPt);
+                        if (rect.Width >= 48 && rect.Height >= 36)
+                            DesktopCreateDragCompleted?.Invoke(rect);
+                        else
+                            DesktopCreateDragCancelled?.Invoke();
+                    }
+                    else if (wasDragging)
+                    {
+                        DesktopCreateDragCancelled?.Invoke();
+                    }
+                }
+                else if (GetCursorPos(out var curPt))
+                {
+                    int dx = Math.Abs(curPt.X - _createOrigin.X);
+                    int dy = Math.Abs(curPt.Y - _createOrigin.Y);
+                    if (_createDragging || dx >= 16 || dy >= 16)
+                    {
+                        long nowTick = Environment.TickCount64;
+                        if (!_createDragging || nowTick - _lastDragEmitTick >= 16)
+                        {
+                            _createDragging = true;
+                            _lastDragEmitTick = nowTick;
+                            DesktopCreateDragMoved?.Invoke(BuildPhysicalRect(_createOrigin, curPt));
+                        }
+                    }
+                }
+            }
+
+            if (!QuickHideEnabled || (flags & RI_MOUSE_LEFT_BUTTON_UP) == 0)
                 return;
 
             if (!GetCursorPos(out var pt))
@@ -155,6 +228,15 @@ public sealed class DesktopGestureService : IDisposable
             }
         }
         catch { }
+    }
+
+    private static System.Windows.Int32Rect BuildPhysicalRect(POINT a, POINT b)
+    {
+        int left = Math.Min(a.X, b.X);
+        int top = Math.Min(a.Y, b.Y);
+        int width = Math.Abs(b.X - a.X);
+        int height = Math.Abs(b.Y - a.Y);
+        return new System.Windows.Int32Rect(left, top, width, height);
     }
 
     private static bool IsEmptyDesktopClick(IntPtr hit)

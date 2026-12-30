@@ -176,9 +176,15 @@ public partial class CenterHubWidgetView : UserControl
         Bell.Click += (_, _) => openAlerts(Bell);
         void UpdateBell()
         {
+            bool dnd = state.Config.QuietAlerts;
             UnreadBadge.Visibility = state.Unread > 0 ? Visibility.Visible : Visibility.Collapsed;
             UnreadText.Text = state.Unread.ToString();
-            System.Windows.Automation.AutomationProperties.SetName(Bell, $"Notifications, {state.Unread} unread");
+            Bell.Opacity = dnd && state.Unread == 0 ? 0.52 : 1.0;
+            string name = dnd
+                ? $"Notifications (Do Not Disturb), {state.Unread} unread"
+                : $"Notifications, {state.Unread} unread";
+            Bell.ToolTip = dnd ? "Notifications · Do Not Disturb active" : "Notifications";
+            System.Windows.Automation.AutomationProperties.SetName(Bell, name);
         }
         void Preview(BarAlert item) => ShowEphemeral(item.Source,
             state.Config.HideAlertDetails ? "New notification" : item.Text, Colors.LightSkyBlue);
@@ -303,11 +309,13 @@ public partial class CenterHubWidgetView : UserControl
                 MiniArt.Source = thumbnail;
                 MiniArt.Visibility = Visibility.Visible;
                 Glyph.Visibility = Visibility.Collapsed;
+                KinBarLogoImage.Visibility = Visibility.Collapsed;
             }
             else
             {
                 MiniArt.Source = null;
                 MiniArt.Visibility = Visibility.Collapsed;
+                KinBarLogoImage.Visibility = Visibility.Collapsed;
                 Glyph.Data = title.StartsWith("Copied", StringComparison.OrdinalIgnoreCase) ? CopyGeometry : SparkGeometry;
                 Glyph.Fill = accentBrush;
                 Glyph.Visibility = Visibility.Visible;
@@ -376,16 +384,22 @@ public partial class CenterHubWidgetView : UserControl
         PrimaryLabel.Visibility = Visibility.Visible;
 
         MediaState m = _media.CurrentState;
-        bool focusActive = !m.HasSession && _state.Focus is not null && !_state.Focus.Contains("complete", StringComparison.OrdinalIgnoreCase);
+        bool activeMedia = m.HasSession && m.IsPlaying;
+        bool focusActive = !activeMedia && _state.Focus is not null && !_state.Focus.Contains("complete", StringComparison.OrdinalIgnoreCase);
 
-        PrimaryLabel.Text = m.HasSession ? m.Title : _state.Focus ?? "";
-        SubLabel.Text = m.HasSession ? m.Artist : "";
+        MediaShortcutIcon.Visibility = activeMedia ? Visibility.Collapsed : Visibility.Visible;
+        MediaShortcutPrismLogo.Visibility = activeMedia ? Visibility.Visible : Visibility.Collapsed;
+        MediaShortcut.ToolTip = activeMedia ? "Center Command" : "Media controls";
+        System.Windows.Automation.AutomationProperties.SetName(MediaShortcut, activeMedia ? "Center Command" : "Media controls");
+
+        PrimaryLabel.Text = activeMedia ? m.Title : _state.Focus ?? "";
+        SubLabel.Text = activeMedia ? m.Artist : "";
         SubLabel.Visibility = string.IsNullOrWhiteSpace(SubLabel.Text) ? Visibility.Collapsed : Visibility.Visible;
 
         Color defaultAccent = TryFindResource("Kin.AccentColor") is Color ac ? ac : Color.FromRgb(0x80, 0xE6, 0xFF);
         Color tint = defaultAccent;
 
-        if (m.HasSession && m.Thumbnail is not null)
+        if (activeMedia && m.Thumbnail is not null)
         {
             string key = $"{m.Title}|{m.Artist}";
             if (!string.Equals(_cachedArtKey, key, StringComparison.Ordinal))
@@ -412,17 +426,17 @@ public partial class CenterHubWidgetView : UserControl
         }
 
         var tintBrushes = GetTintBrushes(tint);
-        Glyph.Data = m.HasSession ? MusicGeometry : SparkGeometry;
+        Glyph.Data = activeMedia ? MusicGeometry : SparkGeometry;
         Glyph.Fill = tintBrushes.Fill;
 
 
-        bool showWave = m.HasSession && m.IsPlaying;
-        SetPillWidth(m.HasSession ? 308 : _state.Focus != null ? 168 : 44);
-        InlineMediaControls.Visibility = m.HasSession ? Visibility.Visible : Visibility.Collapsed;
-        if (m.HasSession)
+        bool showWave = activeMedia;
+        SetPillWidth(activeMedia ? 308 : _state.Focus != null ? 168 : 44);
+        InlineMediaControls.Visibility = activeMedia ? Visibility.Visible : Visibility.Collapsed;
+        if (activeMedia)
         {
-            PlayPauseGlyph.Text = m.IsPlaying ? "\uE769" : "\uE768";
-            PlayPauseMediaBtn.ToolTip = m.IsPlaying ? "Pause" : "Play";
+            PlayPauseGlyph.Text = "\uE769";
+            PlayPauseMediaBtn.ToolTip = "Pause";
         }
         WavePanel.Visibility = showWave ? Visibility.Visible : Visibility.Collapsed;
         if (showWave)
@@ -435,16 +449,25 @@ public partial class CenterHubWidgetView : UserControl
             StopWaveAnimation();
         }
 
-        if (m.Thumbnail is not null)
+        if (activeMedia && m.Thumbnail is not null)
         {
             MiniArt.Source = m.Thumbnail;
             MiniArt.Visibility = Visibility.Visible;
             Glyph.Visibility = Visibility.Collapsed;
+            KinBarLogoImage.Visibility = Visibility.Collapsed;
+        }
+        else if (!activeMedia && !focusActive)
+        {
+            MiniArt.Source = null;
+            MiniArt.Visibility = Visibility.Collapsed;
+            Glyph.Visibility = Visibility.Collapsed;
+            KinBarLogoImage.Visibility = Visibility.Visible;
         }
         else
         {
             MiniArt.Source = null;
             MiniArt.Visibility = Visibility.Collapsed;
+            KinBarLogoImage.Visibility = Visibility.Collapsed;
             Glyph.Visibility = Visibility.Visible;
         }
     }
@@ -468,6 +491,7 @@ public partial class CenterHubWidgetView : UserControl
         else ArtFrame.Background = IdleArtFrameBrush;
         ArtFrame.Margin = new Thickness(0, 0, width == 44 ? 0 : 8, 0);
         Glyph.Width = Glyph.Height = width == 44 ? 16 : 12;
+        KinBarLogoImage.Width = KinBarLogoImage.Height = hero ? 26 : 19;
         if (hero)
         {
             Glyph.Width = Glyph.Height = 23;

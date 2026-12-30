@@ -48,6 +48,8 @@ public partial class AppDrawerWindow : Window
     private readonly Action _saveConfig;
     private readonly Action<PinnedAppEntry> _pinToBar;
     private readonly Action _openKinBarSettings;
+    private readonly KinBridge.KinBridgeNode? _kinBridge;
+    private readonly Action<string>? _notifyStatus;
 
     private static readonly char[] Letters = ['#', .. Enumerable.Range('A', 26).Select(i => (char)i)];
     private readonly Dictionary<char, Button> _letterButtons = [];
@@ -56,6 +58,8 @@ public partial class AppDrawerWindow : Window
     private List<AppDrawerGroup> _currentGroups = [];
     private readonly HashSet<string> _expandedFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _expandedCustomFolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<ContextMenu> _trackedMenus = [];
+    private int _openContextMenus;
     private PinnedAppEntry? _pendingFolderApp;
     private bool _showingGroups;
     private int _selectedIndex = -1;
@@ -72,7 +76,9 @@ public partial class AppDrawerWindow : Window
         IconCacheService iconCache,
         Action saveConfig,
         Action<PinnedAppEntry> pinToBar,
-        Action openKinBarSettings)
+        Action openKinBarSettings,
+        KinBridge.KinBridgeNode? kinBridge = null,
+        Action<string>? notifyStatus = null)
     {
         InitializeComponent();
         _config = config;
@@ -81,6 +87,8 @@ public partial class AppDrawerWindow : Window
         _saveConfig = saveConfig;
         _pinToBar = pinToBar;
         _openKinBarSettings = openKinBarSettings;
+        _kinBridge = kinBridge;
+        _notifyStatus = notifyStatus;
         InitAlphabetRail();
     }
 
@@ -822,28 +830,301 @@ public partial class AppDrawerWindow : Window
             _pinToBar(vm.Entry);
     }
 
+    private void TrackContextMenu(ContextMenu menu)
+    {
+        if (!_trackedMenus.Add(menu)) return;
+        menu.Opened += (_, _) => _openContextMenus++;
+        menu.Closed += (_, _) => _openContextMenus = Math.Max(0, _openContextMenus - 1);
+    }
+
+    private void OnFrequentContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: FrequentAppVm vm, ContextMenu: { } menu })
+        {
+            e.Handled = true;
+            return;
+        }
+        menu.Tag = vm.App;
+        TrackContextMenu(menu);
+        var entry = new PinnedAppEntry
+        {
+            DisplayName = vm.App.DisplayName,
+            ExecutablePath = vm.App.ExecutablePath,
+            ShortcutPath = vm.App.ShortcutPath
+        };
+        PopulateAddToFolderMenu(menu, entry);
+        PopulateSendToFenceMenu(menu, entry);
+    }
+
     private void OnPinnedContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        if (sender is FrameworkElement { ContextMenu: { Tag: DrawerPinnedVm vm } menu })
-            PopulateAddToFolderMenu(menu, vm.Entry);
+        if (sender is not FrameworkElement { Tag: DrawerPinnedVm vm, ContextMenu: { } menu })
+        {
+            e.Handled = true;
+            return;
+        }
+        menu.Tag = vm;
+        TrackContextMenu(menu);
+        PopulateAddToFolderMenu(menu, vm.Entry);
+        PopulateSendToFenceMenu(menu, vm.Entry);
+    }
+
+    private void OnFolderAppContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: FolderAppVm vm, ContextMenu: { } menu })
+        {
+            e.Handled = true;
+            return;
+        }
+        menu.Tag = vm;
+        TrackContextMenu(menu);
+        PopulateSendToFenceMenu(menu, vm.Entry);
     }
 
     private void OnSearchContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        if (sender is FrameworkElement { ContextMenu: { } menu })
+        if (sender is not FrameworkElement { Tag: AppResultVm vm, ContextMenu: { } menu })
         {
-            if (menu.Tag is not InstalledAppEntry app)
-            {
-                e.Handled = true;
-                return;
-            }
-            PopulateAddToFolderMenu(menu, new PinnedAppEntry
-            {
-                DisplayName = app.DisplayName,
-                ExecutablePath = app.ExecutablePath,
-                ShortcutPath = app.ShortcutPath
-            });
+            e.Handled = true;
+            return;
         }
+        if (vm.IsFolder || vm.App is null)
+        {
+            e.Handled = true;
+            return;
+        }
+        menu.Tag = vm.App;
+        TrackContextMenu(menu);
+        var entry = new PinnedAppEntry
+        {
+            DisplayName = vm.App.DisplayName,
+            ExecutablePath = vm.App.ExecutablePath,
+            ShortcutPath = vm.App.ShortcutPath
+        };
+        PopulateAddToFolderMenu(menu, entry);
+        PopulateSendToFenceMenu(menu, entry);
+    }
+
+    private static string KinDeckFencesConfigPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "CoreKin",
+        "KinDeck",
+        "fences.json");
+
+    private static bool TryGetPropertyCI(System.Text.Json.JsonElement obj, string name, out System.Text.Json.JsonElement value)
+    {
+        if (obj.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            foreach (var prop in obj.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = prop.Value;
+                    return true;
+                }
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static List<(string Id, string Title)> ReadKinDeckFences()
+    {
+        var result = new List<(string, string)>();
+        try
+        {
+            string path = KinDeckFencesConfigPath;
+            if (!File.Exists(path)) return result;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            if (!TryGetPropertyCI(doc.RootElement, "fences", out var fences) || fences.ValueKind != System.Text.Json.JsonValueKind.Array)
+                return result;
+            foreach (var f in fences.EnumerateArray())
+            {
+                string? id = TryGetPropertyCI(f, "id", out var idEl) ? idEl.GetString() : null;
+                string? title = TryGetPropertyCI(f, "title", out var tEl) ? tEl.GetString() : null;
+                string? portal = TryGetPropertyCI(f, "portalFolderPath", out var pEl) ? pEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title)) continue;
+                if (!string.IsNullOrWhiteSpace(portal)) continue; // skip live folder portals
+                result.Add((id, title));
+            }
+        }
+        catch { }
+        return result;
+    }
+
+    private void PopulateSendToFenceMenu(ContextMenu menu, PinnedAppEntry entry)
+    {
+        var submenu = menu.Items.OfType<MenuItem>()
+            .FirstOrDefault(m => string.Equals(m.Header?.ToString(), "Send to KinDeck Fence", StringComparison.Ordinal));
+        if (submenu is null) return;
+        submenu.Items.Clear();
+
+        var newFence = new MenuItem { Header = "+ New Fence" };
+        newFence.Click += (_, _) => _ = SendToKinDeckFenceAsync(null, entry);
+        submenu.Items.Add(newFence);
+
+        var fences = ReadKinDeckFences();
+        if (fences.Count > 0)
+        {
+            submenu.Items.Add(new Separator());
+            foreach (var (id, title) in fences)
+            {
+                string captureId = id;
+                string captureTitle = title;
+                var item = new MenuItem { Header = captureTitle.Replace("_", "__") };
+                item.Click += (_, _) => _ = SendToKinDeckFenceAsync(captureId, entry, captureTitle);
+                submenu.Items.Add(item);
+            }
+        }
+    }
+
+    private async Task SendToKinDeckFenceAsync(string? targetFenceId, PinnedAppEntry entry, string? targetFenceTitle = null)
+    {
+        string targetPath = !string.IsNullOrWhiteSpace(entry.ShortcutPath) && File.Exists(entry.ShortcutPath)
+            ? entry.ShortcutPath
+            : entry.LaunchTarget;
+        if (string.IsNullOrWhiteSpace(targetPath)) return;
+
+        Hide();
+        var payload = new KinBridge.KinFenceAddItemPayload(
+            TargetFenceId: targetFenceId,
+            Label: entry.DisplayName,
+            TargetPath: targetPath,
+            Arguments: string.IsNullOrWhiteSpace(entry.Arguments) ? null : entry.Arguments,
+            NewFenceTitle: targetFenceId is null ? entry.DisplayName : null);
+
+        bool sent = false;
+        KinBridge.KinBridgePeerInfo? kinDeckPeer = null;
+        if (_kinBridge is not null)
+        {
+            kinDeckPeer = _kinBridge.DiscoverPeers()
+                .FirstOrDefault(p => p.AppId.Equals(KinBridge.KinBridgeAppIds.KinDeck, StringComparison.OrdinalIgnoreCase));
+            bool supportsLiveAdd = kinDeckPeer?.Capabilities.Contains("fences.add-item", StringComparer.OrdinalIgnoreCase) == true;
+            if (supportsLiveAdd)
+                sent = await _kinBridge.SendAsync(KinBridge.KinBridgeAppIds.KinDeck, KinBridge.KinBridgeTopics.FencesAddItem, payload);
+        }
+
+        if (!sent)
+        {
+            // Offline/older-peer fallback: append directly into KinDeck's fences.json.
+            bool saved = await Task.Run(() => AppendShortcutToKinDeckJson(payload));
+            if (saved)
+            {
+                if (kinDeckPeer is null)
+                {
+                    TryLaunchKinDeck();
+                    _notifyStatus?.Invoke(targetFenceId is null
+                        ? $"Sent {entry.DisplayName} to a new KinDeck fence"
+                        : $"Sent {entry.DisplayName} to {targetFenceTitle ?? "KinDeck"}");
+                }
+                else
+                {
+                    _notifyStatus?.Invoke($"Saved {entry.DisplayName} — restart KinDeck to see it");
+                }
+            }
+            else
+            {
+                _notifyStatus?.Invoke("Launch KinDeck first to send shortcuts");
+            }
+            return;
+        }
+
+        _notifyStatus?.Invoke(targetFenceId is null
+            ? $"Created fence for {entry.DisplayName}"
+            : $"Sent {entry.DisplayName} to {targetFenceTitle ?? "KinDeck"}");
+    }
+
+    private static bool AppendShortcutToKinDeckJson(KinBridge.KinFenceAddItemPayload payload)
+    {
+        try
+        {
+            string path = KinDeckFencesConfigPath;
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            var root = File.Exists(path)
+                ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject() ?? new System.Text.Json.Nodes.JsonObject()
+                : new System.Text.Json.Nodes.JsonObject();
+
+            string fencesKey = root.ContainsKey("fences") ? "fences" : root.ContainsKey("Fences") ? "Fences" : "fences";
+            if (root[fencesKey] is not System.Text.Json.Nodes.JsonArray fences)
+            {
+                fences = new System.Text.Json.Nodes.JsonArray();
+                root[fencesKey] = fences;
+            }
+
+            var newItem = new System.Text.Json.Nodes.JsonObject
+            {
+                ["id"] = Guid.NewGuid().ToString("N"),
+                ["label"] = payload.Label,
+                ["targetPath"] = payload.TargetPath,
+                ["arguments"] = payload.Arguments
+            };
+
+            if (string.IsNullOrWhiteSpace(payload.TargetFenceId))
+            {
+                double offset = (fences.Count % 6) * 28;
+                fences.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = Guid.NewGuid().ToString("N"),
+                    ["title"] = payload.NewFenceTitle ?? payload.Label,
+                    ["left"] = 72 + offset,
+                    ["top"] = 72 + offset,
+                    ["width"] = 316,
+                    ["height"] = 236,
+                    ["isRolledUp"] = true,
+                    ["accentHex"] = "#A88BFF",
+                    ["items"] = new System.Text.Json.Nodes.JsonArray { newItem }
+                });
+            }
+            else
+            {
+                var match = fences.OfType<System.Text.Json.Nodes.JsonObject>()
+                    .FirstOrDefault(f => string.Equals(
+                        (f["id"] ?? f["Id"])?.GetValue<string>(),
+                        payload.TargetFenceId,
+                        StringComparison.OrdinalIgnoreCase));
+                if (match is null) return false;
+                string itemsKey = match.ContainsKey("items") ? "items" : match.ContainsKey("Items") ? "Items" : "items";
+                if (match[itemsKey] is not System.Text.Json.Nodes.JsonArray items)
+                {
+                    items = new System.Text.Json.Nodes.JsonArray();
+                    match[itemsKey] = items;
+                }
+                if (!items.OfType<System.Text.Json.Nodes.JsonObject>()
+                    .Any(i => string.Equals(
+                        (i["targetPath"] ?? i["TargetPath"])?.GetValue<string>(),
+                        payload.TargetPath,
+                        StringComparison.OrdinalIgnoreCase)))
+                {
+                    items.Add(newItem);
+                }
+            }
+
+            root[root.ContainsKey("FencesVisible") ? "FencesVisible" : "fencesVisible"] = true;
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, path, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void TryLaunchKinDeck()
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string[] candidates =
+        [
+            Path.Combine(baseDir, "KinDeck.App.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinDeck", "KinBridge", "KinDeck.App.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinDeck", "Standalone", "KinDeck.App.exe")
+        ];
+        string? exe = candidates.FirstOrDefault(File.Exists);
+        if (exe is null) return;
+        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true }); } catch { }
     }
 
     private void PopulateAddToFolderMenu(ContextMenu menu, PinnedAppEntry entry)
@@ -949,6 +1230,7 @@ public partial class AppDrawerWindow : Window
 
     private void OnWindowDeactivated(object sender, EventArgs e)
     {
+        if (_openContextMenus > 0) return;
         if (!_allowClose && IsVisible)
         {
             Hide();
