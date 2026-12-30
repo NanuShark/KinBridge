@@ -54,13 +54,13 @@ public partial class CapsuleWindow : Window
         IslandContent.Margin = (pinned || _locked) ? new Thickness(8, 0, 8, 0) : new Thickness(6, 0, 10, 0);
         if (featured)
         {
-            ShellBorder.CornerRadius = new CornerRadius(18);
+            ShellBorder.SetResourceReference(Border.CornerRadiusProperty, "Kin.CapsuleCornerRadius");
             ShellBorder.BorderBrush = Brushes.Transparent;
         }
         else
         {
             ShellBorder.SetResourceReference(Border.CornerRadiusProperty, "Kin.CapsuleCornerRadius");
-            ShellBorder.SetResourceReference(Border.BorderBrushProperty, "Kin.DirectionalRimBrush");
+            ShellBorder.SetResourceReference(Border.BorderBrushProperty, "Kin.BarRimBrush");
         }
         if (CapsuleContent.Content is Capsules.CenterHubWidgetView center) center.SetFeatured(featured);
     }
@@ -84,10 +84,8 @@ public partial class CapsuleWindow : Window
             source.CompositionTarget.BackgroundColor = Colors.Transparent;
         }
 
-        bool acrylic = DwmGlassHelper.ApplyAcrylicCapsuleChrome(Hwnd, useRoundedCorners: true, noActivate: true);
-        ShellBorder.SetResourceReference(
-            Border.BackgroundProperty,
-            acrylic ? "Kin.SurfaceBrush" : "Kin.SurfaceFallbackBrush");
+        DwmGlassHelper.ConfigureToolWindow(Hwnd, noActivate: true);
+        ShellBorder.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceBrush");
     }
 
     public void MovePhysical(int xPx, int yPx)

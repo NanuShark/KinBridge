@@ -32,7 +32,11 @@ public partial class HoverDeckWindow : Window
         _layeredMode = layered;
         InitializeComponent();
         Resources["TransparentLabel"] = Brushes.Transparent;
-        if (!nativePreview && layered)
+        if (nativePreview)
+        {
+            CardBorder.CornerRadius = new CornerRadius(8);
+        }
+        else if (layered)
         {
             System.Windows.Shell.WindowChrome.SetWindowChrome(this, null);
             AllowsTransparency = true;
@@ -55,6 +59,7 @@ public partial class HoverDeckWindow : Window
         if (AllowsTransparency)
         {
             DwmGlassHelper.ConfigureToolWindow(_hwnd, noActivate: true);
+            CardBorder.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceElevatedBrush");
             return;
         }
         _acrylicSupported = DwmGlassHelper.ApplyAcrylicCapsuleChrome(_hwnd, useRoundedCorners: true, noActivate: true, acrylicTintAbgr: _acrylicTint);
@@ -68,7 +73,7 @@ public partial class HoverDeckWindow : Window
         _acrylicTint = tint;
         if (!AllowsTransparency && _hwnd != IntPtr.Zero)
         {
-            DwmGlassHelper.UpdateAcrylicTint(_hwnd, tint);
+            CardBorder.UpdateTint(_hwnd, tint);
         }
     }
 
@@ -95,11 +100,19 @@ public partial class HoverDeckWindow : Window
         CardBorder.SetResourceReference(Border.BackgroundProperty, label ? "TransparentLabel" :
             _acrylicSupported ? "Kin.SurfaceElevatedBrush" : "Kin.SurfaceFallbackBrush");
         CardBorder.BorderThickness = label ? new Thickness(0) : new Thickness(1);
+        if (AllowsTransparency && !label)
+        {
+            double r = TryFindResource("Kin.CapsuleCornerRadius") is CornerRadius cr ? Math.Min(cr.TopLeft, 16) : 14;
+            CardBorder.CornerRadius = new CornerRadius(r);
+        }
         Lip.Visibility = label ? Visibility.Collapsed : Visibility.Visible;
         CardContent.Content = content;
         bool tilt = _layeredMode && _usePanelTilt();
         if (AllowsTransparency && !label && content is not HoverCards.CenterDeckCard && tilt)
-            PanelPerspective.Project(this, CardBorder, anchorRect, enabled: true);
+            PanelPerspective.Project(this, CardBorder, anchorRect, enabled: true, onResized: () =>
+            {
+                if (IsVisible && _hwnd != IntPtr.Zero) PositionCard(_anchor, _edge);
+            });
         UpdateLayout();
 
         if (!IsVisible) Show();

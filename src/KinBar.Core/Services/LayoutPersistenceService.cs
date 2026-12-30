@@ -70,6 +70,13 @@ public sealed class LayoutPersistenceService
                         loaded.EnabledWidgets.TryAdd(k, v);
                     }
 
+                    if (loaded.SchemaVersion < 3)
+                    {
+                        loaded.EnabledWidgets["ai"] = false;
+                        loaded.SchemaVersion = 3;
+                        Save(loaded);
+                    }
+
                     // One-time upgrade/import from real Windows taskbar pins
                     if (!loaded.HasImportedWindowsTaskbar)
                     {
@@ -138,7 +145,7 @@ public sealed class LayoutPersistenceService
 
         return new KinBarConfig
         {
-            SchemaVersion = 2,
+            SchemaVersion = 3,
             SafePreviewMode = true,
             DockEdge = DockEdge.Bottom,
             ActiveTheme = CoreKin.UI.Tokens.ThemePreset.PremiumGlass,

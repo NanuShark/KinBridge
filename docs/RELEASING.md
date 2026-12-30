@@ -47,6 +47,8 @@ Check every setup has status **Valid** and the intended publisher. Test on a cle
    - `KinBar-Portable.zip`
    - `KinDeck-Setup.exe`
    - `KinDeck-Portable.zip`
+   - `KinPulse-Setup.exe`
+   - `KinPulse-Portable.zip`
 4. Keep KinBridge-Portable.zip internal. Publish the release, then follow the links in [Downloads](../downloads/) and verify the downloaded signatures.
 
 ## Free ECDSA P-256 release signing (for unsigned beta auto-updates)
@@ -67,22 +69,39 @@ Until a publicly trusted Windows Authenticode certificate is configured, KinBrid
    python tools/build_setup.py --release-key "$env:USERPROFILE\.corekin-keys\kinbridge-release.pem" --smoke
    ```
 
-   This writes and self-verifies `KinBridge-Setup.exe.sig`, `KinBar-Setup.exe.sig`, and `KinDeck-Setup.exe.sig` in `artifacts/` (and embeds the managed app `.sig` files inside `KinBridge`'s `Packages/` folder).
+   This writes and self-verifies `KinBridge-Setup.exe.sig`, `KinBar-Setup.exe.sig`, `KinDeck-Setup.exe.sig`, and `KinPulse-Setup.exe.sig` in `artifacts/` (and embeds the managed app `.sig` files inside `KinBridge`'s `Packages/` folder).
+
+   For **KinPulse**, `build_setup.py` automatically downloads, hash-verifies, and Authenticode-checks the official `PawnIO_setup.exe` (v2.2.0) and bundles it unmodified under `redist/PawnIO_setup.exe` (pass `--pawnio-setup <path>` to supply it offline).
 
 3. **Attach the `.sig` files alongside the EXEs** on the GitHub Release without renaming them:
    - `KinBridge-Setup.exe` + `KinBridge-Setup.exe.sig`
    - `KinBar-Setup.exe` + `KinBar-Setup.exe.sig`
    - `KinDeck-Setup.exe` + `KinDeck-Setup.exe.sig`
-   - `KinBar-Portable.zip` and `KinDeck-Portable.zip`
+   - `KinPulse-Setup.exe` + `KinPulse-Setup.exe.sig`
+   - `KinBar-Portable.zip`, `KinDeck-Portable.zip`, and `KinPulse-Portable.zip`
+
+## Shipping a single-app update (without rebuilding KinBridge)
+
+To ship a patch for **KinBar**, **KinDeck**, or **KinPulse** alone:
+
+```powershell
+python tools/build_setup.py --only KinBar --release-key "$env:USERPROFILE\.corekin-keys\kinbridge-release.pem" --smoke
+```
+
+Publish a GitHub Release tagged **`kinbar-vX.Y.Z-beta`** (or `kindeck-vX.Y.Z-beta` / `kinpulse-vX.Y.Z-beta`, with **Pre-release** checked for `-beta` tags) and attach only:
+- `KinBar-Setup.exe` + `KinBar-Setup.exe.sig`
+- `KinBar-Portable.zip`
+
+All installed copies of KinBridge detect, verify, and install the update directly—no 400 MB `KinBridge-Setup.exe` upload required.
 
 ## Update behaviour
 
-When online update checks are enabled, installed copies of KinBridge query the `NanuShark/kinbridge` GitHub releases feed (at launch and every 12 hours), validate the asset host and exact byte length, verify the published SHA-256 digest, and enforce publisher integrity before staging an update to install on exit:
+When online update checks are enabled, installed copies of KinBridge query the `NanuShark/KinBridge` GitHub releases feed (at launch and every 12 hours), validate the asset host and exact byte length, verify the published SHA-256 digest, and enforce publisher integrity before applying an update:
 
 - **When KinBridge is Authenticode-signed:** requires a valid Windows Authenticode signature matching the running KinBridge leaf certificate (rotating the signing certificate requires a manual upgrade).
 - **When KinBridge is unsigned (beta):** verifies the detached ECDSA P-256 `.sig` signature bound to `(product, version, sha256)` against the embedded public key in `src/KinBridge.App/ReleaseKey.cs`.
 
-Managed apps are updated from the installers bundled inside KinBridge when stopped. Portable copies can check for newer versions but do not auto-install. The public standalone EXEs have different install paths and ownership from the two managed installers. Do not substitute them for managed updates.
+KinBar, KinDeck, and KinPulse share one unified installer (`.corekin-install`), so KinBridge can update them from either a single-app GitHub release or a full KinBridge suite release (with a single **Update all** action when multiple updates are ready). Portable copies can check for newer versions but do not auto-install.
 
 ## References
 

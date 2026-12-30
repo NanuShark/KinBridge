@@ -139,8 +139,31 @@ public sealed class HardwareTemperatureService : IDisposable
         if (now < _nextSampleTick) return;
         _nextSampleTick = now + 2000;
 
-        _cachedCpuTemp = ReadThermalZoneCelsiusLocked();
+        _cachedCpuTemp = TryQueryKinPulseSensorPipe() ?? ReadThermalZoneCelsiusLocked();
         _cachedGpuTemp = ReadGpuTemperatureCelsiusLocked();
+    }
+
+    private static double? TryQueryKinPulseSensorPipe()
+    {
+        try
+        {
+            using var client = new System.IO.Pipes.NamedPipeClientStream(
+                ".", "CoreKin.KinPulse.SensorV1", System.IO.Pipes.PipeDirection.InOut);
+            client.Connect(80);
+            using var writer = new System.IO.StreamWriter(client, new System.Text.UTF8Encoding(false), 64, leaveOpen: true) { AutoFlush = true };
+            using var reader = new System.IO.StreamReader(client, System.Text.Encoding.UTF8, false, 128, leaveOpen: true);
+            writer.WriteLine("TEMP");
+            string? line = reader.ReadLine();
+            if (string.IsNullOrWhiteSpace(line)) return null;
+            using var doc = System.Text.Json.JsonDocument.Parse(line);
+            if (doc.RootElement.TryGetProperty("cpuTempC", out var el) && el.ValueKind == System.Text.Json.JsonValueKind.Number)
+            {
+                double val = el.GetDouble();
+                if (double.IsFinite(val) && val is >= 10 and <= 125) return val;
+            }
+        }
+        catch { }
+        return null;
     }
 
     private double? ReadThermalZoneCelsiusLocked()

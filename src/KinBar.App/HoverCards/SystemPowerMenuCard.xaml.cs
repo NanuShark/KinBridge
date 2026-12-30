@@ -13,6 +13,7 @@ public partial class SystemPowerMenuCard : UserControl
     private readonly Action _restartKinBar;
     private readonly Action _exitKinBar;
     private readonly Action _close;
+    private readonly Action? _openAiMonitor;
 
     public SystemPowerMenuCard(
         Action openSettings,
@@ -20,7 +21,8 @@ public partial class SystemPowerMenuCard : UserControl
         Action relinkAll,
         Action restartKinBar,
         Action exitKinBar,
-        Action close)
+        Action close,
+        Action? openAiMonitor = null)
     {
         InitializeComponent();
         _openSettings = openSettings;
@@ -29,11 +31,14 @@ public partial class SystemPowerMenuCard : UserControl
         _restartKinBar = restartKinBar;
         _exitKinBar = exitKinBar;
         _close = close;
+        _openAiMonitor = openAiMonitor;
+        AiMonitorBtn.Visibility = _openAiMonitor is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => _close();
 
     private void OnControlCenterClick(object sender, RoutedEventArgs e) { _close(); _openSettings(); }
+    private void OnAiMonitorClick(object sender, RoutedEventArgs e) { _close(); _openAiMonitor?.Invoke(); }
     private void OnCycleThemeClick(object sender, RoutedEventArgs e) { _cycleTheme(); }
     private void OnRelinkClick(object sender, RoutedEventArgs e) { _close(); _relinkAll(); }
     private void OnRestartKinBarClick(object sender, RoutedEventArgs e) { _close(); _restartKinBar(); }

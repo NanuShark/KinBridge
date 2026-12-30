@@ -27,7 +27,11 @@ internal static class UpdateChecks
             try
             {
                 using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(data));
-                GitHubUpdates.CopyCheckedAsync(stream, Stream.Null, release, default).GetAwaiter().GetResult();
+                long received = 0;
+                double rate = 0;
+                GitHubUpdates.CopyCheckedAsync(stream, Stream.Null, release, default,
+                    (bytes, speed) => (received, rate) = (bytes, speed)).GetAwaiter().GetResult();
+                if (received != release.Size || rate <= 0) return 36;
                 if (data != "abc") return 13;
             }
             catch (InvalidDataException) when (data != "abc") { }
@@ -72,6 +76,13 @@ internal static class UpdateChecks
 
         var wrongAsset = AppFixture("kinbar-v0.5.3", "KinDeck-Setup.exe");
         if (GitHubUpdates.SelectApp(wrongAsset, "KinBar", new Version(0, 5, 2, 0), false).LatestVersion != null) return 24;
+
+        var pulseDedicated = GitHubUpdates.SelectApp(AppFixture("kinpulse-v0.1.1", "KinPulse-Setup.exe"), "KinPulse", new Version(0, 1, 0, 0), false);
+        if (!pulseDedicated.IsUpdateAvailable || pulseDedicated.LatestVersion != new Version(0, 1, 1, 0) || pulseDedicated.FromSuiteRelease) return 37;
+
+        var suite3Body = "Includes KinBar v0.5.3, KinDeck v0.1.10 and KinPulse v0.1.0.";
+        var suitePulse = GitHubUpdates.SelectApp(AppFixture("v1.0.2", "KinPulse-Setup.exe", body: suite3Body), "KinPulse", new Version(0, 0, 9, 0), false);
+        if (!suitePulse.IsUpdateAvailable || !suitePulse.FromSuiteRelease || suitePulse.LatestVersion != new Version(0, 1, 0, 0)) return 38;
 
         // Signature URL discovery (.sig) in Select / SelectApp
         string FixtureWithSig(string tag, string assetName, long sigSize, string sigHost = "https://github.com") =>
@@ -131,6 +142,161 @@ internal static class UpdateChecks
         finally
         {
             try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+        }
+
+        // Release notes extraction check (dedicated + suite + empty body)
+        var notesJson = AppFixture("v1.0.2", "KinBridge-Setup.exe", body: "  ### What's new\n- Faster updates  ");
+        var notesAsset = GitHubUpdates.Select(notesJson, current, false);
+        if (notesAsset?.ReleaseNotes != "### What's new\n- Faster updates") return 39;
+        var emptyNotesAsset = GitHubUpdates.Select(AppFixture("v1.0.2", "KinBridge-Setup.exe", body: "   "), current, false);
+        if (emptyNotesAsset?.ReleaseNotes != null) return 40;
+        var appNotesStatus = GitHubUpdates.SelectApp(AppFixture("kinbar-v0.5.5", "KinBar-Setup.exe", body: "- Polished glass"), "KinBar", new Version(0, 5, 4, 0), false);
+        if (appNotesStatus.ReleaseNotes != "- Polished glass") return 41;
+        if (suiteBar.ReleaseNotes != suiteBody) return 42;
+
+        // Resumable CopyCheckedAsync check (pre-hashed prefix + remaining chunk)
+        {
+            using var validHash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            validHash.AppendData("ab"u8.ToArray());
+            using var tail = new MemoryStream("c"u8.ToArray());
+            long got = 0;
+            GitHubUpdates.CopyCheckedAsync(tail, Stream.Null, release, default, (b, _) => got = b, initialOffset: 2, existingHash: validHash)
+                .GetAwaiter().GetResult();
+            if (got != 3) return 43;
+
+            using var badHash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            badHash.AppendData("xb"u8.ToArray());
+            using var badTail = new MemoryStream("c"u8.ToArray());
+            try
+            {
+                GitHubUpdates.CopyCheckedAsync(badTail, Stream.Null, release, default, null, initialOffset: 2, existingHash: badHash)
+                    .GetAwaiter().GetResult();
+                return 44;
+            }
+            catch (InvalidDataException) { }
+        }
+
+        // SuiteBackup round-trip, exclusions, and security validation checks
+        string backupRoot = Path.Combine(Path.GetTempPath(), $"kinbridge-backupcheck-{Guid.NewGuid():N}");
+        try
+        {
+            string srcRoot = Path.Combine(backupRoot, "src");
+            string dstRoot = Path.Combine(backupRoot, "dst");
+            string zipPath = Path.Combine(backupRoot, "suite.zip");
+            Directory.CreateDirectory(Path.Combine(srcRoot, "KinBar"));
+            Directory.CreateDirectory(Path.Combine(srcRoot, "KinDeck"));
+            Directory.CreateDirectory(Path.Combine(srcRoot, "KinPulse"));
+            Directory.CreateDirectory(Path.Combine(srcRoot, "KinBridge", "WebView", "EBWebView"));
+            Directory.CreateDirectory(Path.Combine(srcRoot, "KinBridge", "Updates"));
+            Directory.CreateDirectory(Path.Combine(srcRoot, "KinBridge", "peers"));
+            File.WriteAllText(Path.Combine(srcRoot, "KinBar", "config.json"), "{\"bar\":1}");
+            File.WriteAllText(Path.Combine(srcRoot, "KinBar", "kinbar.log"), "noise");
+            File.WriteAllText(Path.Combine(srcRoot, "KinBar", "temp.tmp"), "noise");
+            File.WriteAllText(Path.Combine(srcRoot, "KinDeck", "fences.json"), "{\"deck\":2}");
+            File.WriteAllText(Path.Combine(srcRoot, "KinPulse", "config.json"), "{\"pulse\":3}");
+            File.WriteAllText(Path.Combine(srcRoot, "KinBridge", "shared-theme.json"), "{\"theme\":\"ClearGlass\"}");
+            File.WriteAllText(Path.Combine(srcRoot, "KinBridge", "WebView", "EBWebView", "cache.dat"), "skip");
+            File.WriteAllText(Path.Combine(srcRoot, "KinBridge", "Updates", "old.exe"), "skip");
+            File.WriteAllText(Path.Combine(srcRoot, "KinBridge", "peers", "kinbar.json"), "skip");
+
+            var created = SuiteBackup.Create(srcRoot, zipPath, "1.0.2 Beta");
+            if (created.FileCount != 4) return 45;
+
+            var restored = SuiteBackup.Restore(zipPath, dstRoot);
+            if (restored.FileCount != 4 || restored.Apps.Count != 4) return 46;
+            if (File.ReadAllText(Path.Combine(dstRoot, "KinBar", "config.json")) != "{\"bar\":1}") return 47;
+            if (File.ReadAllText(Path.Combine(dstRoot, "KinDeck", "fences.json")) != "{\"deck\":2}") return 48;
+            if (File.ReadAllText(Path.Combine(dstRoot, "KinPulse", "config.json")) != "{\"pulse\":3}") return 49;
+            if (File.ReadAllText(Path.Combine(dstRoot, "KinBridge", "shared-theme.json")) != "{\"theme\":\"ClearGlass\"}") return 50;
+            if (File.Exists(Path.Combine(dstRoot, "KinBar", "kinbar.log")) ||
+                File.Exists(Path.Combine(dstRoot, "KinBar", "temp.tmp")) ||
+                Directory.Exists(Path.Combine(dstRoot, "KinBridge", "WebView")) ||
+                Directory.Exists(Path.Combine(dstRoot, "KinBridge", "Updates")) ||
+                Directory.Exists(Path.Combine(dstRoot, "KinBridge", "peers"))) return 51;
+
+            // Missing manifest rejected
+            string noManifestZip = Path.Combine(backupRoot, "nomanifest.zip");
+            using (var z = System.IO.Compression.ZipFile.Open(noManifestZip, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var e = z.CreateEntry("KinBar/config.json");
+                using var w = new StreamWriter(e.Open());
+                w.Write("{}");
+            }
+            try { SuiteBackup.Restore(noManifestZip, dstRoot); return 52; }
+            catch (InvalidDataException) { }
+
+            // Zip-Slip rejected
+            string slipZip = Path.Combine(backupRoot, "slip.zip");
+            using (var z = System.IO.Compression.ZipFile.Open(slipZip, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var m = z.CreateEntry(SuiteBackup.ManifestName);
+                using (var wm = new StreamWriter(m.Open()))
+                    wm.Write("{\"schemaVersion\":1,\"createdUtc\":\"2026-12-30T00:00:00Z\",\"kinBridgeVersion\":\"1.0.2\",\"fileCount\":1}");
+                var e = z.CreateEntry("../escape.txt");
+                using var w = new StreamWriter(e.Open());
+                w.Write("bad");
+            }
+            try { SuiteBackup.Restore(slipZip, dstRoot); return 53; }
+            catch (InvalidDataException) { }
+        }
+        finally
+        {
+            try { if (Directory.Exists(backupRoot)) Directory.Delete(backupRoot, true); } catch { }
+        }
+
+        // StaggeredStartup ordering, delay, skip-running, and resilience checks
+        {
+            var fullPlan = StaggeredStartup.BuildPlan(["KinPulse", "KinBar", "KinDeck"]);
+            if (fullPlan.Count != 3 ||
+                fullPlan[0] != ("KinBar", 0) ||
+                fullPlan[1] != ("KinDeck", 2200) ||
+                fullPlan[2] != ("KinPulse", 4400)) return 54;
+
+            var subsetPlan = StaggeredStartup.BuildPlan(["KinPulse", "KinDeck", "Unknown"]);
+            if (subsetPlan.Count != 2 ||
+                subsetPlan[0] != ("KinDeck", 0) ||
+                subsetPlan[1] != ("KinPulse", 2200)) return 55;
+
+            var launchedOrder = new List<string>();
+            int ran = StaggeredStartup.RunAsync(
+                [("KinBar", 0), ("KinDeck", 0), ("KinPulse", 0)],
+                app => app == "KinBar",
+                app =>
+                {
+                    launchedOrder.Add(app);
+                    if (app == "KinDeck") throw new InvalidOperationException("Simulated launch error");
+                },
+                CancellationToken.None).GetAwaiter().GetResult();
+            if (ran != 1 || launchedOrder.Count != 2 || launchedOrder[0] != "KinDeck" || launchedOrder[1] != "KinPulse") return 56;
+        }
+
+        // SuiteDiagnostics smoke & report checks
+        {
+            var tb = SuiteDiagnostics.InspectTaskbar();
+            if (string.IsNullOrWhiteSpace(tb.Summary)) return 57;
+            var snap = SuiteDiagnostics.Collect(
+                "1.0.2 Beta",
+                Path.GetTempPath(),
+                Path.GetTempPath(),
+                Path.Combine(Path.GetTempPath(), "nonexistent-updates"),
+                @"LOCAL\CoreKin.KinBridge.kinstudio.v1",
+                true,
+                2,
+                "Now",
+                null,
+                true,
+                true,
+                false,
+                "Now",
+                "Up to date",
+                false,
+                true,
+                true,
+                ["KinBar", "KinDeck"]);
+            string report = SuiteDiagnostics.FormatReport(snap, ["KinBar (PID 123, v0.5.4)"]);
+            if (!report.Contains("CoreKin.KinBridge.kinstudio.v1") ||
+                !report.Contains("[Taskbar & Guardian]") ||
+                !report.Contains("OS:")) return 58;
         }
 
         return 0;

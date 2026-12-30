@@ -18,6 +18,7 @@ public static class KinBridgePaths
     public static string PeersDirectory(string baseDirectory) => Path.Combine(baseDirectory, "peers");
     public static string PeerManifestPath(string baseDirectory, string appId) => Path.Combine(PeersDirectory(baseDirectory), $"{SanitizeId(appId)}.json");
     public static string SharedThemePath(string baseDirectory) => Path.Combine(baseDirectory, "shared-theme.json");
+    public static string PowerModePath(string baseDirectory) => Path.Combine(baseDirectory, "power-mode.json");
     public static string PipeName(string pipePrefix, string appId)
     {
         string name = $"{pipePrefix}.{SanitizeId(appId)}.v1";
@@ -198,6 +199,36 @@ public sealed class KinBridgeNode : IDisposable
             if (!File.Exists(path)) return null;
             string json = File.ReadAllText(path);
             return JsonSerializer.Deserialize<KinSharedThemeState>(json, JsonOptions);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task PublishPowerModeAsync(KinPowerModeState state, CancellationToken ct = default)
+    {
+        try
+        {
+            Directory.CreateDirectory(_baseDirectory);
+            WriteJsonAtomic(KinBridgePaths.PowerModePath(_baseDirectory), state);
+        }
+        catch
+        {
+            // Power profile persistence failure must never crash the host app.
+        }
+
+        await BroadcastAsync(KinBridgeTopics.PowerModeSync, state, 400, ct).ConfigureAwait(false);
+    }
+
+    public KinPowerModeState? LoadPowerMode()
+    {
+        try
+        {
+            string path = KinBridgePaths.PowerModePath(_baseDirectory);
+            if (!File.Exists(path)) return null;
+            string json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize<KinPowerModeState>(json, JsonOptions);
         }
         catch
         {

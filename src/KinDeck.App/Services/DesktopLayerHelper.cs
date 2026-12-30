@@ -79,7 +79,27 @@ public static class DesktopLayerHelper
     private static readonly ConcurrentDictionary<IntPtr, SnapRegistration> SnapHandlers = new();
     private static readonly ConcurrentDictionary<IntPtr, bool> PeekModeWindows = new();
 
-    public static bool ApplyGlassChrome(IntPtr hwnd, uint tintAbgr = 0x08101B2Bu)
+    public static void SetCorners(IntPtr hwnd, bool rounded)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        int corner = rounded ? DWMWCP_ROUND : 1; // DWMWCP_DONOTROUND
+        _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+    }
+
+    public static void ConfigureDesktopToolWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            long exStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+            exStyle |= WS_EX_TOOLWINDOW;
+            SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(exStyle));
+            SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+        catch { }
+    }
+
+    public static bool ApplyGlassChrome(IntPtr hwnd, uint tintAbgr = 0x08101B2Bu, bool rounded = true)
     {
         if (hwnd == IntPtr.Zero) return false;
         try
@@ -92,8 +112,7 @@ public static class DesktopLayerHelper
             int dark = 1;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
-            int corner = DWMWCP_ROUND;
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+            SetCorners(hwnd, rounded);
 
             uint noBorder = DWMWA_COLOR_NONE;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref noBorder, sizeof(uint));
@@ -362,32 +381,99 @@ public static class DesktopLayerHelper
         return IntPtr.Zero;
     }
 
-    private static void HandleMovingSnap(IntPtr hwnd, IntPtr lParam, SnapRegistration reg)
+    public static bool GetCursorPosPhysical(out int x, out int y)
     {
+        if (GetCursorPos(out var pt))
+        {
+            x = pt.X;
+            y = pt.Y;
+            return true;
+        }
+        x = y = 0;
+        return false;
+    }
+
+    public static bool GetWindowRectPhysical(IntPtr hwnd, out RECT rect)
+    {
+        rect = default;
+        return hwnd != IntPtr.Zero && GetWindowRect(hwnd, out rect);
+    }
+
+    public static void MoveWindowPhysical(IntPtr hwnd, int x, int y, bool topmost)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        SetWindowPos(hwnd, topmost ? HWND_TOPMOST : HWND_BOTTOM, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    public static bool IsWindowOccludedByForeground(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
         try
         {
-            RECT rc = Marshal.PtrToStructure<RECT>(lParam);
-            int w = rc.Right - rc.Left;
-            int h = rc.Bottom - rc.Top;
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero || fg == hwnd || !IsWindowVisible(fg) || IsIconic(fg))
+                return false;
 
-            int snapPx = ScalePx(hwnd, 18);
-            int siblingGapPx = ScalePx(hwnd, 8);
+            string cls = GetWindowClassName(fg);
+            if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "ForegroundStaging")
+                return false;
 
-            SnapEdges screenEdges = SnapEdges.None;
-            SnapEdges siblingEdges = SnapEdges.None;
+            if (!GetWindowRect(hwnd, out RECT me) || !GetWindowRect(fg, out RECT cover))
+                return false;
 
-            IntPtr hMon = MonitorFromRect(ref rc, MONITOR_DEFAULTTONEAREST);
-            if (hMon != IntPtr.Zero)
+            return cover.Left <= me.Left && cover.Top <= me.Top &&
+                   cover.Right >= me.Right && cover.Bottom >= me.Bottom;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static (RECT Snapped, SnapState State) ComputeSnappedBounds(
+        IntPtr hwnd,
+        RECT rawRect,
+        IEnumerable<IntPtr> siblingHwnds,
+        bool bypassSnap = false)
+    {
+        RECT rc = rawRect;
+        int w = rc.Right - rc.Left;
+        int h = rc.Bottom - rc.Top;
+
+        int snapPx = ScalePx(hwnd, 10);
+        int siblingGapPx = ScalePx(hwnd, 8);
+
+        SnapEdges screenEdges = SnapEdges.None;
+        SnapEdges siblingEdges = SnapEdges.None;
+        IntPtr snappedSibling = IntPtr.Zero;
+        SnapEdges siblingMirrorEdges = SnapEdges.None;
+
+        IntPtr hMon = MonitorFromRect(ref rc, MONITOR_DEFAULTTONEAREST);
+        if (hMon != IntPtr.Zero)
+        {
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (GetMonitorInfo(hMon, ref mi))
             {
-                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-                if (GetMonitorInfo(hMon, ref mi))
-                {
-                    RECT work = mi.rcWork;
-                    int vLeft = GetSystemMetrics(SM_XVIRTUALSCREEN);
-                    int vRight = vLeft + Math.Max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
-                    bool isLeftmost = work.Left <= vLeft + 4;
-                    bool isRightmost = work.Right >= vRight - 4;
+                RECT work = mi.rcWork;
+                int vLeft = GetSystemMetrics(SM_XVIRTUALSCREEN);
+                int vRight = vLeft + Math.Max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
+                bool isLeftmost = work.Left <= vLeft + 4;
+                bool isRightmost = work.Right >= vRight - 4;
 
+                // Always keep window reachable inside work area vertically (including true work.Top = 0).
+                if (rc.Top < work.Top)
+                {
+                    rc.Top = work.Top;
+                    rc.Bottom = rc.Top + h;
+                }
+                else if (rc.Bottom > work.Bottom)
+                {
+                    rc.Bottom = work.Bottom;
+                    rc.Top = rc.Bottom - h;
+                }
+
+                if (!bypassSnap)
+                {
                     if (rc.Left <= work.Left + snapPx && (rc.Left >= work.Left - snapPx || isLeftmost))
                     {
                         rc.Left = work.Left;
@@ -415,26 +501,27 @@ public static class DesktopLayerHelper
                     }
                 }
             }
+        }
 
+        if (!bypassSnap)
+        {
             bool snappedX = (screenEdges & (SnapEdges.Left | SnapEdges.Right)) != 0;
             bool snappedY = (screenEdges & (SnapEdges.Top | SnapEdges.Bottom)) != 0;
-            IntPtr snappedSibling = IntPtr.Zero;
-            SnapEdges siblingMirrorEdges = SnapEdges.None;
 
             if (!snappedX || !snappedY)
             {
-                foreach (IntPtr sibHwnd in reg.GetSiblingHwnds())
+                foreach (IntPtr sibHwnd in siblingHwnds)
                 {
                     if (sibHwnd == IntPtr.Zero || sibHwnd == hwnd) continue;
                     if (!GetWindowRect(sibHwnd, out RECT sib)) continue;
 
-                    bool nearY = rc.Bottom >= sib.Top - snapPx && rc.Top <= sib.Bottom + snapPx;
-                    bool nearX = rc.Right >= sib.Left - snapPx && rc.Left <= sib.Right + snapPx;
+                    bool nearY = rawRect.Bottom >= sib.Top - snapPx && rawRect.Top <= sib.Bottom + snapPx;
+                    bool nearX = rawRect.Right >= sib.Left - snapPx && rawRect.Left <= sib.Right + snapPx;
 
-                    // 1. Adjacency snapping (clean 8px magnetic gap — never overlapping!)
+                    // 1. Adjacency snapping (8px gap, evaluated strictly against unsnapped cursor rawRect)
                     if (!snappedX && nearY)
                     {
-                        if (Math.Abs(rc.Left - (sib.Right + siblingGapPx)) <= snapPx)
+                        if (Math.Abs(rawRect.Left - (sib.Right + siblingGapPx)) <= snapPx)
                         {
                             rc.Left = sib.Right + siblingGapPx;
                             rc.Right = rc.Left + w;
@@ -443,7 +530,7 @@ public static class DesktopLayerHelper
                             if (snappedSibling == sibHwnd) siblingMirrorEdges |= SnapEdges.Right;
                             snappedX = true;
                         }
-                        else if (Math.Abs(rc.Right - (sib.Left - siblingGapPx)) <= snapPx)
+                        else if (Math.Abs(rawRect.Right - (sib.Left - siblingGapPx)) <= snapPx)
                         {
                             rc.Right = sib.Left - siblingGapPx;
                             rc.Left = rc.Right - w;
@@ -456,7 +543,7 @@ public static class DesktopLayerHelper
 
                     if (!snappedY && nearX)
                     {
-                        if (Math.Abs(rc.Top - (sib.Bottom + siblingGapPx)) <= snapPx)
+                        if (Math.Abs(rawRect.Top - (sib.Bottom + siblingGapPx)) <= snapPx)
                         {
                             rc.Top = sib.Bottom + siblingGapPx;
                             rc.Bottom = rc.Top + h;
@@ -465,7 +552,7 @@ public static class DesktopLayerHelper
                             if (snappedSibling == sibHwnd) siblingMirrorEdges |= SnapEdges.Bottom;
                             snappedY = true;
                         }
-                        else if (Math.Abs(rc.Bottom - (sib.Top - siblingGapPx)) <= snapPx)
+                        else if (Math.Abs(rawRect.Bottom - (sib.Top - siblingGapPx)) <= snapPx)
                         {
                             rc.Bottom = sib.Top - siblingGapPx;
                             rc.Top = rc.Bottom - h;
@@ -477,19 +564,19 @@ public static class DesktopLayerHelper
                     }
 
                     // 2. Flush edge alignment ONLY when not overlapping on the orthogonal axis
-                    bool sideBySide = rc.Left >= sib.Right || rc.Right <= sib.Left;
-                    bool stacked = rc.Top >= sib.Bottom || rc.Bottom <= sib.Top;
+                    bool sideBySide = rawRect.Left >= sib.Right || rawRect.Right <= sib.Left;
+                    bool stacked = rawRect.Top >= sib.Bottom || rawRect.Bottom <= sib.Top;
 
                     if (!snappedY && sideBySide)
                     {
-                        if (Math.Abs(rc.Top - sib.Top) <= snapPx)
+                        if (Math.Abs(rawRect.Top - sib.Top) <= snapPx)
                         {
                             rc.Top = sib.Top;
                             rc.Bottom = rc.Top + h;
                             siblingEdges |= SnapEdges.Top;
                             snappedY = true;
                         }
-                        else if (Math.Abs(rc.Bottom - sib.Bottom) <= snapPx)
+                        else if (Math.Abs(rawRect.Bottom - sib.Bottom) <= snapPx)
                         {
                             rc.Bottom = sib.Bottom;
                             rc.Top = rc.Bottom - h;
@@ -500,14 +587,14 @@ public static class DesktopLayerHelper
 
                     if (!snappedX && stacked)
                     {
-                        if (Math.Abs(rc.Left - sib.Left) <= snapPx)
+                        if (Math.Abs(rawRect.Left - sib.Left) <= snapPx)
                         {
                             rc.Left = sib.Left;
                             rc.Right = rc.Left + w;
                             siblingEdges |= SnapEdges.Left;
                             snappedX = true;
                         }
-                        else if (Math.Abs(rc.Right - sib.Right) <= snapPx)
+                        else if (Math.Abs(rawRect.Right - sib.Right) <= snapPx)
                         {
                             rc.Right = sib.Right;
                             rc.Left = rc.Right - w;
@@ -519,10 +606,19 @@ public static class DesktopLayerHelper
                     if (snappedX && snappedY) break;
                 }
             }
+        }
 
+        return (rc, new SnapState(screenEdges, siblingEdges, IsDragging: true, snappedSibling, siblingMirrorEdges));
+    }
+
+    private static void HandleMovingSnap(IntPtr hwnd, IntPtr lParam, SnapRegistration reg)
+    {
+        try
+        {
+            RECT raw = Marshal.PtrToStructure<RECT>(lParam);
+            var (rc, state) = ComputeSnappedBounds(hwnd, raw, reg.GetSiblingHwnds());
             Marshal.StructureToPtr(rc, lParam, false);
 
-            var state = new SnapState(screenEdges, siblingEdges, IsDragging: true, snappedSibling, siblingMirrorEdges);
             if (state != reg.LastState)
             {
                 reg.LastState = state;
@@ -649,6 +745,26 @@ public static class DesktopLayerHelper
         }
     }
 
+    public static bool IsCursorOverWindow(IntPtr targetHwnd)
+    {
+        if (targetHwnd == IntPtr.Zero) return false;
+        try
+        {
+            if (!GetCursorPos(out var pt)) return false;
+            IntPtr hit = WindowFromPoint(pt);
+            for (int i = 0; i < 16 && hit != IntPtr.Zero; i++)
+            {
+                if (hit == targetHwnd) return true;
+                hit = GetParent(hit);
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool IsCursorOverDesktop()
     {
         try
@@ -676,6 +792,103 @@ public static class DesktopLayerHelper
     {
         var sb = new System.Text.StringBuilder(128);
         return GetClassName(hwnd, sb, sb.Capacity) > 0 ? sb.ToString() : string.Empty;
+    }
+
+    public readonly record struct ResizeSnapResult(
+        double Left,
+        double Top,
+        double Width,
+        double Height,
+        bool MatchedWidth,
+        bool MatchedHeight,
+        string? WidthMatchTitle,
+        string? HeightMatchTitle);
+
+    public static ResizeSnapResult ComputeResizedBounds(
+        Rect startRect,
+        double dx,
+        double dy,
+        string resizeTag,
+        double minWidth,
+        double minHeight,
+        IReadOnlyList<(string Title, double Width, double Height)> siblings,
+        bool bypassSnap,
+        double snapToleranceDips = 8.0)
+    {
+        double left = startRect.Left;
+        double top = startRect.Top;
+        double right = startRect.Right;
+        double bottom = startRect.Bottom;
+
+        bool resizeLeft = resizeTag.Contains('L');
+        bool resizeRight = resizeTag.Contains('R');
+        bool resizeTop = resizeTag.Contains('T');
+        bool resizeBottom = resizeTag.Contains('B');
+
+        if (resizeLeft)
+            left = Math.Min(right - minWidth, startRect.Left + dx);
+        if (resizeRight)
+            right = Math.Max(left + minWidth, startRect.Right + dx);
+        if (resizeTop)
+            top = Math.Min(bottom - minHeight, startRect.Top + dy);
+        if (resizeBottom)
+            bottom = Math.Max(top + minHeight, startRect.Bottom + dy);
+
+        double width = Math.Max(minWidth, right - left);
+        double height = Math.Max(minHeight, bottom - top);
+        bool matchedW = false;
+        bool matchedH = false;
+        string? widthTitle = null;
+        string? heightTitle = null;
+
+        if (!bypassSnap && siblings.Count > 0)
+        {
+            if (resizeLeft || resizeRight)
+            {
+                double bestDiff = snapToleranceDips + 0.001;
+                foreach (var s in siblings)
+                {
+                    if (s.Width < minWidth) continue;
+                    double diff = Math.Abs(s.Width - width);
+                    if (diff < bestDiff)
+                    {
+                        bestDiff = diff;
+                        width = s.Width;
+                        widthTitle = s.Title;
+                        matchedW = true;
+                    }
+                }
+                if (matchedW)
+                {
+                    if (resizeLeft) left = right - width;
+                    else right = left + width;
+                }
+            }
+
+            if (resizeTop || resizeBottom)
+            {
+                double bestDiff = snapToleranceDips + 0.001;
+                foreach (var s in siblings)
+                {
+                    if (s.Height < minHeight) continue;
+                    double diff = Math.Abs(s.Height - height);
+                    if (diff < bestDiff)
+                    {
+                        bestDiff = diff;
+                        height = s.Height;
+                        heightTitle = s.Title;
+                        matchedH = true;
+                    }
+                }
+                if (matchedH)
+                {
+                    if (resizeTop) top = bottom - height;
+                    else bottom = top + height;
+                }
+            }
+        }
+
+        return new ResizeSnapResult(left, top, width, height, matchedW, matchedH, widthTitle, heightTitle);
     }
 
     public static void RevealInExplorer(string path)
@@ -770,6 +983,12 @@ public static class DesktopLayerHelper
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromRect(ref RECT lprc, uint dwFlags);

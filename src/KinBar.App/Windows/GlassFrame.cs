@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -75,7 +77,7 @@ public sealed class GlassFrame : Border
     /// </summary>
     public void PlayRimRipple(Color? tint = null)
     {
-        if (!SystemParameters.ClientAreaAnimation || ActualWidth < 20)
+        if (!SystemParameters.ClientAreaAnimation || ActualWidth < 20 || TryFindResource("Kin.PowerSaver") is true)
         {
             return;
         }
@@ -99,7 +101,7 @@ public sealed class GlassFrame : Border
     /// </summary>
     public void PlayPrismSweep(Color? tint = null)
     {
-        if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)
+        if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast || TryFindResource("Kin.PowerSaver") is true)
         {
             return;
         }
@@ -169,8 +171,10 @@ public sealed class GlassFrame : Border
             if (_host == null) return;
             _host.LocationChanged += Moved;
             _host.SizeChanged += Resized;
+            _host.IsVisibleChanged += HostVisibilityChanged;
             _host.PreviewMouseMove += Track;
             _host.MouseLeave += Leave;
+            InvalidateVisual();
             UpdateShape();
         };
         Unloaded += (_, _) =>
@@ -178,6 +182,7 @@ public sealed class GlassFrame : Border
             if (_host == null) return;
             _host.LocationChanged -= Moved;
             _host.SizeChanged -= Resized;
+            _host.IsVisibleChanged -= HostVisibilityChanged;
             _host.PreviewMouseMove -= Track;
             _host.MouseLeave -= Leave;
             _host = null;
@@ -235,15 +240,122 @@ public sealed class GlassFrame : Border
 
     private bool Living => (bool)GetValue(LivingProperty);
     private void Moved(object? sender, EventArgs e) { _rim = null; _rimPens = null; InvalidateVisual(); }
+    private void HostVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true) UpdateShape();
+    }
+
     private void Resized(object sender, SizeChangedEventArgs e) => UpdateShape();
 
-    // The layered window follows the alpha of the painted surface, including its antialiased edge.
-    private void UpdateShape() { _rim = null; _rimPens = null; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BlurBehind
+    {
+        public uint Flags;
+        public int Enabled;
+        public IntPtr Region;
+        public int TransitionOnMaximized;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmEnableBlurBehindWindow(IntPtr hwnd, ref BlurBehind blur);
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+    [DllImport("user32.dll")]
+    private static extern int SetWindowRgn(IntPtr window, IntPtr region, bool redraw);
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr obj);
+
+    internal void UpdateTint(IntPtr hwnd, uint tint)
+    {
+        var host = _host ?? Window.GetWindow(this);
+        if (host is null || host.AllowsTransparency) return;
+        DwmGlassHelper.UpdateAcrylicTint(hwnd, tint);
+        UpdateShape();
+    }
+
+    private bool _regionPending;
+    private void UpdateShape()
+    {
+        _rim = null;
+        _rimPens = null;
+        if (_regionPending || _host is not (CapsuleWindow or LinkedDockWindow or HoverDeckWindow) || _host.AllowsTransparency) return;
+        // WindowChrome may replace the region while finishing the current resize.
+        _regionPending = true;
+        Dispatcher.InvokeAsync(ApplyNativeRegion, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void ApplyNativeRegion()
+    {
+        _regionPending = false;
+        // Match the native acrylic to the WPF border, including at fractional DPI.
+        if (_host is not (CapsuleWindow or LinkedDockWindow or HoverDeckWindow) || _host.AllowsTransparency || _host.ActualWidth < 1 || _host.ActualHeight < 1) return;
+        var hwnd = new WindowInteropHelper(_host).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var dpi = VisualTreeHelper.GetDpi(_host);
+        if (!NativeMethods.GetWindowRect(hwnd, out var bounds) || bounds.Width <= 0 || bounds.Height <= 0) return;
+        int width = bounds.Width, height = bounds.Height;
+        int diameter = (int)Math.Min(Math.Min(width, height), Math.Round(2 * CornerRadius.TopLeft * dpi.DpiScaleX));
+        var region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+        if (region == IntPtr.Zero) return;
+        // DWM copies the region. Keep the HWND clip as well for compositors
+        // that ignore the blur mask. SetWindowRgn takes ownership on success.
+        const uint enable = 1, blurRegion = 2;
+        var blur = new BlurBehind { Flags = enable | blurRegion, Enabled = 1, Region = region };
+        _ = DwmEnableBlurBehindWindow(hwnd, ref blur);
+        if (SetWindowRgn(hwnd, region, true) == 0) DeleteObject(region);
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        UpdateShape();
+    }
+
+    private bool TryGetScreenPoint(double normX, out Point screenPt)
+    {
+        screenPt = default;
+        var host = _host ?? Window.GetWindow(this);
+        if (host is null) return false;
+        if (host.Content is not System.Windows.Controls.Viewport3D)
+        {
+            try
+            {
+                screenPt = PointToScreen(new Point(normX * ActualWidth, ActualHeight / 2));
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                // Fall back to host window bounds below.
+            }
+        }
+
+        var hwnd = new WindowInteropHelper(host).Handle;
+        if (hwnd == IntPtr.Zero || !NativeMethods.GetWindowRect(hwnd, out var wr) || wr.Width <= 0)
+            return false;
+        screenPt = new Point(wr.Left + normX * wr.Width, (wr.Top + wr.Bottom) * 0.5);
+        return true;
+    }
 
     private void Track(object sender, MouseEventArgs e)
     {
-        if (!Living || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast) return;
-        _cursor = e.GetPosition(this);
+        if (!Living || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast || TryFindResource("Kin.PowerSaver") is true) return;
+        if (_host is not null && _host.Content is System.Windows.Controls.Viewport3D)
+        {
+            double hw = _host.ActualWidth;
+            double hh = _host.ActualHeight;
+            if (double.IsNaN(hw) || double.IsNaN(hh) || hw <= 0 || hh <= 0 || ActualWidth <= 0 || ActualHeight <= 0) return;
+            var hp = e.GetPosition(_host);
+            if (double.IsNaN(hp.X) || double.IsNaN(hp.Y)) return;
+            double cx = Math.Clamp(hp.X / hw, 0, 1) * ActualWidth;
+            double cy = Math.Clamp(hp.Y / hh, 0, 1) * ActualHeight;
+            _cursor = new Point(cx, cy);
+        }
+        else
+        {
+            var pt = e.GetPosition(this);
+            if (double.IsNaN(pt.X) || double.IsNaN(pt.Y)) return;
+            _cursor = pt;
+        }
         if (TryFindResource("Kin.ReactiveLight") is not true) return;
         if (GetAnimationBaseValue(ShineProperty) is 0d) Fade(1);
         InvalidateVisual();
@@ -264,6 +376,7 @@ public sealed class GlassFrame : Border
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.Property == CornerRadiusProperty) UpdateShape();
         if (e.Property == BackgroundProperty) { _rim = null; _rimPens = null; }
     }
 
@@ -276,9 +389,8 @@ public sealed class GlassFrame : Border
         {
             double t = i / 8d;
             Color c = accent;
-            if (sample)
+            if (sample && TryGetScreenPoint(t, out var pt))
             {
-                var pt = PointToScreen(new Point(t * ActualWidth, ActualHeight / 2));
                 foreach (var display in screen)
                 {
                     var r = display.MonitorRect;
@@ -297,17 +409,30 @@ public sealed class GlassFrame : Border
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        if ((!Living && !Featured) || ActualWidth < 4 || ActualHeight < 4) return;
+        if (ActualWidth < 4 || ActualHeight < 4) return;
+        bool layered = _host is not null && _host.AllowsTransparency;
+        bool layeredBar = layered && _host is (CapsuleWindow or LinkedDockWindow);
+        bool layeredPanel = layered && _host is (HoverDeckWindow or AppDrawerWindow or SettingsFlyoutWindow or AiDashboard);
+        var box = new Rect(0.5, 0.5, ActualWidth - 1, ActualHeight - 1);
+        double radius = Math.Min(Math.Max(0, CornerRadius.TopLeft), Math.Min(box.Width, box.Height) / 2);
+        if (Background is SolidColorBrush sb && sb.Color.A > 0)
+        {
+            byte minAlpha = layeredPanel ? (byte)0xDE : (layeredBar && !Living ? (byte)0x96 : (byte)0);
+            if (minAlpha > sb.Color.A)
+            {
+                double a1 = sb.Color.A / 255.0;
+                double target = minAlpha / 255.0;
+                byte veilAlpha = (byte)Math.Clamp(Math.Round(((target - a1) / (1.0 - a1)) * 255.0), 1, 255);
+                var veil = new SolidColorBrush(Color.FromArgb(veilAlpha, sb.Color.R, sb.Color.G, sb.Color.B));
+                veil.Freeze();
+                dc.DrawRoundedRectangle(veil, null, box, radius, radius);
+            }
+        }
+        if (!Living && !Featured) return;
         if (Equals(Background, Brushes.Transparent) && BorderThickness == new Thickness(0)) return;
-        bool nativeAcrylic = _host is not null && !_host.AllowsTransparency;
-        var box = nativeAcrylic
-            ? new Rect(0.5, 0.5, ActualWidth - 1, ActualHeight - 1)
-            : new Rect(1, 1, ActualWidth - 2, ActualHeight - 2);
-        double radius = nativeAcrylic
-            ? Math.Max(0, CornerRadius.TopLeft)
-            : Math.Min(23, box.Height / 2);
         var accent = TryFindResource("Kin.AccentColor") is Color c ? c : Colors.LightSkyBlue;
-        if (Featured)
+        bool clearBar = (_host is CapsuleWindow or LinkedDockWindow) && TryFindResource("Kin.ClearGlass") is true;
+        if (Featured && !clearBar)
         {
             if (_featuredAccent != accent || _featuredWash is null || _featuredPens is null)
             {
@@ -364,15 +489,15 @@ public sealed class GlassFrame : Border
         // Ultra-sheer diagonal crystal sheen letting always-live DWM Acrylic blur shine right through.
         dc.DrawRoundedRectangle(FilmBrush, null, box, radius, radius);
         dc.PushClip(new RectangleGeometry(box, radius, radius));
-        for (int i = 0; i < _rimPens.Length; i++)
+        for (int i = clearBar ? 2 : 0; i < _rimPens.Length; i++)
         {
-            dc.PushOpacity(i == 0 ? .04 : i == 1 ? .09 : .42);
+            dc.PushOpacity(clearBar ? .24 : i == 0 ? .04 : i == 1 ? .09 : .42);
             dc.DrawRoundedRectangle(null, _rimPens[i], box, radius, radius);
             dc.Pop();
         }
         // Clean continuous top specular catch-light & soft bottom bounce line.
         double inset = Math.Min(radius, box.Width * 0.2);
-        if (box.Width > inset * 2 + 8)
+        if (!clearBar && box.Width > inset * 2 + 8)
         {
             dc.DrawRectangle(TopSpecularBrush, null, new Rect(box.Left + inset, box.Top + 0.8, box.Width - inset * 2, 1.2));
             dc.DrawLine(_bottomBouncePen, new Point(box.Left + inset, box.Bottom - 0.8), new Point(box.Right - inset, box.Bottom - 0.8));

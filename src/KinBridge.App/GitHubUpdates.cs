@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 
 namespace KinBridge.Manager;
 
-internal sealed record ReleaseAsset(Version Number, bool Beta, string Tag, Uri Url, long Size, string Digest, Uri? SignatureUrl = null);
+internal sealed record ReleaseAsset(Version Number, bool Beta, string Tag, Uri Url, long Size, string Digest, Uri? SignatureUrl = null, string? ReleaseNotes = null);
 internal sealed record AppReleaseStatus(
     string Name,
     Version? LatestVersion,
@@ -16,7 +16,8 @@ internal sealed record AppReleaseStatus(
     string? Tag,
     ReleaseAsset? Asset,
     bool IsUpdateAvailable,
-    bool FromSuiteRelease);
+    bool FromSuiteRelease,
+    string? ReleaseNotes = null);
 internal sealed record SuiteReleaseCheck(
     ReleaseAsset? Manager,
     IReadOnlyDictionary<string, AppReleaseStatus> Apps);
@@ -36,6 +37,15 @@ internal static class GitHubUpdates
     static GitHubUpdates()
     {
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("KinBridge/1.0");
+    }
+
+    private static string? ExtractNotes(JsonElement release)
+    {
+        if (!release.TryGetProperty("body", out var bodyEl) || bodyEl.ValueKind != JsonValueKind.String)
+            return null;
+        string notes = (bodyEl.GetString() ?? "").Trim();
+        if (notes.Length == 0) return null;
+        return notes.Length > 8000 ? notes[..8000] + "…" : notes;
     }
 
     internal static ReleaseAsset? Select(string json, Version current, bool beta)
@@ -62,7 +72,7 @@ internal static class GitHubUpdates
                 var url = new Uri($"https://github.com/{Repo}/releases/download/{tag}/{Asset}");
                 if (!string.Equals(item.GetProperty("browser_download_url").GetString(), url.AbsoluteUri, StringComparison.OrdinalIgnoreCase)) continue;
                 var sigUrl = FindSignatureUrl(release.GetProperty("assets"), tag, Asset);
-                best = new(number, preview, tag, url, bytes, digest[7..], sigUrl);
+                best = new(number, preview, tag, url, bytes, digest[7..], sigUrl, ExtractNotes(release));
             }
         }
         return best;
@@ -119,13 +129,13 @@ internal static class GitHubUpdates
                 var url = new Uri($"https://github.com/{Repo}/releases/download/{tag}/{assetName}");
                 if (!string.Equals(item.GetProperty("browser_download_url").GetString(), url.AbsoluteUri, StringComparison.OrdinalIgnoreCase)) continue;
                 var sigUrl = FindSignatureUrl(release.GetProperty("assets"), tag, assetName);
-                best = new(number, preview, tag, url, bytes, digest[7..], sigUrl);
+                best = new(number, preview, tag, url, bytes, digest[7..], sigUrl, ExtractNotes(release));
                 bestFromSuite = fromSuite;
             }
         }
 
         bool updateAvailable = best != null && installed != null && best.Number > installed;
-        return new AppReleaseStatus(appName, best?.Number, best?.Beta ?? false, best?.Tag, best, updateAvailable, bestFromSuite);
+        return new AppReleaseStatus(appName, best?.Number, best?.Beta ?? false, best?.Tag, best, updateAvailable, bestFromSuite, best?.ReleaseNotes);
     }
 
     internal static async Task<ReleaseAsset?> CheckAsync(bool beta, CancellationToken token)
@@ -150,12 +160,17 @@ internal static class GitHubUpdates
         return new SuiteReleaseCheck(manager, apps);
     }
 
-    private static async Task<HttpResponseMessage> OpenAsync(Uri url, CancellationToken token)
+    private static async Task<HttpResponseMessage> OpenAsync(Uri url, CancellationToken token, long rangeFrom = 0)
     {
         for (int redirects = 0; redirects < 4; redirects++)
         {
-            var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
-            if (response.StatusCode == HttpStatusCode.OK) return response;
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (rangeFrom > 0)
+                request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(rangeFrom, null);
+            var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            if (response.StatusCode == HttpStatusCode.OK ||
+                (rangeFrom > 0 && response.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.RequestedRangeNotSatisfiable))
+                return response;
             using (response)
             {
                 if ((int)response.StatusCode is < 300 or >= 400 || response.Headers.Location is not Uri next ||
@@ -173,38 +188,134 @@ internal static class GitHubUpdates
         throw new IOException("Too many redirects.");
     }
 
-    internal static async Task<string> DownloadAsync(ReleaseAsset asset, string folder, CancellationToken token)
+    internal static async Task<string> DownloadAsync(ReleaseAsset asset, string folder, CancellationToken token, Action<long, double>? report = null)
     {
         Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".exe");
+        string partFile = Path.Combine(folder, asset.Digest[..16].ToLowerInvariant() + ".part");
+        string finalFile = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".exe");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(30));
+
+        if (File.Exists(partFile))
+        {
+            long existingSize = new FileInfo(partFile).Length;
+            if (existingSize > asset.Size)
+            {
+                File.Delete(partFile);
+            }
+            else if (existingSize == asset.Size)
+            {
+                string existingHash;
+                await using (var check = File.Open(partFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    existingHash = Convert.ToHexString(await SHA256.HashDataAsync(check, timeout.Token));
+                if (existingHash.Equals(asset.Digest, StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Move(partFile, finalFile, overwrite: true);
+                    report?.Invoke(asset.Size, 0);
+                    return finalFile;
+                }
+                File.Delete(partFile);
+            }
+        }
+
         try
         {
-            using var response = await OpenAsync(asset.Url, timeout.Token);
-            await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
-            await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            await CopyCheckedAsync(input, output, asset, timeout.Token);
-            return file;
+            long existingLen = File.Exists(partFile) ? new FileInfo(partFile).Length : 0;
+            var response = await OpenAsync(asset.Url, timeout.Token, existingLen);
+            if (existingLen > 0 && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            {
+                response.Dispose();
+                if (File.Exists(partFile)) File.Delete(partFile);
+                existingLen = 0;
+                response = await OpenAsync(asset.Url, timeout.Token, 0);
+            }
+
+            using (response)
+            {
+                if (response.StatusCode != HttpStatusCode.OK && response.StatusCode != HttpStatusCode.PartialContent)
+                    throw new IOException($"Unexpected GitHub download response ({(int)response.StatusCode}).");
+
+                bool resumed = existingLen > 0 &&
+                    response.StatusCode == HttpStatusCode.PartialContent &&
+                    response.Content.Headers.ContentRange is { From: long from, Length: long totalLen } &&
+                    from == existingLen &&
+                    totalLen == asset.Size;
+
+                await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
+                if (resumed)
+                {
+                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    await using var output = new FileStream(partFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    byte[] preBuf = new byte[81920];
+                    long hashed = 0;
+                    while (hashed < existingLen)
+                    {
+                        int toRead = (int)Math.Min(preBuf.Length, existingLen - hashed);
+                        int read = await output.ReadAsync(preBuf.AsMemory(0, toRead), timeout.Token);
+                        if (read <= 0) throw new IOException("Partial download file was truncated.");
+                        hash.AppendData(preBuf, 0, read);
+                        hashed += read;
+                    }
+                    report?.Invoke(existingLen, 0);
+                    await CopyCheckedAsync(input, output, asset, timeout.Token, report, existingLen, hash);
+                }
+                else
+                {
+                    await using var output = new FileStream(partFile, FileMode.Create, FileAccess.Write, FileShare.None);
+                    await CopyCheckedAsync(input, output, asset, timeout.Token, report);
+                }
+            }
+
+            File.Move(partFile, finalFile, overwrite: true);
+            return finalFile;
         }
-        catch { File.Delete(file); throw; }
+        catch (InvalidDataException)
+        {
+            try { if (File.Exists(partFile)) File.Delete(partFile); } catch { }
+            throw;
+        }
     }
 
-    internal static async Task CopyCheckedAsync(Stream input, Stream output, ReleaseAsset asset, CancellationToken token)
+    internal static async Task CopyCheckedAsync(
+        Stream input,
+        Stream output,
+        ReleaseAsset asset,
+        CancellationToken token,
+        Action<long, double>? report = null,
+        long initialOffset = 0,
+        IncrementalHash? existingHash = null)
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        long count = 0;
-        var buffer = new byte[81920];
-        int length;
-        while ((length = await input.ReadAsync(buffer, token)) > 0)
+        bool ownsHash = existingHash == null;
+        var hash = existingHash ?? IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        try
         {
-            count += length;
-            if (count > asset.Size) throw new InvalidDataException("Update exceeds its published size.");
-            hash.AppendData(buffer, 0, length);
-            await output.WriteAsync(buffer.AsMemory(0, length), token);
+            long count = initialOffset, previous = initialOffset;
+            double smoothedSpeed = 0;
+            var interval = Stopwatch.StartNew();
+            var buffer = new byte[81920];
+            int length;
+            while ((length = await input.ReadAsync(buffer, token)) > 0)
+            {
+                count += length;
+                if (count > asset.Size) throw new InvalidDataException("Update exceeds its published size.");
+                hash.AppendData(buffer, 0, length);
+                await output.WriteAsync(buffer.AsMemory(0, length), token);
+                if (interval.ElapsedMilliseconds >= 400 || count == asset.Size)
+                {
+                    double instSpeed = (count - previous) / Math.Max(interval.Elapsed.TotalSeconds, 0.001);
+                    smoothedSpeed = smoothedSpeed <= 0 ? instSpeed : smoothedSpeed * 0.65 + instSpeed * 0.35;
+                    report?.Invoke(count, smoothedSpeed);
+                    previous = count;
+                    interval.Restart();
+                }
+            }
+            if (count != asset.Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(asset.Digest, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Update did not match the published SHA-256 digest.");
         }
-        if (count != asset.Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(asset.Digest, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Update did not match the published SHA-256 digest.");
+        finally
+        {
+            if (ownsHash) hash.Dispose();
+        }
     }
 
     internal static void CheckIdentity(string file, string product, Version expected, bool? beta = null)

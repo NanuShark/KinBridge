@@ -69,7 +69,9 @@ public partial class App : Application
                 {
                     MessageBox.Show($"Couldn't change startup setting.\n\n{ex.Message}", "KinDeck", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
-            });
+            },
+            () => _coordinator.GetLayoutSnapshots(),
+            idx => _coordinator.RestoreLayoutSnapshot(idx));
     }
 
     protected override void OnExit(ExitEventArgs e)

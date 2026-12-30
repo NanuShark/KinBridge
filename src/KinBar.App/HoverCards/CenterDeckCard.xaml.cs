@@ -110,7 +110,9 @@ public partial class CenterDeckCard : UserControl
 
         _state.AlertsChanged += RenderAlerts;
         _state.AlertsChanged += RefreshCockpit;
+        CommandCards.Headers = () => Tabs.Children.Cast<FrameworkElement>();
         SelectTab(initialTab);
+        SetResourceReference(CardTabsProperty, "Kin.CardTabs");
         RenderCenter();
         RefreshCockpit();
         RefreshHubVolume();
@@ -171,14 +173,37 @@ public partial class CenterDeckCard : UserControl
         SelectTab((string)((Button)sender).Tag);
     }
 
+    private string _selectedTab = "Overview";
+    private static readonly DependencyProperty CardTabsProperty = DependencyProperty.Register(
+        "CardTabs", typeof(bool), typeof(CenterDeckCard), new PropertyMetadata(false, (sender, _) =>
+        {
+            var card = (CenterDeckCard)sender;
+            card.SelectTab(card._selectedTab);
+        }));
+
     private void SelectTab(string tab)
     {
         if (tab == "Notes") tab = "Overview";
         static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
+        bool cards = (bool)GetValue(CardTabsProperty) && tab is "Overview" or "Clipboard";
+        int index = tab == "Overview" ? 0 : 1;
+        CommandCards.Visibility = Visible(cards);
+        CommandCards.Selected = index;
+        CommandCards.Refresh();
+        if (cards && IsLoaded && _selectedTab != tab) CommandCards.Shuffle(index == 0 ? -1 : 1);
+        _selectedTab = tab;
+        TabBar.BorderThickness = new Thickness(cards ? 0 : 1);
+        TabBar.Padding = cards ? new Thickness(15, 2, 21, 0) : new Thickness(3);
+        if (cards) TabBar.Background = Brushes.Transparent;
+        else TabBar.SetResourceReference(BackgroundProperty, "Kin.WellFillBrush");
+        QuickActions.Margin = ClipboardPanel.Margin = cards ? new Thickness(12, 2, 18, 12) : default;
         foreach (Button button in Tabs.Children)
         {
             bool selected = (string)button.Tag == tab;
-            if (selected)
+            button.Margin = cards ? (selected ? new Thickness(0, 6, 0, 0) : new Thickness(0, 0, 0, 6))
+                : new Thickness(1, 0, 1, 0);
+            button.Opacity = cards && !selected ? .78 : 1;
+            if (selected && !cards)
             {
                 button.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
                 button.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
@@ -411,23 +436,40 @@ public partial class CenterDeckCard : UserControl
         }
 
         var activeTools = _state.ActiveTools;
-        if (activeTools.Length > 0)
+        if (_state.Config.IsWidgetEnabled("ai"))
         {
             AiPulseBar.Visibility = Visibility.Visible;
-            AiPulseTitle.Text = string.Join(" · ", activeTools.Select(t => t.Name));
-            var minRem = activeTools
+            var quotaSource = activeTools.Length > 0 ? activeTools : _state.Tools;
+            var minRem = quotaSource
                 .SelectMany(t => _state.Report(t.Name).Limits.Where(l => l.Current))
                 .Select(l => (double?)l.Remaining)
                 .Min();
-            if (minRem is double rem)
+
+            if (activeTools.Length > 0)
             {
-                AiPulsePct.Text = $"{rem:0}% left";
-                AiPulseMeter.Value = Math.Clamp(rem, 0, 100);
+                AiPulseTitle.Text = string.Join(" · ", activeTools.Select(t => t.Name));
+                if (minRem is double rem)
+                {
+                    AiPulsePct.Text = $"{rem:0}% left";
+                    AiPulseMeter.Value = Math.Clamp(rem, 0, 100);
+                }
+                else
+                {
+                    AiPulsePct.Text = "Active";
+                    AiPulseMeter.Value = 100;
+                }
+            }
+            else if (minRem is double idleRem)
+            {
+                AiPulseTitle.Text = "AI Monitor · Idle";
+                AiPulsePct.Text = $"{idleRem:0}% left";
+                AiPulseMeter.Value = Math.Clamp(idleRem, 0, 100);
             }
             else
             {
-                AiPulsePct.Text = "Active";
-                AiPulseMeter.Value = 100;
+                AiPulseTitle.Text = "AI Monitor";
+                AiPulsePct.Text = "Idle";
+                AiPulseMeter.Value = 0;
             }
         }
         else

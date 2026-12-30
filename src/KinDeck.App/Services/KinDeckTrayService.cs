@@ -28,7 +28,9 @@ public sealed class KinDeckTrayService : IDisposable
         Func<bool>? getVisible = null,
         Func<bool>? getAllLocked = null,
         Func<bool>? getStartWithWindows = null,
-        Action? toggleStartWithWindows = null)
+        Action? toggleStartWithWindows = null,
+        Func<IReadOnlyList<FenceSnapshotInfo>>? getSnapshots = null,
+        Action<int>? restoreSnapshot = null)
     {
         _icon = BuildKinDeckIcon();
 
@@ -58,6 +60,8 @@ public sealed class KinDeckTrayService : IDisposable
         Add("New fence", "\uE710", newFence);
         Add("New folder portal…", "\uE8B7", newPortalFence);
         Add("Auto-sort rules…", "\uE71C", openRules);
+        var undoRow = Add("Undo layout change", "\uE7A7", () => restoreSnapshot?.Invoke(1));
+        undoRow.Visible = restoreSnapshot != null;
         Divide();
         Add("Peek fences (Ctrl+Alt+Space)", "\uE7B3", peekFences);
         var visRow = Add("Hide fences", "\uED1A", toggleVisible);
@@ -87,6 +91,12 @@ public sealed class KinDeckTrayService : IDisposable
             lockRow.Glyph = locked ? "\uE785" : "\uE72E";
             dblRow.IsChecked = getDoubleClickToggle();
             startupRow.IsChecked = getStartWithWindows?.Invoke() ?? false;
+            if (undoRow.Visible)
+            {
+                int snapCount = getSnapshots?.Invoke().Count ?? 0;
+                undoRow.Enabled = snapCount > 0;
+                undoRow.Text = snapCount > 0 ? $"Undo layout change ({snapCount} saved)" : "Undo layout change";
+            }
         };
 
         _notifyIcon = new WinForms.NotifyIcon

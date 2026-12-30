@@ -48,6 +48,8 @@ public sealed class FenceConfig
     public bool IsLocked { get; set; }
     public FenceDockSide DockedSide { get; set; } = FenceDockSide.None;
     public string? PortalFolderPath { get; set; }
+    public int? RadiusOverride { get; set; }
+    public bool? CardTabsOverride { get; set; }
     public string AccentHex { get; set; } = "#A88BFF";
     public List<FenceItemEntry> Items { get; set; } = [];
     public List<FenceTabConfig> Tabs { get; set; } = [];

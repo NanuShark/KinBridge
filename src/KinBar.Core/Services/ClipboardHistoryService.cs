@@ -14,7 +14,19 @@ namespace KinBar.Core.Services;
 /// </summary>
 public sealed class ClipboardHistoryService : IDisposable
 {
-    private const int MaxEntries = 15;
+    private int _maxEntries = 15;
+    public int MaxEntryLimit => _maxEntries;
+
+    public void SetMaxEntries(int limit)
+    {
+        _maxEntries = Math.Clamp(limit, 4, 30);
+        if (_entries.Count > _maxEntries)
+        {
+            while (_entries.Count > _maxEntries)
+                _entries.RemoveAt(_entries.Count - 1);
+            HistoryChanged?.Invoke(this, _entries.AsReadOnly());
+        }
+    }
     private const int MaxTextLength = 4096;
 
     private readonly uint _excludeFormat;
@@ -97,6 +109,10 @@ public sealed class ClipboardHistoryService : IDisposable
     public void RecordImage(BitmapSource image, string label = "Screenshot")
     {
         if (_disposed || _isPaused)
+        {
+            return;
+        }
+        if (_maxEntries <= 8 && (long)image.PixelWidth * image.PixelHeight * 4 > 4L * 1024 * 1024)
         {
             return;
         }
@@ -328,7 +344,7 @@ public sealed class ClipboardHistoryService : IDisposable
     private void InsertEntry(ClipboardEntry entry)
     {
         _entries.Insert(0, entry);
-        while (_entries.Count > MaxEntries)
+        while (_entries.Count > _maxEntries)
         {
             _entries.RemoveAt(_entries.Count - 1);
         }

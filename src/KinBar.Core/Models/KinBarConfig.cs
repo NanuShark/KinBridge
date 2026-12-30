@@ -80,7 +80,7 @@ public sealed class KinBarConfig
     public bool StorageOnBar { get; set; }
     public bool StorageOnHover { get; set; } = true;
 
-    public int SchemaVersion { get; set; } = 2;
+    public int SchemaVersion { get; set; } = 3;
     // Replacement is session-only. Never interpret a legacy AppBar setting as consent to hide Explorer.
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SafePreviewMode { get; set; } = true;

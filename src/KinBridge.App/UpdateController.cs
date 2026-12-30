@@ -9,7 +9,12 @@ namespace KinBridge.Manager;
 
 internal sealed partial class Manager
 {
-    private sealed record Options(bool Check, bool Install);
+    private sealed record Options(
+        bool Check,
+        bool Install,
+        bool TrayMode = false,
+        bool CoordinatedStartup = false,
+        string[]? StaggeredApps = null);
     private readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(12) };
     private readonly CancellationTokenSource lifetime = new();
     private ReleaseAsset? offer;
@@ -17,11 +22,16 @@ internal sealed partial class Manager
     private readonly Dictionary<string, (int Ms, bool Ok)> peerPings = new(StringComparer.OrdinalIgnoreCase);
     private string? lastPipeError;
     private string lastPing = "Not pinged";
+    private string? resumeApp;
+    private object? transfer;
     private string? staged;
     private string? stagedSignature;
     private string updateStatus = "Not checked";
     private bool checking;
     private bool installAutomatically;
+    private bool trayMode;
+    private bool coordinatedStartup;
+    private List<string> staggeredApps = [];
     private static readonly string UpdateFolder = Path.Combine(Data, "Updates");
     private static bool InstalledManager => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory).Equals(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinBridge"),
@@ -36,16 +46,36 @@ internal sealed partial class Manager
             var settings = JsonSerializer.Deserialize<Options>(File.ReadAllText(Preferences));
             auto = settings?.Check == true;
             installAutomatically = auto && InstalledManager && settings?.Install == true;
+            trayMode = settings?.TrayMode == true;
+            coordinatedStartup = settings?.CoordinatedStartup == true;
+            staggeredApps = settings?.StaggeredApps?
+                .Where(n => Packages.Names.Contains(n, StringComparer.OrdinalIgnoreCase))
+                .Select(n => Packages.Names.First(p => p.Equals(n, StringComparison.OrdinalIgnoreCase)))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? [];
         }
         catch (JsonException) { }
+    }
+
+    private void SaveOptions()
+    {
+        try
+        {
+            Directory.CreateDirectory(Data);
+            string tmp = $"{Preferences}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(new Options(
+                auto, installAutomatically, trayMode, coordinatedStartup, staggeredApps.ToArray())));
+            File.Move(tmp, Preferences, overwrite: true);
+        }
+        catch { }
     }
 
     private void SetOptions(bool check, bool install)
     {
         install = check && install && InstalledManager;
-        File.WriteAllText(Preferences, JsonSerializer.Serialize(new Options(check, install)));
         auto = check;
         installAutomatically = install;
+        SaveOptions();
         if (!install && staged != null)
         {
             DiscardStaged();
@@ -58,6 +88,7 @@ internal sealed partial class Manager
     {
         string? file = staged;
         staged = null;
+        resumeApp = null;
         stagedSignature = null;
         if (file == null) return;
         try
@@ -75,6 +106,17 @@ internal sealed partial class Manager
             foreach (string file in Directory.EnumerateFiles(UpdateFolder, "*.exe"))
             {
                 try { File.Delete(file); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            DateTime cutoff = DateTime.UtcNow.AddDays(-7);
+            foreach (string part in Directory.EnumerateFiles(UpdateFolder, "*.part"))
+            {
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(part) < cutoff)
+                        File.Delete(part);
+                }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
@@ -120,8 +162,14 @@ internal sealed partial class Manager
             bool beta = Version.EndsWith(" Beta", StringComparison.Ordinal);
             var suite = await GitHubUpdates.CheckSuiteAsync(beta, installedMap, lifetime.Token);
             if (lifetime.IsCancellationRequested) return;
+            if (staged == null) offer = suite.Manager;
             lastCheck = DateTime.Now.ToShortTimeString();
 
+            if (staged != null && onlyApp == null)
+            {
+                updateStatus = "KinBridge update ready to install.";
+                return;
+            }
             if (onlyApp != null)
             {
                 if (suite.Apps.TryGetValue(onlyApp, out var appStatus))
@@ -140,7 +188,6 @@ internal sealed partial class Manager
                 return;
             }
 
-            offer = suite.Manager;
             foreach (var (name, status) in suite.Apps)
                 appOffers[name] = status;
 
@@ -151,13 +198,30 @@ internal sealed partial class Manager
                     ? $"KinBridge up to date · {appUpdateCount} app update(s)"
                     : "No newer eligible release";
 
+            if (offer == null && installAutomatically && !lifetime.IsCancellationRequested)
+            {
+                var peers = node.DiscoverPeers();
+                foreach (var (name, status) in suite.Apps)
+                {
+                    if (!status.IsUpdateAvailable || status.Asset == null) continue;
+                    if (peers.Any(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
+                    var bundled = packages.PackageVersion(name);
+                    if (bundled != null && status.LatestVersion != null && bundled >= status.LatestVersion && packages.CanAutoUpdate(name))
+                    {
+                        await Task.Run(() => packages.UpdateManaged(name));
+                        continue;
+                    }
+                    await DownloadAndInstallAppCoreAsync(name, status);
+                }
+            }
+
             if (offer == null || staged != null || !InstalledManager || (!download && !installAutomatically)) return;
             updateStatus = "Downloading and verifying KinBridge…";
             Push(true);
             string? sig = GitHubUpdates.IsManagerAuthenticodeSigned()
                 ? null
                 : await GitHubUpdates.DownloadSignatureAsync(offer.SignatureUrl, lifetime.Token);
-            var file = await GitHubUpdates.DownloadAsync(offer, UpdateFolder, lifetime.Token);
+            var file = await DownloadAsync("KinBridge", offer);
             try
             {
                 await Task.Run(() =>
@@ -173,7 +237,7 @@ internal sealed partial class Manager
                 }
                 staged = file;
                 stagedSignature = sig;
-                updateStatus = "Verified update ready. Close KinBridge to install.";
+                updateStatus = "KinBridge update ready to install.";
             }
             catch { File.Delete(file); throw; }
         }
@@ -189,18 +253,12 @@ internal sealed partial class Manager
         }
     }
 
-    private async Task<string> DownloadAndInstallStandaloneAppAsync(string name)
+    private async Task<string> DownloadAndInstallAppCoreAsync(string name, AppReleaseStatus status)
     {
-        if (packages.IsManaged(name))
-            throw new IOException($"Managed {name} installs update from the KinBridge bundle.");
-        if (packages.InstalledVersion(name) == null)
-            throw new IOException($"Install {name} first.");
-        EnsureStopped(name);
-        if (!appOffers.TryGetValue(name, out var status) || !status.IsUpdateAvailable || status.Asset == null)
+        if (status.Asset == null)
             throw new IOException($"No verified online update is available for {name}.");
 
-        checking = true;
-        updateStatus = $"Downloading and verifying {name}…";
+        updateStatus = $"Downloading and verifying {name}\u2026";
         Push(true);
         string? file = null;
         try
@@ -208,14 +266,14 @@ internal sealed partial class Manager
             string? sig = GitHubUpdates.IsManagerAuthenticodeSigned()
                 ? null
                 : await GitHubUpdates.DownloadSignatureAsync(status.Asset.SignatureUrl, lifetime.Token);
-            file = await GitHubUpdates.DownloadAsync(status.Asset, UpdateFolder, lifetime.Token);
+            file = await DownloadAsync(name, status.Asset);
+            using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
             await Task.Run(() =>
             {
-                using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
                 GitHubUpdates.CheckIdentity(file, name, status.Asset.Number);
                 GitHubUpdates.VerifyReleaseTrust(file, name, status.Asset.Number, sig);
-                packages.RunVerifiedSetup(file, name);
             });
+            await ApplyAppUpdateAsync(name, () => packages.RunVerifiedSetup(file, name), status.Asset.Number);
             updateStatus = $"{name} updated to v{status.Asset.Number.ToString(3)}.";
             return updateStatus;
         }
@@ -225,9 +283,180 @@ internal sealed partial class Manager
             {
                 try { if (File.Exists(file)) File.Delete(file); } catch { }
             }
+        }
+    }
+
+    private async Task<string> DownloadAndInstallAppAsync(string name)
+    {
+        if (packages.InstalledVersion(name) == null)
+            throw new IOException($"Install {name} first.");
+
+        if (!appOffers.TryGetValue(name, out var status) || !status.IsUpdateAvailable || status.Asset == null)
+            throw new IOException($"No verified online update is available for {name}.");
+
+        checking = true;
+        try
+        {
+            return await DownloadAndInstallAppCoreAsync(name, status);
+        }
+        catch (Exception ex)
+        {
+            updateStatus = ex.Message;
+            throw;
+        }
+        finally
+        {
             checking = false;
             if (!lifetime.IsCancellationRequested) Push(true);
         }
+    }
+
+    private async Task<string> UpdateAllAsync(bool fromRestart = false)
+    {
+        if (!fromRestart && offer != null && InstalledManager)
+        {
+            if (staged == null) await CheckOnlineAsync(download: true);
+            if (staged != null)
+            {
+                resumeApp = "All";
+                _ = Dispatcher.InvokeAsync(Close);
+                return "Restarting to install KinBridge and app updates…";
+            }
+            return updateStatus;
+        }
+
+        if (fromRestart)
+        {
+            try
+            {
+                var installedMap = new Dictionary<string, Version?>(StringComparer.OrdinalIgnoreCase);
+                foreach (string appName in Packages.Names)
+                    installedMap[appName] = packages.InstalledVersion(appName);
+                bool beta = Version.EndsWith(" Beta", StringComparison.Ordinal);
+                var suite = await GitHubUpdates.CheckSuiteAsync(beta, installedMap, lifetime.Token);
+                foreach (var (k, v) in suite.Apps) appOffers[k] = v;
+            }
+            catch { }
+        }
+
+        checking = true;
+        var updated = new List<string>();
+        try
+        {
+            foreach (string appName in Packages.Names)
+            {
+                var installed = packages.InstalledVersion(appName);
+                if (installed == null) continue;
+                var bundled = packages.PackageVersion(appName);
+                var online = appOffers.GetValueOrDefault(appName);
+                if (online is { IsUpdateAvailable: true, Asset: not null, LatestVersion: not null } &&
+                    (bundled == null || online.LatestVersion > bundled))
+                {
+                    await DownloadAndInstallAppCoreAsync(appName, online);
+                    updated.Add(appName);
+                }
+                else if (packages.CanUpdateManaged(appName) && bundled != null)
+                {
+                    await ApplyAppUpdateAsync(appName, () => packages.UpdateManaged(appName, manual: true), bundled);
+                    updated.Add(appName);
+                }
+            }
+            updateStatus = updated.Count switch
+            {
+                0 => "All apps are up to date.",
+                1 => $"{updated[0]} updated.",
+                2 => $"{updated[0]} and {updated[1]} updated.",
+                _ => $"{string.Join(", ", updated.Take(updated.Count - 1))} and {updated[^1]} updated."
+            };
+            return updateStatus;
+        }
+        catch (Exception ex)
+        {
+            updateStatus = ex.Message;
+            throw;
+        }
+        finally
+        {
+            checking = false;
+            if (!lifetime.IsCancellationRequested) Push(true);
+        }
+    }
+
+    private async Task<string> DownloadAsync(string name, ReleaseAsset asset)
+    {
+        updateStatus = $"Downloading {name}\u2026";
+        transfer = new { bytes = 0, total = asset.Size, speed = 0 };
+        Push(true);
+        try
+        {
+            return await GitHubUpdates.DownloadAsync(asset, UpdateFolder, lifetime.Token, (bytes, speed) =>
+            {
+                if (lifetime.IsCancellationRequested) return;
+                transfer = new { bytes, total = asset.Size, speed };
+                Post(new { progress = transfer });
+            });
+        }
+        finally
+        {
+            transfer = null;
+            updateStatus = $"Verifying {name}\u2026";
+            if (!lifetime.IsCancellationRequested) Push(true);
+        }
+    }
+
+    private async Task ApplyAppUpdateAsync(string name, Action install, Version expected)
+    {
+        var peer = node.DiscoverPeers().FirstOrDefault(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase));
+        using var process = peer == null ? null : Process.GetProcessById(peer.Pid);
+        if (process != null)
+        {
+            if (!string.Equals(process.MainModule?.FileName, packages.InstalledExe(name), StringComparison.OrdinalIgnoreCase))
+                throw new IOException($"Another copy of {name} is running. Close it and retry.");
+            updateStatus = $"Closing {name}\u2026";
+            Push(true);
+            await node.SendAsync(name.ToLowerInvariant(), KinBridgeTopics.RequestExit);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { throw new IOException($"{name} is still running. Close it and retry."); }
+        }
+        bool hadStartup = packages.IsStartupEnabled(name);
+        try
+        {
+            updateStatus = $"Installing {name}\u2026";
+            Push(true);
+            if (name.Equals("KinPulse", StringComparison.OrdinalIgnoreCase))
+                Packages.StopKinPulseSensorDaemon();
+            await Task.Run(install);
+            if (packages.InstalledVersion(name) != expected)
+                throw new IOException($"Could not confirm the {name} update.");
+            if (hadStartup)
+            {
+                try { packages.SetStartupEnabled(name, true); } catch { }
+            }
+            appOffers.Remove(name);
+        }
+        finally
+        {
+            if (process != null) packages.Launch(name);
+        }
+    }
+
+    private async Task<string> UpdateBundleAsync(string name)
+    {
+        if (!packages.CanUpdateManaged(name))
+            return updateStatus = $"No newer bundled version of {name} is available.";
+        checking = true;
+        try
+        {
+            await ApplyAppUpdateAsync(name, () => packages.UpdateManaged(name, manual: true), packages.PackageVersion(name)!);
+            return updateStatus = $"{name} updated.";
+        }
+        catch (Exception ex)
+        {
+            updateStatus = ex.Message;
+            throw;
+        }
+        finally { checking = false; }
     }
 
     private async Task PingPeersAsync()
@@ -261,7 +490,7 @@ internal sealed partial class Manager
                 throw new InvalidDataException("Staged update changed.");
             GitHubUpdates.CheckIdentity(staged, "KinBridge", offer.Number, offer.Beta);
             GitHubUpdates.VerifyReleaseTrust(staged, "KinBridge", offer.Number, stagedSignature);
-            Process.Start(new ProcessStartInfo(staged, "/SILENT /NORESTART /SUPPRESSMSGBOXES")
+            Process.Start(new ProcessStartInfo(staged, $"/SILENT /NORESTART /SUPPRESSMSGBOXES /REOPEN={resumeApp ?? "KinBridge"}")
                 { UseShellExecute = false, WorkingDirectory = UpdateFolder })?.Dispose();
         }
         catch (Exception ex)

@@ -23,7 +23,22 @@ public sealed class FenceCoordinator : IDisposable
     private uint _currentTint = 0x0A101B2Bu;
     private bool _isPeeking;
     private bool _wasHiddenBeforePeek;
+    private bool _gamingModeForced;
+    private KinPowerModeState? _powerMode;
+    private readonly List<IntPtr> _occlusionHooks = [];
+    private WinEventDelegate? _occlusionCallback;
     private bool _disposed;
+
+    private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+    private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    private const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
+    private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
 
     public KinDeckConfig Config => _config;
 
@@ -48,6 +63,8 @@ public sealed class FenceCoordinator : IDisposable
     public void Initialize()
     {
         _config = _persistence.Load();
+        _powerMode = _bridge.LoadPowerMode();
+        _gamingModeForced = _powerMode?.GamingModeForced == true;
         ApplySharedThemeOrDefault();
 
         foreach (var fence in _config.Fences)
@@ -58,12 +75,53 @@ public sealed class FenceCoordinator : IDisposable
 
         _gestures.QuickHideEnabled = _config.DoubleClickDesktopToToggle;
         _gestures.Start();
-        _rulesService.ReloadWatchers();
+        if (!_gamingModeForced) _rulesService.ReloadWatchers();
+        StartOcclusionHooks();
+        EvaluateOcclusion();
 
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         _bridge.Start();
         _ = PublishStateAsync();
+    }
+
+    private void StartOcclusionHooks()
+    {
+        if (_occlusionHooks.Count > 0) return;
+        _occlusionCallback = (_, _, _, idObject, _, _, _) =>
+        {
+            if (_disposed || idObject != 0) return;
+            Application.Current?.Dispatcher.InvokeAsync(EvaluateOcclusion, System.Windows.Threading.DispatcherPriority.Background);
+        };
+        uint flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+        IntPtr h1 = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _occlusionCallback, 0, 0, flags);
+        IntPtr h2 = SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, _occlusionCallback, 0, 0, flags);
+        if (h1 != IntPtr.Zero) _occlusionHooks.Add(h1);
+        if (h2 != IntPtr.Zero) _occlusionHooks.Add(h2);
+    }
+
+    private void EvaluateOcclusion()
+    {
+        if (_disposed) return;
+        foreach (var win in _windows)
+        {
+            bool occluded = !_config.FencesVisible || _gamingModeForced ||
+                            (!_isPeeking && DesktopLayerHelper.IsWindowOccludedByForeground(win.Hwnd));
+            win.SetOccluded(occluded);
+        }
+    }
+
+    private void ApplyPowerMode(KinPowerModeState? state)
+    {
+        _powerMode = state;
+        bool gaming = state?.GamingModeForced == true;
+        if (gaming != _gamingModeForced)
+        {
+            _gamingModeForced = gaming;
+            if (_gamingModeForced) _rulesService.Dispose();
+            else _rulesService.ReloadWatchers();
+        }
+        EvaluateOcclusion();
     }
 
     public void TogglePeek()
@@ -317,6 +375,7 @@ public sealed class FenceCoordinator : IDisposable
             var sib = _windows.FirstOrDefault(w => w.Hwnd == siblingHwnd);
             sib?.SetMirrorSnapGlow(edges);
         };
+        win.SetAppearance(_fenceRadius, _cardTabs, _themeManager.CurrentPreset == ThemePreset.ClearGlass);
         win.UpdateGlassTint(_currentTint);
         _windows.Add(win);
         return win;
@@ -386,7 +445,7 @@ public sealed class FenceCoordinator : IDisposable
             return;
         }
 
-        _themeManager.GlassOpacity = 14;
+        _themeManager.GlassOpacity = 38;
         _themeManager.GlassAccent = "#A88BFF";
         _themeManager.ApplyTheme(ThemePreset.PremiumGlass, Application.Current.Resources);
         _currentTint = 0x0A101B2Bu;
@@ -398,6 +457,8 @@ public sealed class FenceCoordinator : IDisposable
         if (!Enum.TryParse<ThemePreset>(state.ActiveTheme, ignoreCase: true, out var preset))
             preset = ThemePreset.PremiumGlass;
 
+        _fenceRadius = Math.Clamp(state.FenceRadius ?? 8, 0, 30);
+        _cardTabs = state.CardTabs;
         _themeManager.StudioRadius = state.CornerRadius is int r ? Math.Clamp(r, 0, 30) : null;
         _themeManager.GlassOpacity = Math.Clamp(state.GlassOpacity, 4, 95);
         _themeManager.GlassAccent = string.IsNullOrWhiteSpace(state.GlassAccent) ? "#A88BFF" : state.GlassAccent;
@@ -444,10 +505,16 @@ public sealed class FenceCoordinator : IDisposable
         }
     }
 
+    private int _fenceRadius = 8;
+    private bool _cardTabs;
+
     private void UpdateWindowTints(uint tint)
     {
         foreach (var win in _windows)
+        {
+            win.SetAppearance(_fenceRadius, _cardTabs, _themeManager.CurrentPreset == ThemePreset.ClearGlass);
             win.UpdateGlassTint(tint);
+        }
     }
 
     private void OnBridgeMessageReceived(object? sender, KinBridgeMessage message)
@@ -463,6 +530,9 @@ public sealed class FenceCoordinator : IDisposable
                 case KinBridgeTopics.ThemeSync:
                     var theme = KinBridgeNode.DeserializePayload<KinSharedThemeState>(message);
                     if (theme is not null) ApplySharedTheme(theme);
+                    break;
+                case KinBridgeTopics.PowerModeSync:
+                    ApplyPowerMode(KinBridgeNode.DeserializePayload<KinPowerModeState>(message) ?? _bridge.LoadPowerMode());
                     break;
                 case KinBridgeTopics.FencesToggle:
                     ToggleVisibility();
@@ -547,6 +617,33 @@ public sealed class FenceCoordinator : IDisposable
         return _bridge.BroadcastAsync(KinBridgeTopics.FencesState, new KinFencesStatePayload(_config.Fences.Count, _config.FencesVisible, allLocked));
     }
 
+    public IReadOnlyList<FenceSnapshotInfo> GetLayoutSnapshots() => _persistence.ListSnapshots();
+
+    public bool RestoreLayoutSnapshot(int snapshotIndex = 1)
+    {
+        if (_disposed) return false;
+        var restored = _persistence.RestoreSnapshot(snapshotIndex);
+        if (restored is null) return false;
+
+        if (_isPeeking) EndPeek();
+        foreach (var win in _windows.ToList())
+            win.ForceClose();
+        _windows.Clear();
+
+        _config = restored;
+        foreach (var fence in _config.Fences)
+        {
+            var win = CreateFenceWindow(fence);
+            if (_config.FencesVisible) win.Show();
+        }
+
+        _gestures.QuickHideEnabled = _config.DoubleClickDesktopToToggle;
+        _rulesService.ReloadWatchers();
+        _rulesWindow?.RefreshAll();
+        _ = PublishStateAsync();
+        return true;
+    }
+
     private void Save() => _persistence.Save(_config);
 
     public void Dispose()
@@ -561,6 +658,9 @@ public sealed class FenceCoordinator : IDisposable
         _marquee?.Close();
         _marquee = null;
         _rulesService.Dispose();
+        foreach (var h in _occlusionHooks)
+            try { UnhookWinEvent(h); } catch { }
+        _occlusionHooks.Clear();
         _gestures.Dispose();
         foreach (var win in _windows.ToList())
             win.ForceClose();

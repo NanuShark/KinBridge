@@ -81,16 +81,14 @@ public partial class SettingsFlyoutWindow : Window
         {
             source.CompositionTarget.BackgroundColor = Colors.Transparent;
         }
-        bool acrylic = DwmGlassHelper.ApplyAcrylicCapsuleChrome(_hwnd, useRoundedCorners: true, acrylicTintAbgr: _acrylicTint);
-        FlyoutBorder.SetResourceReference(
-            Border.BackgroundProperty,
-            acrylic ? "Kin.SurfaceElevatedBrush" : "Kin.SurfaceFallbackBrush");
+        DwmGlassHelper.ConfigureToolWindow(_hwnd, noActivate: false);
+        FlyoutBorder.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceElevatedBrush");
     }
 
     public void UpdateAcrylicTint(uint tint)
     {
         _acrylicTint = tint;
-        if (_hwnd != IntPtr.Zero)
+        if (!AllowsTransparency && _hwnd != IntPtr.Zero)
         {
             DwmGlassHelper.UpdateAcrylicTint(_hwnd, tint);
         }
@@ -244,6 +242,7 @@ public partial class SettingsFlyoutWindow : Window
         WidgetCenterCheck.IsChecked = _config.IsWidgetEnabled("center");
         WidgetSystemCheck.IsChecked = _config.IsWidgetEnabled("system");
         WidgetAiCheck.IsChecked = _config.IsWidgetEnabled("ai");
+        AiMonitorOptionsCard.Visibility = _config.IsWidgetEnabled("ai") ? Visibility.Visible : Visibility.Collapsed;
         WidgetNetworkCheck.IsChecked = _config.IsWidgetEnabled("network");
         WidgetWeatherCheck.IsChecked = _config.IsWidgetEnabled("weather");
         WidgetClockCheck.IsChecked = _config.IsWidgetEnabled("clock");

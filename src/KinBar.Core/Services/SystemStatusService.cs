@@ -44,6 +44,16 @@ public sealed class SystemStatusService : IDisposable
         }
     }
 
+    public TimeSpan SampleInterval => _timer.Interval;
+
+    public void SetInterval(TimeSpan interval)
+    {
+        double secs = Math.Clamp(interval.TotalSeconds, 1.0, 10.0);
+        var clamped = TimeSpan.FromSeconds(secs);
+        if (_timer.Interval != clamped)
+            _timer.Interval = clamped;
+    }
+
     public void SetPaused(bool paused)
     {
         _isPaused = paused;

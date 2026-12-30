@@ -147,6 +147,7 @@ public partial class FenceWindow
                 DesktopLayerHelper.InvalidateIcon(args.FullPath);
                 Dispatcher.InvokeAsync(() =>
                 {
+                    if (_isOccluded) { _portalRefreshDeferred = true; return; }
                     _portalDebounce.Stop();
                     _portalDebounce.Start();
                 });
@@ -157,6 +158,7 @@ public partial class FenceWindow
                 DesktopLayerHelper.InvalidateIcon(args.FullPath);
                 Dispatcher.InvokeAsync(() =>
                 {
+                    if (_isOccluded) { _portalRefreshDeferred = true; return; }
                     _portalDebounce.Stop();
                     _portalDebounce.Start();
                 });

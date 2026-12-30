@@ -72,7 +72,10 @@ public partial class FenceWindow : Window
         }
     }
 
-    private sealed record FenceTabVm(string Id, string Title, bool IsActive, bool IsPortal, Visibility PortalIconVisibility);
+    private sealed record FenceTabVm(string Id, string Title, bool IsActive, bool IsPortal, Visibility PortalIconVisibility, bool Cards)
+    {
+        public double UnderlineWidth => Cards ? 0 : 16;
+    }
 
     public FenceConfig Config { get; }
     public IntPtr Hwnd => _hwnd;
@@ -105,11 +108,23 @@ public partial class FenceWindow : Window
     private bool _isHoverExpanded;
     private bool _isContextMenuOpen;
     private bool _isDraggingOrResizing;
+    private bool _isDraggingFence;
+    private int _dragStartCursorX;
+    private int _dragStartCursorY;
+    private DesktopLayerHelper.RECT _dragStartRectPx;
+    private int _lastMovedX = int.MinValue;
+    private int _lastMovedY = int.MinValue;
+    private bool _dragMoved;
+    private bool _isOccluded;
+    private bool _portalRefreshDeferred;
     private bool _isPeeking;
     private FenceTabConfig? _renamingTab;
     private Point _resizeStartCursor;
     private Rect _resizeStartRect;
     private string _activeResizeTag = string.Empty;
+    private List<(string Title, double Width, double Height)> _resizeSiblings = [];
+    private bool _matchedSiblingWidth;
+    private bool _matchedSiblingHeight;
     private DesktopLayerHelper.SnapState _lastSnapState;
     private Point? _titleMouseDownPos;
     private FenceTileVm? _pressedTile;
@@ -317,6 +332,8 @@ public partial class FenceWindow : Window
             if (!Config.IsRolledUp || !_hoverExpandRolledUp() || _isHoverExpanded || !IsMouseOver) return;
             _isHoverExpanded = true;
             ApplyRollUpState();
+            _hoverCollapseTimer?.Stop();
+            _hoverCollapseTimer?.Start();
         };
 
         _hoverCollapseTimer = new DispatcherTimer(DispatcherPriority.Input, Dispatcher)
@@ -325,10 +342,20 @@ public partial class FenceWindow : Window
         };
         _hoverCollapseTimer.Tick += (_, _) =>
         {
+            if (!Config.IsRolledUp || !_isHoverExpanded)
+            {
+                _hoverCollapseTimer.Stop();
+                return;
+            }
+            bool cursorOnThisWindow = IsMouseOver || DesktopLayerHelper.IsCursorOverWindow(_hwnd);
+            bool activeDragOver = (Environment.TickCount64 - _lastDragOverTick) < 400;
+            if (cursorOnThisWindow || activeDragOver || _isContextMenuOpen || _isDraggingOrResizing ||
+                TitleEditBox.Visibility == Visibility.Visible)
+            {
+                // Keep the lightweight watchdog running until the fence can roll back up cleanly.
+                return;
+            }
             _hoverCollapseTimer.Stop();
-            if (!Config.IsRolledUp || !_isHoverExpanded) return;
-            if (IsMouseOver || IsCursorInsideWindowBounds() || (Environment.TickCount64 - _lastDragOverTick < 400) ||
-                _isContextMenuOpen || _isDraggingOrResizing || TitleEditBox.Visibility == Visibility.Visible) return;
             _isHoverExpanded = false;
             ApplyRollUpState();
         };
@@ -370,6 +397,9 @@ public partial class FenceWindow : Window
         AttachPortalWatcher();
         ApplyRollUpState();
         RefreshItems();
+        MouseMove += OnWindowMouseMove;
+        MouseLeftButtonUp += OnWindowMouseLeftButtonUp;
+        LostMouseCapture += OnWindowLostMouseCapture;
         IsVisibleChanged += OnWindowIsVisibleChanged;
     }
 
@@ -381,10 +411,11 @@ public partial class FenceWindow : Window
         if (source?.CompositionTarget is not null)
             source.CompositionTarget.BackgroundColor = Colors.Transparent;
 
-        bool glass = DesktopLayerHelper.ApplyGlassChrome(_hwnd, _currentTint);
+        DesktopLayerHelper.ConfigureDesktopToolWindow(_hwnd);
+        _hasGlass = true;
         FenceFrame.SetResourceReference(
             Border.BackgroundProperty,
-            glass ? "Kin.SurfaceElevatedBrush" : "Kin.SurfaceFallbackBrush");
+            FrameBrush);
         DesktopLayerHelper.AttachToDesktopLayer(_hwnd);
         DesktopLayerHelper.RegisterSnapHandler(_hwnd, () => _getSiblingHwnds(this), OnSnapStateChanged);
     }
@@ -432,11 +463,26 @@ public partial class FenceWindow : Window
             DesktopLayerHelper.RefreshDesktopAttachment(_hwnd);
     }
 
+    public void SetOccluded(bool occluded)
+    {
+        if (_isOccluded == occluded) return;
+        _isOccluded = occluded;
+        if (occluded)
+        {
+            _hoverExpandTimer.Stop();
+            _hoverCollapseTimer.Stop();
+            _portalDebounce.Stop();
+        }
+        else if (_portalRefreshDeferred)
+        {
+            _portalRefreshDeferred = false;
+            RefreshItems();
+        }
+    }
+
     public void UpdateGlassTint(uint tintAbgr)
     {
         _currentTint = tintAbgr;
-        if (_hwnd != IntPtr.Zero)
-            DesktopLayerHelper.UpdateGlassTint(_hwnd, tintAbgr);
     }
 
     public void SetPeekMode(bool peeking)
@@ -499,12 +545,7 @@ public partial class FenceWindow : Window
         if (!DesktopLayerHelper.TryGetMonitorWorkAreaDips(_hwnd, out var wa))
             wa = SystemParameters.WorkArea;
 
-        FenceFrame.CornerRadius = Config.DockedSide switch
-        {
-            FenceDockSide.Left => new CornerRadius(0, 8, 8, 0),
-            FenceDockSide.Right => new CornerRadius(8, 0, 0, 8),
-            _ => new CornerRadius(8)
-        };
+        UpdateAppearance();
 
         if (!_lastSnapState.IsDragging)
         {
@@ -546,7 +587,11 @@ public partial class FenceWindow : Window
             Width = targetW;
             Height = Math.Max(MinExpandedHeight, Config.Height);
             Left = Config.DockedSide == FenceDockSide.Left ? wa.Left : (wa.Right - targetW);
+            RollUpGlyph.ClearValue(TextBlock.FontFamilyProperty);
             RollUpGlyph.Text = Config.DockedSide == FenceDockSide.Left ? "\u2039" : "\u203A";
+            RollUpBtn.ToolTip = Config.IsRolledUp && _isHoverExpanded
+                ? "Pin fence open (currently auto-rolls up)"
+                : "Collapse to side edge";
             SetResizeThumbsVisible(!Config.IsLocked, hideLeft: Config.DockedSide == FenceDockSide.Left, hideRight: Config.DockedSide == FenceDockSide.Right);
         }
         else if (!isExpanded)
@@ -554,7 +599,9 @@ public partial class FenceWindow : Window
             BodyHost.Visibility = Visibility.Collapsed;
             Width = Math.Max(MinExpandedWidth, Config.Width);
             Height = RolledUpHeight;
+            RollUpGlyph.ClearValue(TextBlock.FontFamilyProperty);
             RollUpGlyph.Text = "\u2304";
+            RollUpBtn.ToolTip = "Expand fence";
             SetResizeThumbsVisible(false);
         }
         else
@@ -562,7 +609,18 @@ public partial class FenceWindow : Window
             BodyHost.Visibility = Visibility.Visible;
             Width = Math.Max(MinExpandedWidth, Config.Width);
             Height = Math.Max(MinExpandedHeight, Config.Height);
-            RollUpGlyph.Text = "\u2303";
+            if (Config.IsRolledUp && _isHoverExpanded)
+            {
+                RollUpGlyph.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+                RollUpGlyph.Text = "\uE718";
+                RollUpBtn.ToolTip = "Pin fence open (currently auto-rolls up)";
+            }
+            else
+            {
+                RollUpGlyph.ClearValue(TextBlock.FontFamilyProperty);
+                RollUpGlyph.Text = "\u2303";
+                RollUpBtn.ToolTip = "Roll up fence (enable auto-roll)";
+            }
             SetResizeThumbsVisible(!Config.IsLocked);
         }
     }
@@ -709,50 +767,134 @@ public partial class FenceWindow : Window
 
     private void StartFenceDrag()
     {
-        if (Config.IsLocked) return;
+        if (Config.IsLocked || _hwnd == IntPtr.Zero) return;
+        if (!DesktopLayerHelper.GetCursorPosPhysical(out _dragStartCursorX, out _dragStartCursorY)) return;
+        if (!DesktopLayerHelper.GetWindowRectPhysical(_hwnd, out _dragStartRectPx)) return;
+
+        _isDraggingFence = true;
         _isDraggingOrResizing = true;
+        _dragMoved = false;
+        _lastMovedX = _dragStartRectPx.Left;
+        _lastMovedY = _dragStartRectPx.Top;
+        _lastSnapState = default;
         _hoverExpandTimer.Stop();
         _hoverCollapseTimer.Stop();
+        CaptureMouse();
+    }
+
+    private void OnWindowMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingFence || _hwnd == IntPtr.Zero) return;
+        if (Mouse.LeftButton != MouseButtonState.Pressed)
+        {
+            FinishFenceDrag();
+            return;
+        }
+        if (!DesktopLayerHelper.GetCursorPosPhysical(out int curX, out int curY)) return;
+
+        int dx = curX - _dragStartCursorX;
+        int dy = curY - _dragStartCursorY;
+        if (!_dragMoved && Math.Abs(dx) <= 2 && Math.Abs(dy) <= 2) return;
+        _dragMoved = true;
+
+        var rawRect = new DesktopLayerHelper.RECT
+        {
+            Left = _dragStartRectPx.Left + dx,
+            Top = _dragStartRectPx.Top + dy,
+            Right = _dragStartRectPx.Right + dx,
+            Bottom = _dragStartRectPx.Bottom + dy
+        };
+
+        bool bypassSnap = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
+        var (snapped, snapState) = DesktopLayerHelper.ComputeSnappedBounds(
+            _hwnd, rawRect, _getSiblingHwnds(this), bypassSnap);
+
+        if (snapped.Left != _lastMovedX || snapped.Top != _lastMovedY)
+        {
+            _lastMovedX = snapped.Left;
+            _lastMovedY = snapped.Top;
+            DesktopLayerHelper.MoveWindowPhysical(_hwnd, snapped.Left, snapped.Top, _isPeeking);
+        }
+
+        if (snapState != _lastSnapState)
+            OnSnapStateChanged(snapState);
+    }
+
+    private void OnWindowMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isDraggingFence) FinishFenceDrag();
+    }
+
+    private void OnWindowLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (_isDraggingFence) FinishFenceDrag();
+    }
+
+    private void FinishFenceDrag()
+    {
+        if (!_isDraggingFence) return;
+        _isDraggingFence = false;
+
         try
         {
-            _lastSnapState = default;
-            DragMove();
+            if (IsMouseCaptured) ReleaseMouseCapture();
 
-            if ((_lastSnapState.ScreenEdges & DesktopLayerHelper.SnapEdges.Left) != 0)
-                Config.DockedSide = FenceDockSide.Left;
-            else if ((_lastSnapState.ScreenEdges & DesktopLayerHelper.SnapEdges.Right) != 0)
-                Config.DockedSide = FenceDockSide.Right;
-            else
-                Config.DockedSide = FenceDockSide.None;
+            var finalSnap = _lastSnapState;
+            OnSnapStateChanged(new DesktopLayerHelper.SnapState(finalSnap.ScreenEdges, finalSnap.SiblingEdges, IsDragging: false));
 
-            DesktopLayerHelper.SnapEdges allEdges = _lastSnapState.ScreenEdges | _lastSnapState.SiblingEdges;
-            bool snappedX = (allEdges & (DesktopLayerHelper.SnapEdges.Left | DesktopLayerHelper.SnapEdges.Right)) != 0;
-            bool snappedY = (allEdges & (DesktopLayerHelper.SnapEdges.Top | DesktopLayerHelper.SnapEdges.Bottom)) != 0;
-
-            if (Config.DockedSide == FenceDockSide.None && _snapToGrid())
+            if (_dragMoved && _hwnd != IntPtr.Zero)
             {
-                int g = Math.Max(4, _gridSize());
-                if (!snappedX) Left = Math.Round(Left / g) * g;
-                if (!snappedY) Top = Math.Round(Top / g) * g;
-            }
+                if (DesktopLayerHelper.GetWindowRectPhysical(_hwnd, out var finalPx))
+                {
+                    var dips = DesktopLayerHelper.TransformRectFromDevice(
+                        _hwnd,
+                        new Int32Rect(finalPx.Left, finalPx.Top, finalPx.Right - finalPx.Left, finalPx.Bottom - finalPx.Top));
+                    Left = dips.Left;
+                    Top = dips.Top;
+                }
 
-            if (Config.DockedSide == FenceDockSide.None)
-            {
-                var (clampedLeft, clampedTop) = DesktopLayerHelper.ClampToVisibleDesktop(Left, Top, Width, Height);
-                Left = clampedLeft;
-                Top = clampedTop;
-            }
+                if ((finalSnap.ScreenEdges & DesktopLayerHelper.SnapEdges.Left) != 0)
+                    Config.DockedSide = FenceDockSide.Left;
+                else if ((finalSnap.ScreenEdges & DesktopLayerHelper.SnapEdges.Right) != 0)
+                    Config.DockedSide = FenceDockSide.Right;
+                else
+                    Config.DockedSide = FenceDockSide.None;
 
-            ApplyRollUpState();
-            Config.Left = Left;
-            Config.Top = Top;
-            _save();
-            DesktopLayerHelper.SendToDesktopBottom(_hwnd);
+                DesktopLayerHelper.SnapEdges allEdges = finalSnap.ScreenEdges | finalSnap.SiblingEdges;
+                bool snappedX = (allEdges & (DesktopLayerHelper.SnapEdges.Left | DesktopLayerHelper.SnapEdges.Right)) != 0;
+                bool snappedY = (allEdges & (DesktopLayerHelper.SnapEdges.Top | DesktopLayerHelper.SnapEdges.Bottom)) != 0;
+
+                if (Config.DockedSide == FenceDockSide.None && _snapToGrid())
+                {
+                    int g = Math.Max(4, _gridSize());
+                    if (!snappedX) Left = Math.Round(Left / g) * g;
+                    if (!snappedY) Top = Math.Round(Top / g) * g;
+                }
+
+                if (Config.DockedSide == FenceDockSide.None)
+                {
+                    var (clampedLeft, clampedTop) = DesktopLayerHelper.ClampToVisibleDesktop(Left, Top, Width, Height);
+                    Left = clampedLeft;
+                    Top = clampedTop;
+                }
+
+                ApplyRollUpState();
+                Config.Left = Left;
+                Config.Top = Top;
+                _save();
+                if (!_isPeeking) DesktopLayerHelper.SendToDesktopBottom(_hwnd);
+            }
         }
         catch { }
         finally
         {
             _isDraggingOrResizing = false;
+            _dragMoved = false;
+            if (Config.IsRolledUp && _isHoverExpanded)
+            {
+                _hoverCollapseTimer.Stop();
+                _hoverCollapseTimer.Start();
+            }
         }
     }
 
@@ -800,6 +942,7 @@ public partial class FenceWindow : Window
         if (_openRulesWindow is not null)
             AddMenuItem(menu, "Auto-Sort Rules…", _openRulesWindow);
 
+        AddAppearanceMenu(menu);
         var tabsSub = new MenuItem { Header = "Tabs" };
         var addBlankTab = new MenuItem { Header = "Add Blank Tab" };
         addBlankTab.Click += (_, _) => AddNewTab();
@@ -844,6 +987,44 @@ public partial class FenceWindow : Window
             tabsSub.Items.Add(closeItem);
         }
         menu.Items.Add(tabsSub);
+
+        if (!Config.IsLocked && _getMergeCandidates is not null)
+        {
+            var others = _getMergeCandidates(this);
+            if (others.Count > 0)
+            {
+                var matchSub = new MenuItem { Header = "Match Size With" };
+                foreach (var other in others)
+                {
+                    var capture = other;
+                    double targetW = Math.Max(MinExpandedWidth, capture.Config.Width);
+                    double targetH = Math.Max(MinExpandedHeight, capture.Config.Height);
+                    var item = new MenuItem { Header = $"{capture.Config.Title} ({Math.Round(targetW):0} × {Math.Round(targetH):0})" };
+                    item.Click += (_, _) =>
+                    {
+                        if (Config.IsRolledUp)
+                        {
+                            Config.IsRolledUp = false;
+                            _isHoverExpanded = false;
+                            ApplyRollUpState();
+                        }
+                        Width = targetW;
+                        Height = targetH;
+                        var (clampedLeft, clampedTop) = DesktopLayerHelper.ClampToVisibleDesktop(Left, Top, Width, Height);
+                        Left = clampedLeft;
+                        Top = clampedTop;
+                        Config.Width = Width;
+                        Config.Height = Height;
+                        Config.Left = Left;
+                        Config.Top = Top;
+                        _save();
+                        DesktopLayerHelper.SendToDesktopBottom(_hwnd);
+                    };
+                    matchSub.Items.Add(item);
+                }
+                menu.Items.Add(matchSub);
+            }
+        }
 
         menu.Items.Add(new Separator());
         AddMenuItem(menu, "Rename Fence", BeginRename);
@@ -996,8 +1177,7 @@ public partial class FenceWindow : Window
         _hoverCollapseTimer.Stop();
         _isHoverExpanded = true;
         ApplyRollUpState();
-        if (!IsMouseOver && !_isContextMenuOpen && !_isDraggingOrResizing && TitleEditBox.Visibility != Visibility.Visible)
-            _hoverCollapseTimer.Start();
+        _hoverCollapseTimer.Start();
     }
 
     private void OnTitleEditKeyDown(object sender, KeyEventArgs e)
@@ -1089,18 +1269,19 @@ public partial class FenceWindow : Window
     {
         _lastDragOverTick = Environment.TickCount64;
         _hoverExpandTimer.Stop();
-        _hoverCollapseTimer.Stop();
         if (Config.IsRolledUp && !_isHoverExpanded &&
             (e.Data.GetDataPresent(FenceTileDragFormat) || e.Data.GetDataPresent(DataFormats.FileDrop)))
         {
             _isHoverExpanded = true;
             ApplyRollUpState();
         }
+        if (Config.IsRolledUp && _isHoverExpanded && !_hoverCollapseTimer.IsEnabled)
+            _hoverCollapseTimer.Start();
     }
 
     private void OnFenceDragLeave(object sender, DragEventArgs e)
     {
-        if (Config.IsRolledUp && _isHoverExpanded && !IsCursorInsideWindowBounds())
+        if (Config.IsRolledUp && _isHoverExpanded && !DesktopLayerHelper.IsCursorOverWindow(_hwnd))
         {
             _lastDragOverTick = 0;
             _hoverCollapseTimer.Stop();
@@ -1111,7 +1292,6 @@ public partial class FenceWindow : Window
     private void OnBodyDragOver(object sender, DragEventArgs e)
     {
         _lastDragOverTick = Environment.TickCount64;
-        _hoverCollapseTimer.Stop();
 
         bool hasTile = e.Data.GetDataPresent(FenceTileDragFormat);
         bool hasFile = e.Data.GetDataPresent(DataFormats.FileDrop);
@@ -1120,6 +1300,8 @@ public partial class FenceWindow : Window
             _isHoverExpanded = true;
             ApplyRollUpState();
         }
+        if (Config.IsRolledUp && _isHoverExpanded && !_hoverCollapseTimer.IsEnabled)
+            _hoverCollapseTimer.Start();
 
         if (e.Data.GetData(FenceTileDragFormat) is FenceTileDragData drag)
         {
@@ -1490,14 +1672,58 @@ public partial class FenceWindow : Window
         }
     }
 
+    private void UpdateResizeHud(double width, double height, bool matchedW, bool matchedH, string? widthTitle, string? heightTitle)
+    {
+        ResizeDimensionsText.Text = $"{Math.Round(width):0} × {Math.Round(height):0}";
+
+        if (matchedW && matchedH)
+        {
+            ResizeMatchText.Text = string.Equals(widthTitle, heightTitle, StringComparison.Ordinal)
+                ? $"Matches \"{widthTitle}\""
+                : $"W = {widthTitle} · H = {heightTitle}";
+            ResizeMatchText.Visibility = Visibility.Visible;
+            ResizeHudBadge.SetResourceReference(Border.BorderBrushProperty, "Kin.AccentBrush");
+        }
+        else if (matchedW)
+        {
+            ResizeMatchText.Text = $"Width = {widthTitle}";
+            ResizeMatchText.Visibility = Visibility.Visible;
+            ResizeHudBadge.SetResourceReference(Border.BorderBrushProperty, "Kin.AccentBrush");
+        }
+        else if (matchedH)
+        {
+            ResizeMatchText.Text = $"Height = {heightTitle}";
+            ResizeMatchText.Visibility = Visibility.Visible;
+            ResizeHudBadge.SetResourceReference(Border.BorderBrushProperty, "Kin.AccentBrush");
+        }
+        else
+        {
+            ResizeMatchText.Visibility = Visibility.Collapsed;
+            ResizeHudBadge.SetResourceReference(Border.BorderBrushProperty, "Kin.SubtleBorderBrush");
+        }
+
+        ResizeHudBadge.Visibility = Visibility.Visible;
+        EdgeGlowLeft.Opacity = EdgeGlowRight.Opacity = matchedW ? 0.65 : 0;
+        EdgeGlowTop.Opacity = EdgeGlowBottom.Opacity = matchedH ? 0.65 : 0;
+    }
+
     private void OnEdgeResizeStarted(object sender, DragStartedEventArgs e)
     {
         if (Config.IsLocked) return;
         _activeResizeTag = (sender as FrameworkElement)?.Tag as string ?? "BR";
         _resizeStartCursor = DesktopLayerHelper.GetCursorPositionDips(_hwnd);
         _resizeStartRect = new Rect(Left, Top, Width, Height);
+        _matchedSiblingWidth = false;
+        _matchedSiblingHeight = false;
+        _resizeSiblings = _getMergeCandidates is null
+            ? []
+            : _getMergeCandidates(this)
+                .Where(w => w.IsVisible && !w.Config.IsRolledUp)
+                .Select(w => (w.Config.Title, Math.Max(MinExpandedWidth, w.Width), Math.Max(MinExpandedHeight, w.Height)))
+                .ToList();
         _isDraggingOrResizing = true;
         _hoverCollapseTimer.Stop();
+        UpdateResizeHud(Width, Height, false, false, null, null);
     }
 
     private void OnEdgeResizeDelta(object sender, DragDeltaEventArgs e)
@@ -1507,35 +1733,43 @@ public partial class FenceWindow : Window
         Point cursor = DesktopLayerHelper.GetCursorPositionDips(_hwnd);
         double dx = cursor.X - _resizeStartCursor.X;
         double dy = cursor.Y - _resizeStartCursor.Y;
+        bool bypassSnap = (Keyboard.Modifiers & ModifierKeys.Alt) != 0;
 
-        double left = _resizeStartRect.Left;
-        double top = _resizeStartRect.Top;
-        double right = _resizeStartRect.Right;
-        double bottom = _resizeStartRect.Bottom;
+        var result = DesktopLayerHelper.ComputeResizedBounds(
+            _resizeStartRect,
+            dx,
+            dy,
+            _activeResizeTag,
+            MinExpandedWidth,
+            MinExpandedHeight,
+            _resizeSiblings,
+            bypassSnap);
 
-        if (_activeResizeTag.Contains('L'))
-            left = Math.Min(right - MinExpandedWidth, _resizeStartRect.Left + dx);
-        if (_activeResizeTag.Contains('R'))
-            right = Math.Max(left + MinExpandedWidth, _resizeStartRect.Right + dx);
-        if (_activeResizeTag.Contains('T'))
-            top = Math.Min(bottom - MinExpandedHeight, _resizeStartRect.Top + dy);
-        if (_activeResizeTag.Contains('B'))
-            bottom = Math.Max(top + MinExpandedHeight, _resizeStartRect.Bottom + dy);
-
-        Left = left;
-        Top = top;
-        Width = Math.Max(MinExpandedWidth, right - left);
-        Height = Math.Max(MinExpandedHeight, bottom - top);
+        Left = result.Left;
+        Top = result.Top;
+        Width = result.Width;
+        Height = result.Height;
+        _matchedSiblingWidth = result.MatchedWidth;
+        _matchedSiblingHeight = result.MatchedHeight;
+        UpdateResizeHud(result.Width, result.Height, result.MatchedWidth, result.MatchedHeight, result.WidthMatchTitle, result.HeightMatchTitle);
     }
 
     private void OnEdgeResizeCompleted(object sender, DragCompletedEventArgs e)
     {
         _activeResizeTag = string.Empty;
         _isDraggingOrResizing = false;
+        ResizeHudBadge.Visibility = Visibility.Collapsed;
+        EdgeGlowLeft.Opacity = 0;
+        EdgeGlowRight.Opacity = 0;
+        EdgeGlowTop.Opacity = 0;
+        EdgeGlowBottom.Opacity = 0;
         if (Config.IsLocked) return;
 
-        bool snappedW = false;
-        bool snappedH = false;
+        bool snappedW = _matchedSiblingWidth;
+        bool snappedH = _matchedSiblingHeight;
+        _matchedSiblingWidth = false;
+        _matchedSiblingHeight = false;
+        _resizeSiblings = [];
         if (DesktopLayerHelper.TryGetMonitorWorkAreaDips(_hwnd, out var wa))
         {
             if (Math.Abs((Left + Width) - wa.Right) <= 16)
@@ -1567,5 +1801,10 @@ public partial class FenceWindow : Window
         Config.Height = Height;
         _save();
         DesktopLayerHelper.SendToDesktopBottom(_hwnd);
+        if (Config.IsRolledUp && _isHoverExpanded)
+        {
+            _hoverCollapseTimer.Stop();
+            _hoverCollapseTimer.Start();
+        }
     }
 }

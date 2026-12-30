@@ -83,10 +83,8 @@ public partial class LinkedDockWindow : Window
             _hwndSource.AddHook(WndProc);
         }
 
-        bool acrylic = DwmGlassHelper.ApplyAcrylicCapsuleChrome(Hwnd, useRoundedCorners: true, noActivate: true);
-        ShellBorder.SetResourceReference(
-            Border.BackgroundProperty,
-            acrylic ? "Kin.SurfaceBrush" : "Kin.SurfaceFallbackBrush");
+        DwmGlassHelper.ConfigureToolWindow(Hwnd, noActivate: true);
+        ShellBorder.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceBrush");
     }
 
     public bool PinCenter { get; set; }

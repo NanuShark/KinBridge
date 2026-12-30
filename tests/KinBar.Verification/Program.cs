@@ -365,6 +365,14 @@ internal static class Program
         var top = IslandLayout.Arrange([240, 250, 190], 0, 500, 10, 50, 12, true);
         Assert(top[1].Y == 72 && top[2].Y == 72, "Top dock wraps down");
         Assert(IslandLayout.Arrange([], 0, 500, 0, 50, 10, true).Length == 0, "Empty rail has no islands");
+
+        // Laptop native-screen fit checks: shift anchor / tighten gap instead of wrapping Clock onto row 2
+        var laptop1366 = IslandLayout.Signature([72, 260, 210, 290, 120, 160], 2, 6, 1354, 700, 52, 10, false);
+        Assert(laptop1366.All(s => s.Y == 700) && laptop1366[0].X >= 6 && laptop1366[^1].X + 160 <= 1360,
+            "1366px laptop Signature stays on one single row without wrapping Clock");
+        var laptop1280Tight = IslandLayout.Signature([72, 310, 220, 300, 120, 210], 2, 6, 1268, 700, 52, 10, false);
+        Assert(laptop1280Tight.All(s => s.Y == 700) && laptop1280Tight[0].X >= 6 && laptop1280Tight[^1].X + 210 <= 1274,
+            "1280px laptop Signature tightens gap to stay on one single row");
     }
 
     private static void VerifyMonitorClamping()
@@ -549,6 +557,7 @@ internal static class Program
         {
             Source = new Uri("pack://application:,,,/CoreKin.UI.Tokens;component/Themes/KinGlassStyles.xaml")
         });
+        if (Environment.GetEnvironmentVariable("KIN_STACK_PREVIEW") != null) VerifyNativeGlass(app);
         new ThemeManager().ApplyTheme(ThemePreset.FrostedObsidian, app.Resources);
         using var state = new KinBar.App.Services.CenterState(new KinBarConfig());
         using var media = new SmtcMediaService();
@@ -565,8 +574,13 @@ internal static class Program
         ledger.AiLocalAmounts["ZAR/" + costKey] = 42;
         Assert(AiSpending.Total(AiSpending.InCurrency(ledger, "ZAR", 20), today, today) == 42, "Rand entries stay fixed");
         var dashboard = new KinBar.App.Windows.AiDashboard(state, new StartMenuIndexService(new IconCacheService()), () => {});
-        dashboard.Measure(new Size(660, 746));
-        dashboard.Arrange(new Rect(0, 0, 660, 746));
+        Assert(dashboard.WindowStyle == WindowStyle.None && dashboard.AllowsTransparency &&
+               dashboard.Width <= 480 && dashboard.MaxHeight <= 540 &&
+               dashboard.FindName("ShellBorder") is KinBar.App.Windows.GlassFrame &&
+               dashboard.FindName("QuotaCards") is System.Windows.Controls.StackPanel,
+            "AiDashboard uses compact frameless layered GlassFrame window with visual QuotaCards");
+        dashboard.Measure(new Size(460, 520));
+        dashboard.Arrange(new Rect(0, 0, 460, 520));
         Assert(((System.Windows.Controls.Panel)dashboard.FindName("Rows")).Children.Count == 7, "Dashboard renders seven providers");
         var instant = DateTimeOffset.Now;
         var antigravity = ProviderQuotas.ParseAgy("""
@@ -750,6 +764,32 @@ internal static class Program
         var tabs = (System.Windows.Controls.Panel)card.FindName("Tabs");
         Assert(tabs.Children.Count == 2 && ((FrameworkElement)card.FindName("MediaPanel")).Visibility == Visibility.Collapsed,
             "Hub has Hub and Clips tabs and keeps standalone Media collapsed");
+        new ThemeManager { CardTabs = true, GlassOpacity = 22 }.ApplyTheme(ThemePreset.ClearGlass, card.Resources);
+        var commandStack = (GlassStack)card.FindName("CommandCards");
+        Assert(commandStack.Visibility == Visibility.Visible && commandStack.Selected == 0, "Hub opens at front of Command stack");
+        void LayoutCommand()
+        {
+            card.Measure(new Size(456, double.PositiveInfinity));
+            card.Arrange(new Rect(card.DesiredSize));
+            card.UpdateLayout();
+        }
+        LayoutCommand();
+        ((System.Windows.Controls.Button)tabs.Children[1]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Assert(commandStack.Selected == 1 && ((FrameworkElement)card.FindName("ClipboardPanel")).Visibility == Visibility.Visible,
+            "Clips comes to front in Center Command");
+        LayoutCommand();
+        Assert(System.Windows.Media.VisualTreeHelper.GetDrawing(commandStack)?.Bounds.Height > 40,
+            "Center Command draws a full sheet behind the selected tab");
+        foreach (int index in new[] { 0, 1, 0, 1 })
+        {
+            ((System.Windows.Controls.Button)tabs.Children[index]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            LayoutCommand();
+            Assert(commandStack.Selected == index && System.Windows.Media.VisualTreeHelper.GetDrawing(commandStack)?.Bounds.Height > 40,
+                $"Command stack remains drawn after switching to tab {index}");
+        }
+        CaptureStack(card, "command");
+        card.Resources["Kin.CardTabs"] = false;
+        Assert(commandStack.Visibility == Visibility.Collapsed, "Center Command respects pill preference");
         var alertsCard = new KinBar.App.HoverCards.CenterDeckCard(media, clips, state, () => {}, () => {}, () => {}, initialTab: "Alerts");
         Assert(((FrameworkElement)alertsCard.FindName("AlertsPanel")).Visibility == Visibility.Visible &&
             ((FrameworkElement)alertsCard.FindName("TabBar")).Visibility == Visibility.Collapsed,
@@ -981,6 +1021,25 @@ internal static class Program
             && sysMenu.FindName("PowerRestartBtn") != null
             && sysMenu.FindName("PowerShutdownBtn") != null,
             "Unified System & Power menu exposes KinBar and Windows PC power controls");
+        Assert(((FrameworkElement)sysMenu.FindName("AiMonitorBtn")).Visibility == Visibility.Collapsed,
+            "System & Power menu hides AI Monitor button when callback is null");
+        var sysMenuWithAi = new KinBar.App.HoverCards.SystemPowerMenuCard(() => { }, () => { }, () => { }, () => { }, () => { }, () => { }, openAiMonitor: () => { });
+        Assert(((FrameworkElement)sysMenuWithAi.FindName("AiMonitorBtn")).Visibility == Visibility.Visible,
+            "System & Power menu shows AI Monitor button when enabled");
+
+        // CenterDeckCard keeps AiPulseBar visible when AI is enabled even with zero active tools
+        var aiOnCfg = new KinBarConfig();
+        aiOnCfg.SetWidgetEnabled("ai", true);
+        using var aiOnState = new KinBar.App.Services.CenterState(aiOnCfg);
+        var deckAiOn = new KinBar.App.HoverCards.CenterDeckCard(verifyMedia, verifyClip, aiOnState, () => { }, () => { }, () => { }, initialTab: "Overview");
+        Assert(((FrameworkElement)deckAiOn.FindName("AiPulseBar")).Visibility == Visibility.Visible,
+            "CenterDeckCard keeps AiPulseBar visible while idle when AI Monitor is enabled");
+        var aiOffCfg = new KinBarConfig();
+        aiOffCfg.SetWidgetEnabled("ai", false);
+        using var aiOffState = new KinBar.App.Services.CenterState(aiOffCfg);
+        var deckAiOff = new KinBar.App.HoverCards.CenterDeckCard(verifyMedia, verifyClip, aiOffState, () => { }, () => { }, () => { }, initialTab: "Overview");
+        Assert(((FrameworkElement)deckAiOff.FindName("AiPulseBar")).Visibility == Visibility.Collapsed,
+            "CenterDeckCard hides AiPulseBar when AI Monitor is disabled");
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -1256,11 +1315,58 @@ internal static class Program
                 () => { },
                 _ => [],
                 _ => { });
+            Assert(fenceWin.AllowsTransparency, "FenceWindow uses layered transparency with no DWM corner ears");
             var fenceFrame = (FrameworkElement)fenceWin.FindName("FenceFrame");
             fenceFrame.Measure(new Size(316, 236));
             Assert(fenceWin.Width >= 200 && fenceWin.Height == 236 && fenceFrame.DesiredSize.Height > 0,
                 "FenceWindow instantiates and measures cleanly");
 
+            // Snapshot rotation & undo history (max 3 newest-first, identical save skipped)
+            string snapDir = Path.Combine(tempDir, "snaps");
+            var snapPersist = new KinDeck.App.Services.KinDeckPersistenceService(Path.Combine(snapDir, "fences.json"));
+            var s0 = new KinDeck.App.Models.KinDeckConfig { Fences = [new KinDeck.App.Models.FenceConfig { Title = "S0" }] };
+            snapPersist.Save(s0);
+            snapPersist.Save(new KinDeck.App.Models.KinDeckConfig { Fences = [new KinDeck.App.Models.FenceConfig { Title = "S1" }] });
+            snapPersist.Save(new KinDeck.App.Models.KinDeckConfig { Fences = [new KinDeck.App.Models.FenceConfig { Title = "S2" }] });
+            var s3 = new KinDeck.App.Models.KinDeckConfig { Fences = [new KinDeck.App.Models.FenceConfig { Title = "S3" }] };
+            snapPersist.Save(s3);
+            snapPersist.Save(s3);
+            var snapList = snapPersist.ListSnapshots();
+            Assert(snapList.Count == 3, $"KinDeck retains up to 3 layout snapshots ({snapList.Count})");
+            var u1 = snapPersist.RestoreSnapshot(1);
+            var u2 = snapPersist.RestoreSnapshot(1);
+            var u3 = snapPersist.RestoreSnapshot(1);
+            Assert(u1?.Fences[0].Title == "S2" && u2?.Fences[0].Title == "S1" && u3?.Fences[0].Title == "S0",
+                "Consecutive Undo restores snapshots newest-first (S2 -> S1 -> S0)");
+            Assert(snapPersist.ListSnapshots().Count == 0, "All snapshots consumed after 3 consecutive undos");
+
+            new ThemeManager { CardTabs = true, GlassOpacity = 22 }.ApplyTheme(ThemePreset.ClearGlass, fenceWin.Resources);
+            winCfg.Tabs.Add(new KinDeck.App.Models.FenceTabConfig { Title = "Launchers" });
+            fenceWin.SetAppearance(18, true, true);
+            var cards = (FrameworkElement)fenceWin.FindName("Cards");
+            var frame = (System.Windows.Controls.Border)fenceFrame;
+            Assert(cards.Visibility == Visibility.Collapsed && frame.CornerRadius.TopLeft == 18,
+                "Single-tab fence uses studio shape without a stack");
+            winCfg.Tabs.Add(new KinDeck.App.Models.FenceTabConfig { Title = "Software" });
+            fenceWin.ApplyRollUpState();
+            fenceFrame.Measure(new Size(316, 236));
+            Assert(cards.Visibility == Visibility.Visible, "Card Stack appears for multiple tabs");
+            fenceFrame.Arrange(new Rect(0, 0, 316, 236));
+            fenceFrame.UpdateLayout();
+            Assert(System.Windows.Media.VisualTreeHelper.GetDrawing(cards)?.Bounds.Height > 40,
+                "Fence draws the glass outline after arranging its headers");
+            CaptureStack(fenceFrame, "fence");
+            winCfg.ActiveTabIndex = 1;
+            fenceWin.ApplyRollUpState();
+            Assert(cards.Visibility == Visibility.Visible && winCfg.Tabs[winCfg.ActiveTabIndex].Title == "Software",
+                "Stack stays visible after switching to Software");
+            winCfg.RadiusOverride = 0;
+            winCfg.CardTabsOverride = false;
+            fenceWin.ApplyRollUpState();
+            Assert(cards.Visibility == Visibility.Collapsed && frame.CornerRadius.TopLeft == 0,
+                "Square and pill overrides take priority over Clear Glass");
+            winCfg.RadiusOverride = null;
+            winCfg.CardTabsOverride = null;
             winCfg.IsRolledUp = true;
             fenceWin.ApplyRollUpState();
             Assert(fenceWin.Height <= 42, $"FenceWindow collapses cleanly on roll-up ({fenceWin.Height})");
@@ -1269,12 +1375,217 @@ internal static class Program
             fenceWin.ApplyRollUpState();
             Assert(fenceWin.Height == 236, $"FenceWindow restores saved height on expand ({fenceWin.Height})");
 
+            for (int cycle = 0; cycle < 3; cycle++)
+            {
+                foreach (bool rolled in new[] { true, false })
+                {
+                    winCfg.IsRolledUp = rolled;
+                    fenceWin.ApplyRollUpState();
+                    fenceFrame.Measure(new Size(316, fenceWin.Height));
+                    fenceFrame.Arrange(new Rect(0, 0, 316, fenceWin.Height));
+                    fenceFrame.UpdateLayout();
+                }
+                Assert(System.Windows.Media.VisualTreeHelper.GetDrawing(cards)?.Bounds.Height > 40,
+                    $"Fence stack redraws after roll-up cycle {cycle + 1}");
+            }
+            CaptureStack(fenceFrame, "expanded");
             fenceWin.ForceClose();
+
+            // KinBridge power mode persistence & SystemPowerProfile checks
+            var powerNode = new KinBridge.KinBridgeNode("powertest", "Power Test", "1.0.2", baseDirectory: Path.Combine(tempDir, "power"));
+            var pm = new KinBridge.KinPowerModeState(true, false, true, true, true, DateTimeOffset.UtcNow);
+            powerNode.PublishPowerModeAsync(pm).GetAwaiter().GetResult();
+            var pmLoaded = powerNode.LoadPowerMode();
+            Assert(pmLoaded != null && pmLoaded.GamingModeForced && pmLoaded.LowRamMode && pmLoaded.LowRamExplicit,
+                "KinBridge power-mode.json round-trips cleanly");
+            Assert(KinBridge.SystemPowerProfile.GetTotalMemoryGb() > 0, "SystemPowerProfile detects system RAM");
+            Assert(KinBridge.SystemPowerProfile.IsBatterySaverActive(new(false, true, false, false, false, DateTimeOffset.UtcNow)) &&
+                   !KinBridge.SystemPowerProfile.IsBatterySaverActive(new(false, false, false, false, false, DateTimeOffset.UtcNow)),
+                "IsBatterySaverActive respects forced/auto settings");
+            Assert(KinBridge.SystemPowerProfile.IsLowRamActive(new(true, false, false, true, true, DateTimeOffset.UtcNow)) &&
+                   !KinBridge.SystemPowerProfile.IsLowRamActive(new(true, false, false, false, true, DateTimeOffset.UtcNow)),
+                "IsLowRamActive respects explicit override");
+            powerNode.Dispose();
+
+            // Telemetry interval & clipboard low-RAM cap checks
+            using var statusSvc = new SystemStatusService(Dispatcher.CurrentDispatcher);
+            statusSvc.SetInterval(TimeSpan.FromSeconds(5));
+            Assert(statusSvc.SampleInterval == TimeSpan.FromSeconds(5), "SystemStatusService updates sample interval");
+            using var clipCap = new ClipboardHistoryService();
+            for (int i = 0; i < 12; i++) clipCap.RecordText($"Clip entry {i}");
+            clipCap.SetMaxEntries(8);
+            Assert(clipCap.Entries.Count == 8 && clipCap.MaxEntryLimit == 8, "ClipboardHistoryService trims to low-RAM cap");
+
+            // Smooth fence snapping: true work.Top = 0 clamp & bypassSnap check
+            var aboveTop = new KinDeck.App.Services.DesktopLayerHelper.RECT { Left = 100, Top = -25, Right = 400, Bottom = 175 };
+            var (clampedTopRect, _) = KinDeck.App.Services.DesktopLayerHelper.ComputeSnappedBounds(IntPtr.Zero, aboveTop, [], bypassSnap: false);
+            Assert(clampedTopRect.Top == 0, $"Fence drag clamps cleanly to true monitor top ({clampedTopRect.Top})");
+            var altRect = new KinDeck.App.Services.DesktopLayerHelper.RECT { Left = 4, Top = 4, Right = 304, Bottom = 204 };
+            var (unsnappedRect, unsnappedState) = KinDeck.App.Services.DesktopLayerHelper.ComputeSnappedBounds(IntPtr.Zero, altRect, [], bypassSnap: true);
+            Assert(unsnappedRect.Left == 4 && unsnappedRect.Top == 4 && unsnappedState.ScreenEdges == KinDeck.App.Services.DesktopLayerHelper.SnapEdges.None,
+                "Alt bypass disables fence magnetic snapping");
+
+            // KinDeck resize measurement & sibling size-matching checks
+            var resizeSiblings = new List<(string Title, double Width, double Height)> { ("Quick Launch", 340, 260) };
+            var startBounds = new Rect(100, 100, 300, 220);
+            var matched = KinDeck.App.Services.DesktopLayerHelper.ComputeResizedBounds(
+                startBounds, dx: 35, dy: 44, resizeTag: "BR", minWidth: 200, minHeight: 120,
+                siblings: resizeSiblings, bypassSnap: false);
+            Assert(matched.MatchedWidth && matched.MatchedHeight && matched.Width == 340 && matched.Height == 260 &&
+                   matched.WidthMatchTitle == "Quick Launch" && matched.HeightMatchTitle == "Quick Launch",
+                $"Fence resize snaps width/height to sibling within 8 DIPs ({matched.Width}x{matched.Height})");
+            var bypassed = KinDeck.App.Services.DesktopLayerHelper.ComputeResizedBounds(
+                startBounds, dx: 35, dy: 44, resizeTag: "BR", minWidth: 200, minHeight: 120,
+                siblings: resizeSiblings, bypassSnap: true);
+            Assert(!bypassed.MatchedWidth && !bypassed.MatchedHeight && bypassed.Width == 335 && bypassed.Height == 264,
+                $"Alt bypass disables fence resize sibling matching ({bypassed.Width}x{bypassed.Height})");
+            var floored = KinDeck.App.Services.DesktopLayerHelper.ComputeResizedBounds(
+                startBounds, dx: -250, dy: -200, resizeTag: "BR", minWidth: 200, minHeight: 120,
+                siblings: resizeSiblings, bypassSnap: false);
+            Assert(floored.Width == 200 && floored.Height == 120,
+                $"Fence resize enforces minimum dimensions ({floored.Width}x{floored.Height})");
+
+            // AI pill default OFF + Schema v2 -> v3 migration check
+            var freshAiCfg = LayoutPersistenceService.CreateDefaultConfig();
+            Assert(freshAiCfg.SchemaVersion == 3 && !freshAiCfg.IsWidgetEnabled("ai"),
+                $"Fresh config defaults AI pill OFF at SchemaVersion 3 (v{freshAiCfg.SchemaVersion}, ai={freshAiCfg.IsWidgetEnabled("ai")})");
+            string aiMigratePath = Path.Combine(tempDir, "ai-migrate-config.json");
+            File.WriteAllText(aiMigratePath, "{\"SchemaVersion\":2,\"HasImportedWindowsTaskbar\":true,\"EnabledWidgets\":{\"ai\":true,\"clock\":true}}");
+            var aiSvc = new LayoutPersistenceService(aiMigratePath);
+            var migratedAi = aiSvc.Load();
+            Assert(migratedAi.SchemaVersion == 3 && !migratedAi.IsWidgetEnabled("ai"),
+                "Schema v2 -> v3 migration disables AI pill by default");
+            migratedAi.SetWidgetEnabled("ai", true);
+            aiSvc.Save(migratedAi);
+            var persistedAi = aiSvc.Load();
+            Assert(persistedAi.IsWidgetEnabled("ai"),
+                "AI pill toggle persists ON after Schema v3 migration");
         }
         finally
         {
             try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
         }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetWindowRgnBox(IntPtr hwnd, out KinBar.Core.Interop.NativeMethods.RECT rect);
+
+    private static void VerifyNativeGlass(Application app)
+    {
+        var oldMode = app.ShutdownMode;
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        new ThemeManager { StudioRadius = 24, GlassOpacity = 22 }.ApplyTheme(ThemePreset.ClearGlass, app.Resources);
+        var window = new KinBar.App.Windows.CapsuleWindow("test", "Glass test",
+            new System.Windows.Controls.Border { Width = 180 }) { Left = -30000, Top = -30000 };
+        try
+        {
+            window.Show();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var frame = (FrameworkElement)window.FindName("ShellBorder");
+            var region = GetWindowRgnBox(window.Hwnd, out _);
+            Assert(window.AllowsTransparency && region == 0,
+                $"Layered KinBar capsule uses per-pixel alpha without a native region ({region})");
+            Assert(((System.Windows.Controls.Border)frame).CornerRadius.TopLeft == 24,
+                "Clear Glass KinBar applies StudioRadius 24");
+            CaptureStack(frame, "kinbar");
+            window.Hide();
+            window.Show();
+            window.MovePhysical(-29000, -29000);
+            typeof(KinBar.App.Windows.GlassFrame)
+                .GetMethod("UpdateTint", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(frame, [window.Hwnd, 0x10101B2Bu]);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert(GetWindowRgnBox(window.Hwnd, out _) == 0, "Layered KinBar stays free of native clipping after docking and retinting");
+
+            var hover = new KinBar.App.Windows.HoverDeckWindow(nativePreview: false, layered: true)
+            {
+                SizeToContent = SizeToContent.Manual, Width = 490, Height = 510,
+                Opacity = 0, Left = -30000, Top = -30000
+            };
+            try
+            {
+                hover.Show();
+                hover.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert(hover.AllowsTransparency && GetWindowRgnBox(hover.Hwnd, out _) == 0,
+                    "Layered Prism/hover host uses per-pixel alpha without a native region");
+                hover.Hide();
+                hover.Height = 370;
+                hover.Show();
+                hover.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                Assert(hover.AllowsTransparency && GetWindowRgnBox(hover.Hwnd, out _) == 0,
+                    "Layered Prism/hover host stays free of native region after reopening and resizing");
+            }
+            finally { hover.Close(); }
+
+            var previewDeck = new KinBar.App.Windows.HoverDeckWindow(nativePreview: true, layered: false);
+            try
+            {
+                var cardBorder = (System.Windows.Controls.Border)previewDeck.FindName("CardBorder");
+                Assert(cardBorder.CornerRadius.TopLeft == 8,
+                    "Native thumbnail preview host matches Windows 11 8px corner radius");
+            }
+            finally { previewDeck.Close(); }
+
+            // Right-side tilted HoverDeckWindow with WallpaperEdges enabled must not throw PointToScreen exception
+            // and must auto-resize cleanly when async content expands inside Viewport2DVisual3D
+            new ThemeManager { WallpaperEdges = true, GlassOpacity = 35 }.ApplyTheme(ThemePreset.RoseQuartz, app.Resources);
+            var tiltedDeck = new KinBar.App.Windows.HoverDeckWindow(nativePreview: false, usePanelTilt: () => true, layered: true);
+            try
+            {
+                var rightAnchor = new KinBar.Core.Interop.NativeMethods.RECT { Left = 1500, Top = 1020, Right = 1700, Bottom = 1070 };
+                var dynamicContent = new System.Windows.Controls.StackPanel { Width = 180 };
+                dynamicContent.Children.Add(new System.Windows.Controls.Border { Height = 40 });
+                bool tiltOk = true;
+                double initialH = 0;
+                double expandedH = 0;
+                double popoverRadius = 99;
+                try
+                {
+                    tiltedDeck.ShowCard(dynamicContent, rightAnchor, DockEdge.Bottom);
+                    tiltedDeck.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    initialH = tiltedDeck.ActualHeight;
+                    popoverRadius = ((System.Windows.Controls.Border)tiltedDeck.FindName("CardBorder")).CornerRadius.TopLeft;
+                    for (int r = 0; r < 5; r++)
+                        dynamicContent.Children.Add(new System.Windows.Controls.Border { Height = 32 });
+                    tiltedDeck.UpdateLayout();
+                    tiltedDeck.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    expandedH = tiltedDeck.ActualHeight;
+                }
+                catch (Exception ex)
+                {
+                    tiltOk = false;
+                    Console.WriteLine($"  [ERR] Tilted HoverDeck exception: {ex.Message}");
+                }
+                Assert(tiltOk && tiltedDeck.IsVisible,
+                    "Tilted layered HoverDeck renders cleanly with WallpaperEdges on right-side pill");
+                Assert(tiltOk && expandedH >= initialH + 120,
+                    $"Tilted HoverDeck auto-resizes with async content ({initialH:0} -> {expandedH:0})");
+                Assert(tiltOk && popoverRadius <= 16,
+                    $"Compact layered popover caps corner radius at 16px ({popoverRadius:0})");
+            }
+            finally { tiltedDeck.Close(); }
+            app.Resources["Kin.CapsuleCornerRadius"] = new CornerRadius(0);
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert(((System.Windows.Controls.Border)frame).CornerRadius.TopLeft == 0,
+                "Square KinBar applies zero corner radius");
+        }
+        finally
+        {
+            window.Close();
+            app.ShutdownMode = oldMode;
+        }
+    }
+
+    private static void CaptureStack(FrameworkElement element, string name)
+    {
+        if (Environment.GetEnvironmentVariable("KIN_STACK_PREVIEW") is not { } folder) return;
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        encoder.Save(file);
     }
 
     private static void Assert(bool condition, string message)

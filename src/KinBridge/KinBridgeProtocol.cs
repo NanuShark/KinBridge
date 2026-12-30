@@ -4,18 +4,22 @@ public static class KinBridgeAppIds
 {
     public const string KinBar = "kinbar";
     public const string KinDeck = "kindeck";
+    public const string KinPulse = "kinpulse";
 }
 
 public static class KinBridgeTopics
 {
     public const string ThemeSync = "theme.sync";
+    public const string PowerModeSync = "power.sync";
     public const string FencesToggle = "fences.toggle";
     public const string FencesShow = "fences.show";
     public const string FencesHide = "fences.hide";
     public const string FencesCreate = "fences.create";
     public const string FencesAddItem = "fences.addItem";
     public const string FencesState = "fences.state";
+    public const string PulseToggle = "pulse.toggle";
     public const string RequestExit = "app.exit";
+    public const string ShowWindow = "app.show";
     public const string Ping = "bridge.ping";
 }
 
@@ -46,7 +50,17 @@ public sealed record KinSharedThemeState(
     string UpdatedByApp,
     DateTimeOffset UpdatedUtc,
     int? CornerRadius = null,
-    string? ColorMatchMode = null);
+    string? ColorMatchMode = null,
+    int? FenceRadius = null,
+    bool CardTabs = false);
+
+public sealed record KinPowerModeState(
+    bool BatterySaverAuto,
+    bool BatterySaverForced,
+    bool GamingModeForced,
+    bool LowRamMode,
+    bool LowRamExplicit,
+    DateTimeOffset UpdatedUtc);
 
 public sealed record KinFencesStatePayload(
     int FenceCount,

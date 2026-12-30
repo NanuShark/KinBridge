@@ -17,7 +17,8 @@ public sealed class ThemeManager
         ThemePreset.MidnightEmber,
         ThemePreset.EmeraldCanopy,
         ThemePreset.RoseQuartz,
-        ThemePreset.SolarDaylight
+        ThemePreset.SolarDaylight,
+        ThemePreset.ClearGlass
     ];
 
     public static bool IsLivingGlass(ThemePreset preset) => preset is
@@ -25,7 +26,7 @@ public sealed class ThemeManager
         ThemePreset.MidnightEmber or
         ThemePreset.EmeraldCanopy or
         ThemePreset.RoseQuartz or
-        ThemePreset.SolarDaylight;
+        ThemePreset.SolarDaylight or ThemePreset.ClearGlass;
 
     public ThemePreset CurrentPreset { get; private set; } = ThemePreset.FrostedObsidian;
     public ThemeTokens CurrentTokens { get; private set; } = BuildFrostedObsidian();
@@ -39,6 +40,7 @@ public sealed class ThemeManager
     public bool? ClockSecondsOverride { get; set; }
     public bool? LiveStatusDotsOverride { get; set; }
 
+    public bool CardTabs { get; set; }
     public int? StudioRadius { get; set; }
     public int GlassOpacity { get; set; } = 8;
     public bool WallpaperEdges { get; set; } = true;
@@ -106,6 +108,10 @@ public sealed class ThemeManager
 
     public ThemeTokens BuildTokens(ThemePreset preset) => preset switch
     {
+        ThemePreset.ClearGlass => BuildCuratedGlass(
+            ThemePreset.ClearGlass, "Clear Glass", "Clear", "Smoked glass with silver edges.",
+            Color.FromRgb(202, 231, 255), Color.FromRgb(15, 33, 52),
+            Color.FromArgb(234, 255, 255, 255), Color.FromArgb(110, 212, 235, 255), false),
         ThemePreset.PremiumGlass => BuildPremiumGlass(),
         ThemePreset.MidnightEmber => BuildCuratedGlass(
             ThemePreset.MidnightEmber,
@@ -239,6 +245,8 @@ public sealed class ThemeManager
     {
         bool glass = IsLivingGlass(tokens.Preset);
         target["Kin.LivingGlass"] = glass;
+        target["Kin.CardTabs"] = CardTabs;
+        target["Kin.ClearGlass"] = tokens.Preset == ThemePreset.ClearGlass;
         target["Kin.WallpaperEdges"] = glass && WallpaperEdges;
         target["Kin.ReactiveLight"] = glass && ReactiveLight;
         target["Kin.DockRadius"] = new CornerRadius(tokens.DockCornerRadius);
@@ -277,6 +285,8 @@ public sealed class ThemeManager
             dirRim.GradientStops.Add(new GradientStop(Color.FromArgb(0x30, tokens.AccentColor.R, tokens.AccentColor.G, tokens.AccentColor.B), 1.0));
         }
         target["Kin.DirectionalRimBrush"] = Freeze(dirRim);
+        target["Kin.BarRimBrush"] = tokens.Preset == ThemePreset.ClearGlass
+            ? Brushes.Transparent : target["Kin.DirectionalRimBrush"];
 
         var tileFill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
         if (light)

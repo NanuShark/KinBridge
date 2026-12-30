@@ -12,9 +12,8 @@ namespace KinBar.App.Coordination;
 /// </summary>
 public sealed class HoverFlyoutController : IDisposable
 {
-    // Real DWM Acrylic deck (default), optional ±10° layered tilted deck, and non-layered live preview deck.
+    // Real DWM Acrylic deck (default) and non-layered live preview deck.
     private readonly HoverDeckWindow _acrylic;
-    private readonly HoverDeckWindow _tilted;
     private readonly HoverDeckWindow _preview;
     private HoverDeckWindow _deckWindow;
     private readonly DispatcherTimer _openTimer;
@@ -59,8 +58,7 @@ public sealed class HoverFlyoutController : IDisposable
         _usePanelTilt = usePanelTilt ?? (() => false);
         _hoverPreviewsEnabled = hoverPreviewsEnabled ?? (() => true);
         _log = log;
-        _acrylic = new HoverDeckWindow(nativePreview: false, usePanelTilt: _usePanelTilt, layered: false);
-        _tilted = new HoverDeckWindow(nativePreview: false, usePanelTilt: _usePanelTilt, layered: true);
+        _acrylic = new HoverDeckWindow(nativePreview: false, usePanelTilt: _usePanelTilt, layered: true);
         _preview = new HoverDeckWindow(nativePreview: true, usePanelTilt: _usePanelTilt, layered: false);
 
         // 260ms intentional dwell with stillness gate (65ms rapid scrub when a hover card is already visible).
@@ -110,7 +108,6 @@ public sealed class HoverFlyoutController : IDisposable
 
         _deckWindow = _acrylic;
         AttachPointerEvents(_acrylic);
-        AttachPointerEvents(_tilted);
         AttachPointerEvents(_preview);
     }
 
@@ -290,15 +287,26 @@ public sealed class HoverFlyoutController : IDisposable
 
         try
         {
-            Point tl = _pendingAnchor.PointToScreen(new Point(0, 0));
-            Point br = _pendingAnchor.PointToScreen(new Point(_pendingAnchor.ActualWidth, _pendingAnchor.ActualHeight));
-            var rect = new NativeMethods.RECT
+            NativeMethods.RECT rect;
+            try
             {
-                Left = (int)Math.Round(tl.X),
-                Top = (int)Math.Round(tl.Y),
-                Right = (int)Math.Round(br.X),
-                Bottom = (int)Math.Round(br.Y)
-            };
+                Point tl = _pendingAnchor.PointToScreen(new Point(0, 0));
+                Point br = _pendingAnchor.PointToScreen(new Point(_pendingAnchor.ActualWidth, _pendingAnchor.ActualHeight));
+                rect = new NativeMethods.RECT
+                {
+                    Left = (int)Math.Round(tl.X),
+                    Top = (int)Math.Round(tl.Y),
+                    Right = (int)Math.Round(br.X),
+                    Bottom = (int)Math.Round(br.Y)
+                };
+            }
+            catch (InvalidOperationException)
+            {
+                var owner = Window.GetWindow(_pendingAnchor);
+                IntPtr ownerHwnd = owner is not null ? new System.Windows.Interop.WindowInteropHelper(owner).Handle : IntPtr.Zero;
+                if (ownerHwnd == IntPtr.Zero || !NativeMethods.GetWindowRect(ownerHwnd, out rect))
+                    return;
+            }
 
             SelectAnchor(_isPinnedOpen ? _pendingAnchor : null);
             _activeKey = _pendingKey;
@@ -343,7 +351,6 @@ public sealed class HoverFlyoutController : IDisposable
         _closeTimer.Stop();
         StopOutsideWatcher();
         _acrylic.Close();
-        _tilted.Close();
         _preview.Close();
     }
 }

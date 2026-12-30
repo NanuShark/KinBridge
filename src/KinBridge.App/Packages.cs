@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 
 namespace KinBridge.Manager;
@@ -9,7 +11,7 @@ namespace KinBridge.Manager;
 internal sealed class Packages(string source, string root, string programs)
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    internal static readonly string[] Names = ["KinBar", "KinDeck"];
+    internal static readonly string[] Names = ["KinBar", "KinDeck", "KinPulse"];
     private readonly Dictionary<string, (DateTime WriteUtc, string TargetPath)> _shortcutCache = new(StringComparer.OrdinalIgnoreCase);
     private static string Exe(string name) => name + ".App.exe";
     private string Installer(string name) => Path.Combine(source, name + "-Setup.exe");
@@ -20,9 +22,18 @@ internal sealed class Packages(string source, string root, string programs)
         var info = FileVersionInfo.GetVersionInfo(Installer(name));
         return info.ProductName?.Trim() == name && Version.TryParse(info.FileVersion?.Trim(), out var version) ? version : null;
     }
-    private string Folder(string name) => Path.Combine(root, name, "KinBridge");
+    private const string UnifiedMarker = ".corekin-install";
+    private const string LegacyManagedMarker = ".kinbridge-install";
+    private const string LegacyStandaloneMarker = ".standalone-install";
+
+    private string UnifiedFolder(string name) => Path.Combine(root, name);
+    private string LegacyManagedFolder(string name) => Path.Combine(root, name, "KinBridge");
     private string Link(string name) => Path.Combine(programs, name + ".lnk");
-    private const string Marker = ".kinbridge-install";
+
+    private static bool HasInstallMarker(string folder) =>
+        File.Exists(Path.Combine(folder, UnifiedMarker)) ||
+        File.Exists(Path.Combine(folder, LegacyManagedMarker)) ||
+        File.Exists(Path.Combine(folder, LegacyStandaloneMarker));
 
     private static Version? VersionAt(string folder, string name)
     {
@@ -68,7 +79,16 @@ internal sealed class Packages(string source, string root, string programs)
 
     private string? InstalledFolder(string name)
     {
-        if (File.Exists(Path.Combine(Folder(name), Marker))) return Folder(name);
+        string unified = UnifiedFolder(name);
+        if (File.Exists(Path.Combine(unified, Exe(name))) &&
+            (HasInstallMarker(unified) || File.Exists(Path.Combine(unified, "unins000.exe"))))
+            return unified;
+
+        string legacy = LegacyManagedFolder(name);
+        if (File.Exists(Path.Combine(legacy, LegacyManagedMarker)) &&
+            File.Exists(Path.Combine(legacy, Exe(name))))
+            return legacy;
+
         string? path = TryReadShortcutTarget(Link(name));
         if (string.IsNullOrEmpty(path) ||
             !Path.GetFileName(path).Equals(Exe(name), StringComparison.OrdinalIgnoreCase) ||
@@ -131,26 +151,78 @@ internal sealed class Packages(string source, string root, string programs)
         }
     }
 
-    internal bool IsManaged(string name) =>
-        string.Equals(InstalledFolder(name), Folder(name), StringComparison.OrdinalIgnoreCase);
-
-    internal void RunVerifiedSetup(string installerPath, string name) =>
-        RunSetup(installerPath, name, false);
-
-    internal object Status(string name, KinBridgePeerInfo? peer, AppReleaseStatus? online = null, int? pingMs = null, bool? pingOk = null)
+    internal bool IsManaged(string name)
     {
-        var folder = InstalledFolder(name);
-        bool managed = string.Equals(folder, Folder(name), StringComparison.OrdinalIgnoreCase);
-        var installed = folder == null ? null : VersionAt(folder, name);
-        var available = PackageVersion(name);
+        string? folder = InstalledFolder(name);
+        if (folder == null) return false;
+        return string.Equals(folder, UnifiedFolder(name), StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(folder, LegacyManagedFolder(name), StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static void StopKinPulseSensorDaemon()
+    {
+        try
+        {
+            using (var client = new NamedPipeClientStream(".", "CoreKin.KinPulse.SensorV1", PipeDirection.InOut))
+            {
+                client.Connect(120);
+                using var writer = new StreamWriter(client, new UTF8Encoding(false), 64, leaveOpen: true) { AutoFlush = true };
+                writer.WriteLine("EXIT");
+            }
+
+            for (int i = 0; i < 15; i++)
+            {
+                Thread.Sleep(100);
+                try
+                {
+                    using var probe = new NamedPipeClientStream(".", "CoreKin.KinPulse.SensorV1", PipeDirection.InOut);
+                    probe.Connect(40);
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        }
+        catch { }
+    }
+
+    internal void RunVerifiedSetup(string installerPath, string name)
+    {
+        if (name.Equals("KinPulse", StringComparison.OrdinalIgnoreCase))
+            StopKinPulseSensorDaemon();
+        RunSetup(installerPath, name, false);
+    }
+
+    private static bool HasBundleUpdate(string name, string? folder, Version? installed, Version? available)
+    {
         // Early KinDeck builds inherited KinBar product metadata before independent versioning.
         bool legacyDeck = name == "KinDeck" && folder != null && installed == new Version(0, 5, 2, 0)
             && FileVersionInfo.GetVersionInfo(Path.Combine(folder, "KinDeck.App.dll")).ProductName == "KinBar";
-        bool localUpdate = installed != null && available != null && (available > installed || legacyDeck || (managed && !File.Exists(Path.Combine(folder!, "unins000.exe"))));
+        return installed != null && available != null && (available > installed || legacyDeck || !File.Exists(Path.Combine(folder!, "unins000.exe")));
+    }
+
+    internal bool CanUpdateManaged(string name)
+    {
+        string? folder = InstalledFolder(name);
+        return folder != null && HasBundleUpdate(name, folder, VersionAt(folder, name), PackageVersion(name));
+    }
+
+    internal object Status(string name, KinBridgePeerInfo? peer, AppReleaseStatus? online = null, int? pingMs = null, bool? pingOk = null, bool? startupOverride = null)
+    {
+        var folder = InstalledFolder(name);
+        bool managed = folder != null && (
+            string.Equals(folder, UnifiedFolder(name), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(folder, LegacyManagedFolder(name), StringComparison.OrdinalIgnoreCase));
+        var installed = folder == null ? null : VersionAt(folder, name);
+        var available = PackageVersion(name);
+        bool localUpdate = installed != null && HasBundleUpdate(name, folder, installed, available);
+        bool hasOnline = online?.IsUpdateAvailable == true && online.Asset != null && installed != null;
+        bool preferOnline = hasOnline && (available == null || (online!.LatestVersion != null && online.LatestVersion > available));
         return new
         {
             name, running = peer != null, installed = installed != null, managed,
-            startup = installed != null && IsStartupEnabled(name),
+            startup = installed != null && (startupOverride ?? IsStartupEnabled(name)),
             version = peer?.Version ?? installed?.ToString(3) ?? available?.ToString(3),
             package = available?.ToString(3),
             update = localUpdate,
@@ -158,7 +230,9 @@ internal sealed class Packages(string source, string root, string programs)
             onlineTag = online?.Tag,
             onlineUpdate = online?.IsUpdateAvailable == true,
             onlineFromSuite = online?.FromSuiteRelease == true,
-            canDownloadOnline = online?.IsUpdateAvailable == true && online.Asset != null && installed != null && !managed,
+            onlineNotes = online?.ReleaseNotes,
+            canDownloadOnline = hasOnline,
+            preferOnline,
             pid = peer?.Pid,
             pipe = peer?.PipeName,
             pingMs,
@@ -175,19 +249,21 @@ internal sealed class Packages(string source, string root, string programs)
         });
     }
 
+    private static string? ReadInstallMarker(string path)
+    {
+        foreach (string marker in new[] { UnifiedMarker, LegacyManagedMarker, LegacyStandaloneMarker })
+        {
+            string file = Path.Combine(path, marker);
+            if (File.Exists(file)) return File.ReadAllText(file).Trim();
+        }
+        return null;
+    }
+
     private static void CheckOwned(string path, string name)
     {
         if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint) ||
-            File.ReadAllText(Path.Combine(path, Marker)) != name)
-            throw new IOException("This folder is not managed by KinBridge.");
-    }
-
-    private void CheckLink(string name)
-    {
-        string? target = TryReadShortcutTarget(Link(name));
-        if (!string.IsNullOrEmpty(target) && !string.Equals(target,
-            Path.Combine(Folder(name), Exe(name)), StringComparison.OrdinalIgnoreCase))
-            throw new IOException("A standalone installation already owns this Start shortcut. It was left unchanged.");
+            ReadInstallMarker(path) != name)
+            throw new IOException($"This folder is not a recognised {name} installation.");
     }
 
     private static void RunSetup(string file, string name, bool removing)
@@ -207,16 +283,18 @@ internal sealed class Packages(string source, string root, string programs)
 
     internal bool CanAutoUpdate(string name)
     {
-        var installed = VersionAt(Folder(name), name);
+        string? folder = InstalledFolder(name);
+        if (folder == null || !HasInstallMarker(folder)) return false;
+        var installed = VersionAt(folder, name);
         var available = PackageVersion(name);
-        return File.Exists(Path.Combine(Folder(name), Marker)) &&
-            installed != null && available != null && available > installed;
+        return installed != null && available != null && available > installed;
     }
 
-    internal void UpdateManaged(string name)
+    internal void UpdateManaged(string name, bool manual = false)
     {
-        if (!CanAutoUpdate(name)) return;
-        CheckOwned(Folder(name), name);
+        if (!(manual ? CanUpdateManaged(name) : CanAutoUpdate(name))) return;
+        string? folder = InstalledFolder(name);
+        if (folder != null && HasInstallMarker(folder)) CheckOwned(folder, name);
         var expected = PackageVersion(name)!;
         string installerPath = Installer(name);
         string sigPath = installerPath + ".sig";
@@ -230,13 +308,12 @@ internal sealed class Packages(string source, string root, string programs)
     internal void Install(string name)
     {
         var expected = PackageVersion(name) ?? throw new IOException($"No installer found for {name}.");
-        var folder = Folder(name);
-        CheckLink(name);
-        if (Directory.Exists(folder)) CheckOwned(folder, name);
+        if (name.Equals("KinPulse", StringComparison.OrdinalIgnoreCase))
+            StopKinPulseSensorDaemon();
         RunSetup(Installer(name), name, false);
-        CheckOwned(folder, name);
-        if (VersionAt(folder, name) != expected || !File.Exists(Path.Combine(folder, "unins000.exe")) ||
-            !File.Exists(Link(name)))
+        string? installed = InstalledFolder(name);
+        if (installed == null || VersionAt(installed, name) != expected ||
+            !File.Exists(Path.Combine(installed, "unins000.exe")) || !File.Exists(Link(name)))
             throw new IOException($"Windows could not confirm the {name} installation.");
     }
 
@@ -244,15 +321,12 @@ internal sealed class Packages(string source, string root, string programs)
     {
         if (!Names.Contains(name)) throw new ArgumentException(nameof(name));
         string folder = InstalledFolder(name) ?? throw new IOException($"{name} is not installed.");
-        bool managed = string.Equals(folder, Folder(name), StringComparison.OrdinalIgnoreCase);
-        if (managed)
-        {
-            CheckOwned(folder, name);
-            CheckLink(name);
-        }
+        if (HasInstallMarker(folder)) CheckOwned(folder, name);
         string exe = Path.Combine(folder, "unins000.exe");
         if (!File.Exists(exe))
             throw new IOException($"No Windows uninstaller found for {name}. Update it in Updates first or remove it from Settings → Apps.");
+        if (name.Equals("KinPulse", StringComparison.OrdinalIgnoreCase))
+            StopKinPulseSensorDaemon();
         RunSetup(exe, name, true);
         if (File.Exists(Path.Combine(folder, Exe(name))))
             throw new IOException($"Close {name} before removing it.");

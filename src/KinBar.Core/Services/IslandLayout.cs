@@ -25,10 +25,47 @@ public static class IslandLayout
             return Arrange(widths, left, available, railY, height, gap, top);
 
         var slots = new Slot[widths.Count];
-        int anchorX = left + (available - widths[center]) / 2;
-        slots[center] = new Slot(anchorX, railY);
+        int sumWidths = widths.Sum();
+        int gapCount = Math.Max(0, widths.Count - 1);
+        int effectiveGap = gap;
+        if (gapCount > 0 && sumWidths + gapCount * gap > available)
+        {
+            int tightGap = Math.Clamp((available - sumWidths) / gapCount, 4, gap);
+            if (sumWidths + gapCount * tightGap <= available)
+                effectiveGap = tightGap;
+        }
+        if (sumWidths + gapCount * effectiveGap <= available)
+        {
+            int leftTotal = 0;
+            for (int i = 0; i < center; i++) leftTotal += widths[i] + effectiveGap;
+            int rightTotal = 0;
+            for (int i = center + 1; i < widths.Count; i++) rightTotal += widths[i] + effectiveGap;
+
+            int idealAnchor = left + (available - widths[center]) / 2;
+            int minAnchor = left + leftTotal;
+            int maxAnchor = left + available - widths[center] - rightTotal;
+            int anchorX = Math.Clamp(idealAnchor, minAnchor, maxAnchor);
+
+            slots[center] = new Slot(anchorX, railY);
+            int cur = anchorX - effectiveGap;
+            for (int i = center - 1; i >= 0; i--)
+            {
+                slots[i] = new Slot(cur - widths[i], railY);
+                cur -= widths[i] + effectiveGap;
+            }
+            cur = anchorX + widths[center] + effectiveGap;
+            for (int i = center + 1; i < widths.Count; i++)
+            {
+                slots[i] = new Slot(cur, railY);
+                cur += widths[i] + effectiveGap;
+            }
+            return slots;
+        }
+
+        int wrapAnchorX = left + (available - widths[center]) / 2;
+        slots[center] = new Slot(wrapAnchorX, railY);
         var overflow = new List<int>();
-        int edge = anchorX - gap;
+        int edge = wrapAnchorX - gap;
         for (int i = center - 1; i >= 0; i--)
         {
             if (edge - widths[i] < left)
@@ -39,7 +76,7 @@ public static class IslandLayout
             slots[i] = new Slot(edge - widths[i], railY);
             edge -= widths[i] + gap;
         }
-        edge = anchorX + widths[center] + gap;
+        edge = wrapAnchorX + widths[center] + gap;
         for (int i = center + 1; i < widths.Count; i++)
         {
             if (edge + widths[i] > left + available)

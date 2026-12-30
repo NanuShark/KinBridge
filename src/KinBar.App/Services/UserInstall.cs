@@ -13,7 +13,8 @@ public static class UserInstall
         get
         {
             string baseDir = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-            if (File.Exists(Path.Combine(baseDir, ".kinbridge-install")) ||
+            if (File.Exists(Path.Combine(baseDir, ".corekin-install")) ||
+                File.Exists(Path.Combine(baseDir, ".kinbridge-install")) ||
                 File.Exists(Path.Combine(baseDir, ".standalone-install")))
                 return true;
             string programsKinBar = Path.Combine(

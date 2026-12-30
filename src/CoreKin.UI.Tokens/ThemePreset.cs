@@ -12,5 +12,6 @@ public enum ThemePreset
     MidnightEmber = 4,
     EmeraldCanopy = 5,
     RoseQuartz = 6,
-    SolarDaylight = 7
+    SolarDaylight = 7,
+    ClearGlass = 8
 }

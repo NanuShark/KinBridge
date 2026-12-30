@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using KinBar.App.Services;
-using KinBar.Core.Services;
+using KinBar.Core.Interop;
 using KinBar.Core.Models;
+using KinBar.Core.Services;
 
 namespace KinBar.App.Windows;
 
@@ -27,6 +30,89 @@ public partial class AiDashboard : Window
     private readonly string _currency = LocalExchange.Currency;
     private decimal? _factor;
     private KinBarConfig _display = new();
+    private IntPtr _hwnd;
+    private bool _allowClose;
+    private long _lastDeactivatedTick;
+    private NativeMethods.RECT _anchor;
+    private DockEdge _edge;
+
+    public bool WasJustDeactivated => Environment.TickCount64 - _lastDeactivatedTick < 220;
+
+    public void ForceClose()
+    {
+        _allowClose = true;
+        Close();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+        var source = HwndSource.FromHwnd(_hwnd);
+        if (source?.CompositionTarget is not null)
+        {
+            source.CompositionTarget.BackgroundColor = Colors.Transparent;
+        }
+        DwmGlassHelper.ConfigureToolWindow(_hwnd, noActivate: false);
+        ShellBorder.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceElevatedBrush");
+    }
+
+    public void ShowNear(NativeMethods.RECT anchorRect, DockEdge edge)
+    {
+        _anchor = anchorRect;
+        _edge = edge;
+        Show();
+        UpdateLayout();
+        PositionAtAnchor(anchorRect, edge);
+        PanelPerspective.AnimateEntrance(ShellBorder, edge, PanelMotion.Settings);
+        Activate();
+    }
+
+    private void PositionAtAnchor(NativeMethods.RECT anchorRect, DockEdge edge)
+    {
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpi.DpiScaleX;
+        double hPx = (ActualHeight > 0 ? ActualHeight : 460) * dpi.DpiScaleY;
+
+        double anchorCx = (anchorRect.Left + anchorRect.Right) * 0.5;
+        double targetX = anchorCx - wPx * 0.5;
+        double targetY = edge == DockEdge.Bottom
+            ? anchorRect.Top - hPx - 8 * dpi.DpiScaleY
+            : anchorRect.Bottom + 8 * dpi.DpiScaleY;
+
+        MonitorBounds monitor = DwmGlassHelper.ForAnchor(anchorRect);
+        (double cx, double cy) = LayoutPersistenceService.ClampToAvailableMonitors(targetX, targetY, wPx, hPx, [monitor]);
+
+        IntPtr hwnd = _hwnd != IntPtr.Zero ? _hwnd : new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, (int)Math.Round(cx), (int)Math.Round(cy), 0, 0, NativeMethods.SWP_NOSIZE);
+        }
+    }
+
+    private void OnHeaderMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            try { DragMove(); } catch { }
+        }
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Hide();
+
+    private void OnWindowKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) Hide();
+    }
+
+    private void OnWindowDeactivated(object sender, EventArgs e)
+    {
+        if (!_allowClose && IsVisible)
+        {
+            _lastDeactivatedTick = Environment.TickCount64;
+            Hide();
+        }
+    }
 
     private string Money(decimal? value) => value.HasValue
         ? $"{(_currency == "ZAR" ? "R" : RegionInfo.CurrentRegion.CurrencySymbol)}{value:N2}" : "\u2014";
@@ -43,8 +129,20 @@ public partial class AiDashboard : Window
         bool usage = sender == UsageTab;
         UsagePanel.Visibility = usage ? Visibility.Visible : Visibility.Collapsed;
         SpendPanel.Visibility = usage ? Visibility.Collapsed : Visibility.Visible;
-        UsageTab.SetResourceReference(BackgroundProperty, usage ? "Kin.SurfaceActiveBrush" : "Kin.SurfaceHoverBrush");
-        SpendTab.SetResourceReference(BackgroundProperty, usage ? "Kin.SurfaceHoverBrush" : "Kin.SurfaceActiveBrush");
+        if (usage)
+        {
+            UsageTab.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
+            UsageTab.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
+            SpendTab.Background = Brushes.Transparent;
+            SpendTab.BorderBrush = Brushes.Transparent;
+        }
+        else
+        {
+            SpendTab.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
+            SpendTab.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
+            UsageTab.Background = Brushes.Transparent;
+            UsageTab.BorderBrush = Brushes.Transparent;
+        }
         Message.Text = "";
     }
 
@@ -79,12 +177,13 @@ public partial class AiDashboard : Window
     public AiDashboard(CenterState state, StartMenuIndexService apps, Action save)
     {
         InitializeComponent();
+        SizeChanged += (_, _) => { if (IsVisible && _hwnd != IntPtr.Zero) PositionAtAnchor(_anchor, _edge); };
         _state = state;
         _save = save;
         _factor = _currency == "USD" ? 1 : null;
-        CostHeading.Text = $"{_currency} TODAY";
-        BudgetHeading.Text = $"Monthly budget ({_currency})";
-        RateHeading.Text = $"{_currency} / 1M tokens";
+        CostHeading.Text = _currency;
+        BudgetHeading.Text = $"Budget ({_currency})";
+        RateHeading.Text = $"{_currency} / 1M tok";
         SelectTab(UsageTab, new RoutedEventArgs());
         UpdateAmounts();
         ContentRendered += LoadQuote;
@@ -95,21 +194,33 @@ public partial class AiDashboard : Window
         Monthly.Text = _display.AiMonthlyBudgetUsd.ToString("0.##");
         foreach (var (name, url) in Providers)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 31 };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 29 };
             Rows.Children.Add(row);
-            TextBlock Cell(int width, string text = "")
+            TextBlock Cell(int width, string text = "", bool primary = false, bool tabular = false)
             {
-                var label = new TextBlock { Width = width, Text = text, VerticalAlignment = VerticalAlignment.Center };
+                var label = new TextBlock { Width = width, Text = text, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+                label.SetResourceReference(TextBlock.ForegroundProperty, primary ? "Kin.TextPrimaryBrush" : "Kin.TextSecondaryBrush");
+                if (tabular)
+                {
+                    label.SetResourceReference(TextBlock.FontFamilyProperty, "Kin.ReadoutFont");
+                    System.Windows.Documents.Typography.SetNumeralAlignment(label, FontNumeralAlignment.Tabular);
+                }
                 row.Children.Add(label);
                 return label;
             }
-            Cell(146, name).FontWeight = FontWeights.SemiBold;
-            _cells[name] = (Cell(111), Cell(92), Cell(105));
+            Cell(110, name, primary: true).FontWeight = FontWeights.SemiBold;
+            _cells[name] = (Cell(74, tabular: true), Cell(64, tabular: true), Cell(76, tabular: true));
             void Link(string caption, string target)
             {
-                var button = new Button { Content = caption, Style = (Style)FindResource("KinPillButtonStyle"),
-                    Foreground = Brushes.White, Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 2, 4, 2),
-                    ToolTip = target };
+                var button = new Button
+                {
+                    Content = caption,
+                    Style = (Style)FindResource("KinPillButtonStyle"),
+                    Padding = new Thickness(7, 2, 7, 2),
+                    FontSize = 10,
+                    Margin = new Thickness(0, 2, 3, 2),
+                    ToolTip = target
+                };
                 button.Click += (_, _) => Message.Text = WindowTrackerService.LaunchApp(target) ? "" : $"Could not open {name}.";
                 row.Children.Add(button);
             }
@@ -202,6 +313,12 @@ public partial class AiDashboard : Window
 
     private void Render()
     {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.InvokeAsync(Render);
+            return;
+        }
+
         var config = _display;
         var today = Today;
         decimal? Spend(DateOnly start) => AiSpending.Total(config, start, today);
@@ -212,27 +329,135 @@ public partial class AiDashboard : Window
         var budget = config.AiMonthlyBudgetUsd;
         Budget.Text = $"{recent} recent sessions   \u00b7   " + (budget <= 0 ? "No monthly budget" :
             month >= budget ? $"Budget reached ({Money(budget)})" : $"Monthly budget {Money(budget)}");
-        Budget.Foreground = budget > 0 && month >= budget ? Brushes.Orange : Brushes.White;
-        Limits.Text = string.Join("\n", _state.Tools.SelectMany(tool =>
+        Budget.SetResourceReference(TextBlock.ForegroundProperty, budget > 0 && month >= budget ? "Kin.StatusWarnBrush" : "Kin.TextSecondaryBrush");
+
+        QuotaCards.Children.Clear();
+        var notes = new List<string>();
+        var active = _state.ActiveTools;
+        if (_state.Tools.Length == 0)
         {
-            var report = _state.Report(tool.Name);
-            return report.Limits.Length == 0 ? new[] { $"{tool.Name}   {report.Status}" } :
-                report.Limits.Select(x => $"{tool.Name}   {x.Label}   {(x.Current ? $"{x.Remaining:0.#}% left" : "")}   {x.ResetText}");
-        }));
+            var empty = new TextBlock { Text = "No local AI tools detected.", FontSize = 11 };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+            QuotaCards.Children.Add(empty);
+        }
+        else
+        {
+            foreach (var tool in _state.Tools.OrderByDescending(active.Contains))
+            {
+                var report = _state.Report(tool.Name);
+                var card = new Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 6)
+                };
+                card.SetResourceReference(Border.BackgroundProperty, "Kin.WellFillBrush");
+                card.SetResourceReference(Border.BorderBrushProperty, "Kin.SubtleBorderBrush");
+                var body = new StackPanel();
+                card.Child = body;
+
+                var topRow = new DockPanel();
+                var badgeText = report.Limits.Length == 0
+                    ? (string.IsNullOrWhiteSpace(report.Status) ? "Waiting" : report.Status)
+                    : (active.Contains(tool) ? "Active" : "Idle");
+                var statusLbl = new TextBlock { Text = badgeText, FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
+                statusLbl.SetResourceReference(TextBlock.ForegroundProperty,
+                    active.Contains(tool) ? "Kin.AccentBrush" : "Kin.TextMutedBrush");
+                DockPanel.SetDock(statusLbl, Dock.Right);
+                topRow.Children.Add(statusLbl);
+
+                var leftHeader = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                leftHeader.Children.Add(Capsules.AiMonitorView.Indicator(_state, tool));
+                var toolName = new TextBlock { Text = tool.Name, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+                toolName.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+                leftHeader.Children.Add(toolName);
+                topRow.Children.Add(leftHeader);
+                body.Children.Add(topRow);
+
+                foreach (var limit in report.Limits)
+                {
+                    bool valid = limit.Current;
+                    var labels = new DockPanel { Margin = new Thickness(2, 6, 2, 3) };
+                    var resetLbl = new TextBlock { Text = limit.ResetText, FontSize = 10 };
+                    resetLbl.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+                    DockPanel.SetDock(resetLbl, Dock.Right);
+                    labels.Children.Add(resetLbl);
+
+                    var pctText = new TextBlock
+                    {
+                        Text = valid ? $"{limit.Remaining:0.#}% left" : "Awaiting update",
+                        Visibility = !valid && !string.IsNullOrWhiteSpace(limit.ResetText) ? Visibility.Collapsed : Visibility.Visible,
+                        FontSize = 10,
+                        FontWeight = FontWeights.SemiBold,
+                        Margin = new Thickness(7, 0, 7, 0)
+                    };
+                    pctText.SetResourceReference(TextBlock.FontFamilyProperty, "Kin.ReadoutFont");
+                    System.Windows.Documents.Typography.SetNumeralAlignment(pctText, FontNumeralAlignment.Tabular);
+                    pctText.SetResourceReference(TextBlock.ForegroundProperty,
+                        !valid ? "Kin.TextMutedBrush" :
+                        limit.Remaining <= 10 ? "Kin.StatusAlertBrush" :
+                        limit.Remaining <= _state.Config.CodexWarningPercent ? "Kin.StatusWarnBrush" : "Kin.TextPrimaryBrush");
+
+                    var winStack = new StackPanel { Orientation = Orientation.Horizontal };
+                    var winLbl = new TextBlock { Text = limit.Label, FontSize = 10.5 };
+                    winLbl.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
+                    winStack.Children.Add(winLbl);
+                    winStack.Children.Add(pctText);
+                    labels.Children.Add(winStack);
+                    body.Children.Add(labels);
+
+                    var track = new Grid { Height = 5, Margin = new Thickness(2, 0, 2, 1) };
+                    var bg = new Border { CornerRadius = new CornerRadius(2.5) };
+                    bg.SetResourceReference(BackgroundProperty, "Kin.DividerBrush");
+                    track.Children.Add(bg);
+                    var fill = new Border
+                    {
+                        CornerRadius = new CornerRadius(2.5),
+                        RenderTransform = new ScaleTransform(valid ? Math.Clamp(limit.Remaining / 100.0, 0, 1) : 0, 1)
+                    };
+                    fill.SetResourceReference(BackgroundProperty,
+                        limit.Remaining <= 10 ? "Kin.StatusAlertBrush" :
+                        limit.Remaining <= _state.Config.CodexWarningPercent ? "Kin.StatusWarnBrush" : "Kin.AccentBrush");
+                    track.Children.Add(fill);
+                    body.Children.Add(track);
+                }
+
+                QuotaCards.Children.Add(card);
+            }
+        }
+
         if (_state.Tools.Any(x => x.Name == "GitHub Copilot") && _state.Report("GitHub Copilot").Status == "Sign in to Copilot CLI")
-            Limits.Text += "\nRun copilot login in your terminal, then click Refresh.";
-        if (_state.Usage != null && _state.Estimate.Length > 0) Limits.Text += "\n" + _state.Estimate;
+            notes.Add("Run `copilot login` in your terminal, then click Refresh.");
+        if (_state.Usage != null && _state.Estimate.Length > 0)
+            notes.Add(_state.Estimate);
+
+        Limits.Text = string.Join("\n", notes);
+        Limits.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
         Chart.Children.Clear();
         var days = Enumerable.Range(-6, 7).Select(today.AddDays).ToArray();
         var values = days.Select(day => AiSpending.Total(config, day, day)).ToArray();
         var max = Math.Max(0.01m, values.Max() ?? 0);
         for (int i = 0; i < days.Length; i++)
         {
-            var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3,0,3,0) };
-            col.Children.Add(new TextBlock { Text = Money(values[i]), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 11 });
-            col.Children.Add(new Border { Height = 2 + 38 * (double)((values[i] ?? 0) / max), CornerRadius = new CornerRadius(3),
-                Background = values[i] == null ? Brushes.SlateGray : Brushes.LightSkyBlue, Margin = new Thickness(0,4,0,3) });
-            col.Children.Add(new TextBlock { Text = days[i].ToString("ddd"), HorizontalAlignment = HorizontalAlignment.Center });
+            var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3, 0, 3, 0) };
+            var valLbl = new TextBlock { Text = Money(values[i]), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 10 };
+            valLbl.SetResourceReference(TextBlock.FontFamilyProperty, "Kin.ReadoutFont");
+            valLbl.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
+            System.Windows.Documents.Typography.SetNumeralAlignment(valLbl, FontNumeralAlignment.Tabular);
+            col.Children.Add(valLbl);
+            var bar = new Border
+            {
+                Height = 2 + 38 * (double)((values[i] ?? 0) / max),
+                CornerRadius = new CornerRadius(3),
+                Margin = new Thickness(0, 4, 0, 3)
+            };
+            bar.SetResourceReference(Border.BackgroundProperty, values[i] == null ? "Kin.DividerBrush" : "Kin.AccentBrush");
+            col.Children.Add(bar);
+            var dayLbl = new TextBlock { Text = days[i].ToString("ddd"), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 10 };
+            dayLbl.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+            col.Children.Add(dayLbl);
             Chart.Children.Add(col);
         }
         foreach (var (name, cells) in _cells)

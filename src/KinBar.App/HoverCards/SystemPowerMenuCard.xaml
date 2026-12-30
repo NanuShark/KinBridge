@@ -49,6 +49,22 @@
                     </DockPanel>
                 </Button>
 
+                <Button x:Name="AiMonitorBtn"
+                        Visibility="Collapsed"
+                        Style="{StaticResource KinPillButtonStyle}"
+                        Padding="10,7"
+                        HorizontalContentAlignment="Stretch"
+                        Margin="0,0,0,5"
+                        Click="OnAiMonitorClick">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="›" FontSize="13" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#10022;" FontSize="12.5" Foreground="{DynamicResource Kin.AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="AI Monitor &amp; Quotas" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DockPanel>
+                </Button>
+
                 <UniformGrid Columns="2" Margin="-2,0,-2,5">
                     <Button Style="{StaticResource KinPillButtonStyle}" Margin="2,0" Padding="8,5.5" FontSize="10.5" Content="Cycle Theme" Click="OnCycleThemeClick" />
                     <Button Style="{StaticResource KinPillButtonStyle}" Margin="2,0" Padding="8,5.5" FontSize="10.5" Content="Re-link Widgets" Click="OnRelinkClick" />

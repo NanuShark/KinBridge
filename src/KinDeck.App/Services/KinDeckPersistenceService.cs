@@ -5,8 +5,11 @@ using KinDeck.App.Models;
 
 namespace KinDeck.App.Services;
 
+public sealed record FenceSnapshotInfo(int Index, DateTime SavedUtc, int FenceCount);
+
 public sealed class KinDeckPersistenceService
 {
+    public const int MaxSnapshots = 3;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -50,19 +53,98 @@ public sealed class KinDeckPersistenceService
         }
     }
 
-    public void Save(KinDeckConfig config)
+    private string SnapshotPath(int index)
+    {
+        string dir = Path.GetDirectoryName(ConfigFilePath) ?? string.Empty;
+        return Path.Combine(dir, $"fences.snapshot.{index}.json");
+    }
+
+    public void Save(KinDeckConfig config, bool recordSnapshot = true)
     {
         try
         {
             string? dir = Path.GetDirectoryName(ConfigFilePath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string newJson = JsonSerializer.Serialize(config, JsonOptions);
+
+            if (recordSnapshot && File.Exists(ConfigFilePath))
+            {
+                try
+                {
+                    string existingJson = File.ReadAllText(ConfigFilePath, Encoding.UTF8);
+                    if (!string.Equals(existingJson, newJson, StringComparison.Ordinal))
+                    {
+                        string oldest = SnapshotPath(MaxSnapshots);
+                        if (File.Exists(oldest)) File.Delete(oldest);
+                        for (int i = MaxSnapshots; i >= 2; i--)
+                        {
+                            string prev = SnapshotPath(i - 1);
+                            string curr = SnapshotPath(i);
+                            if (File.Exists(prev))
+                                File.Move(prev, curr, overwrite: true);
+                        }
+                        File.Copy(ConfigFilePath, SnapshotPath(1), overwrite: true);
+                    }
+                }
+                catch { }
+            }
+
             string tmp = $"{ConfigFilePath}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(config, JsonOptions), Encoding.UTF8);
+            File.WriteAllText(tmp, newJson, Encoding.UTF8);
             File.Move(tmp, ConfigFilePath, overwrite: true);
         }
         catch
         {
             // Keep UI responsive even if disk write fails transiently.
+        }
+    }
+
+    public IReadOnlyList<FenceSnapshotInfo> ListSnapshots()
+    {
+        var result = new List<FenceSnapshotInfo>();
+        for (int i = 1; i <= MaxSnapshots; i++)
+        {
+            string path = SnapshotPath(i);
+            if (!File.Exists(path)) continue;
+            try
+            {
+                string json = File.ReadAllText(path, Encoding.UTF8);
+                var cfg = JsonSerializer.Deserialize<KinDeckConfig>(json, JsonOptions);
+                if (cfg is null) continue;
+                result.Add(new FenceSnapshotInfo(i, File.GetLastWriteTimeUtc(path), cfg.Fences?.Count ?? 0));
+            }
+            catch { }
+        }
+        return result;
+    }
+
+    public KinDeckConfig? RestoreSnapshot(int index = 1)
+    {
+        if (index is < 1 or > MaxSnapshots) return null;
+        string path = SnapshotPath(index);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            string json = File.ReadAllText(path, Encoding.UTF8);
+            var loaded = JsonSerializer.Deserialize<KinDeckConfig>(json, JsonOptions);
+            if (loaded is null) return null;
+            loaded.Fences ??= [];
+            Save(loaded, recordSnapshot: false);
+
+            File.Delete(path);
+            for (int i = index; i < MaxSnapshots; i++)
+            {
+                string next = SnapshotPath(i + 1);
+                string curr = SnapshotPath(i);
+                if (File.Exists(next))
+                    File.Move(next, curr, overwrite: true);
+            }
+
+            return loaded;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -89,7 +171,7 @@ public sealed class KinDeckPersistenceService
                 {
                     Title = "Quick Launch",
                     Left = 48,
-                    Top = 48,
+                    Top = 24,
                     Width = 320,
                     Height = 228,
                     AccentHex = "#A88BFF",
@@ -99,7 +181,7 @@ public sealed class KinDeckPersistenceService
                 {
                     Title = "Desktop Portal",
                     Left = 388,
-                    Top = 48,
+                    Top = 24,
                     Width = 340,
                     Height = 256,
                     AccentHex = "#80E6FF",

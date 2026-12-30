@@ -187,16 +187,14 @@ public partial class AppDrawerWindow : Window
         {
             source.CompositionTarget.BackgroundColor = Colors.Transparent;
         }
-        bool acrylic = DwmGlassHelper.ApplyAcrylicCapsuleChrome(_hwnd, useRoundedCorners: true, acrylicTintAbgr: _acrylicTint);
-        DrawerBorder.SetResourceReference(
-            Border.BackgroundProperty,
-            acrylic ? "Kin.SurfaceElevatedBrush" : "Kin.SurfaceFallbackBrush");
+        DwmGlassHelper.ConfigureToolWindow(_hwnd, noActivate: false);
+        DrawerBorder.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceElevatedBrush");
     }
 
     public void UpdateAcrylicTint(uint tint)
     {
         _acrylicTint = tint;
-        if (_hwnd != IntPtr.Zero)
+        if (!AllowsTransparency && _hwnd != IntPtr.Zero)
         {
             DwmGlassHelper.UpdateAcrylicTint(_hwnd, tint);
         }

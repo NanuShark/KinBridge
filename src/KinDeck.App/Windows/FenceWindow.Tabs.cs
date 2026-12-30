@@ -65,11 +65,13 @@ public partial class FenceWindow
         }
         int active = Math.Clamp(Config.ActiveTabIndex, 0, Config.Tabs.Count - 1);
         Config.ActiveTabIndex = active;
+        Cards.Selected = active;
+        Cards.Refresh();
         TabsList.ItemsSource = Config.Tabs
             .Select((t, i) =>
             {
                 bool isPortal = !string.IsNullOrWhiteSpace(t.PortalFolderPath);
-                return new FenceTabVm(t.Id, t.Title, i == active, isPortal, isPortal ? Visibility.Visible : Visibility.Collapsed);
+                return new FenceTabVm(t.Id, t.Title, i == active, isPortal, isPortal ? Visibility.Visible : Visibility.Collapsed, UseCards);
             })
             .ToList();
     }
@@ -77,7 +79,9 @@ public partial class FenceWindow
     private void SelectTab(int index)
     {
         if (Config.Tabs.Count == 0) return;
+        var previous = Config.ActiveTabIndex;
         Config.ActiveTabIndex = Math.Clamp(index, 0, Config.Tabs.Count - 1);
+        if (UseCards && previous != Config.ActiveTabIndex) Shuffle(previous < index ? 1 : -1);
         AttachPortalWatcher();
         ApplyRollUpState();
         RefreshItems();

@@ -4,7 +4,9 @@ Copyright (c) 2026 CoreKin Technologies. All Rights Reserved.
 1. Scope
 This license governs the source code, assets, documentation, installers, and
 binaries in this repository for the CoreKin suite ("Software"), including
-KinBridge, KinBar, KinDeck, KinStudio, and CoreKin.UI.Tokens.
+KinBridge, KinBar, KinDeck, KinPulse, KinStudio, and CoreKin.UI.Tokens. Third-party
+components listed in THIRD-PARTY-NOTICES.md remain subject to their respective
+licenses.
 
 2. Permitted Uses
 Subject to the conditions of this license, CoreKin Technologies grants you a
@@ -29,7 +31,7 @@ Without prior written permission from CoreKin Technologies, you may NOT:
 4. Trademarks & Branding
 This license does NOT grant any rights to use the trademarks, trade names,
 logos, or product names of CoreKin Technologies, including "CoreKin",
-"KinBridge", "KinBar", "KinDeck", and "KinStudio".
+"KinBridge", "KinBar", "KinDeck", "KinPulse", and "KinStudio".
 
 5. Disclaimer of Warranty & Limitation of Liability
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR

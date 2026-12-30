@@ -56,15 +56,15 @@ Run from the repository root:
 python tools/build_setup.py --smoke
 ```
 
-Smoke builds use isolated install folders and shortcuts with no Installed Apps registration. Use `--standalone-only --smoke` to produce just the four standalone assets, or pass `--release-key <path-to-pem>` to generate detached ECDSA `.sig` files alongside the installers.
+Smoke builds use isolated install folders and shortcuts with no Installed Apps registration. Use `--only KinBar`, `--only KinDeck`, or `--only KinBar,KinDeck` (alias `--standalone-only`) to rebuild and release individual apps without re-uploading `KinBridge-Setup.exe`, or pass `--release-key <path-to-pem>` to generate detached ECDSA `.sig` files alongside the installers.
 
 | Output under `artifacts/` | Distribution |
 | --- | --- |
-| `KinBridge-Setup.exe` (+ `.sig`) | Public KinBridge installer bundling both managed app installers |
+| `KinBridge-Setup.exe` (+ `.sig`) | Public KinBridge installer bundling both app installers |
 | `KinBridge-Portable.zip` | Internal testing of the manager only |
-| `KinBar-Setup.exe` (+ `.sig`) | Interactive standalone KinBar installer |
+| `KinBar-Setup.exe` (+ `.sig`) | Unified KinBar installer (works standalone and with KinBridge) |
 | `KinBar-Portable.zip` | Standalone KinBar portable archive |
-| `KinDeck-Setup.exe` (+ `.sig`) | Interactive standalone KinDeck installer |
+| `KinDeck-Setup.exe` (+ `.sig`) | Unified KinDeck installer (works standalone and with KinBridge) |
 | `KinDeck-Portable.zip` | Standalone KinDeck portable archive |
 
 ## Install Paths, Updates & Runtime Internals
@@ -72,20 +72,25 @@ Smoke builds use isolated install folders and shortcuts with no Installed Apps r
 ### Install & Data Locations
 
 - **KinBridge:** `%LOCALAPPDATA%\Programs\KinBridge`
-- **Managed KinBar:** `%LOCALAPPDATA%\Programs\KinBar\KinBridge`
-- **Managed KinDeck:** `%LOCALAPPDATA%\Programs\KinDeck\KinBridge`
+- **KinBar:** `%LOCALAPPDATA%\Programs\KinBar` (legacy `\KinBridge` and `\Standalone` installs migrate automatically on upgrade)
+- **KinDeck:** `%LOCALAPPDATA%\Programs\KinDeck` (legacy `\KinBridge` and `\Standalone` installs migrate automatically on upgrade)
 - **Preferences & shared themes:** `%LOCALAPPDATA%\CoreKin`
 
-Each managed app runs its own Inno Setup installer, creates a Start Menu shortcut, and registers separately in **Settings → Apps → Installed apps**. Removing KinBridge leaves installed apps usable. Portable copies run from the extracted folder while still reading/writing preferences in the current Windows profile. Uninstall an existing copy before switching between standalone and managed installations.
+Each app runs one unified Inno Setup installer (`.corekin-install`), creates a Start Menu shortcut, and registers separately in **Settings → Apps → Installed apps**. Removing KinBridge leaves installed apps usable. Portable copies run from the extracted folder while still reading/writing preferences in the current Windows profile.
 
 ### Online Updates & Release Trust
 
-When online checks are enabled, KinBridge queries the `NanuShark/kinbridge` GitHub Releases feed (`vX.Y.Z` / `vX.Y.Z-beta` tags; per-app suite updates are parsed from `KinBar vX.Y.Z` and `KinDeck vX.Y.Z` lines in the release body). Downloaded installers are verified against their SHA-256 digest and either:
+When online checks are enabled, KinBridge queries the `NanuShark/KinBridge` GitHub Releases feed for:
+
+- **Suite releases:** `vX.Y.Z` / `vX.Y.Z-beta` tags (per-app versions parsed from `KinBar vX.Y.Z` and `KinDeck vX.Y.Z` lines in the release body).
+- **Single-app releases:** `kinbar-vX.Y.Z(-beta)` with `KinBar-Setup.exe` (+ `.sig`), or `kindeck-vX.Y.Z(-beta)` with `KinDeck-Setup.exe` (+ `.sig`).
+
+Downloaded installers are verified against their SHA-256 digest and either:
 
 - A detached ECDSA P-256 `.sig` file verified against the embedded public key in `src/KinBridge.App/ReleaseKey.cs`, or
 - Windows Authenticode publisher verification (automatically upgraded when installers are CA-signed).
 
-Verified updates are staged to install on exit. Bundled installers update managed apps locally when stopped.
+Verified KinBridge updates stage to install on exit (and `--update-all` automatically updates KinBar and KinDeck right after restart). Single-app updates download and install directly through KinBridge without needing a 400 MB KinBridge rebuild.
 
 ### KinBar Taskbar Replacement & Guardian Helper
 

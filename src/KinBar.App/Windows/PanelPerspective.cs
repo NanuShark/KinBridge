@@ -18,8 +18,12 @@ internal enum PanelMotion
 
 internal static class PanelPerspective
 {
+    private static readonly Dictionary<Border, SizeChangedEventHandler> ActiveResizeHandlers = [];
+
     public static void Reset(Window host, Border face)
     {
+        if (ActiveResizeHandlers.Remove(face, out var handler))
+            face.SizeChanged -= handler;
         if (host.Content is not Viewport3D scene) return;
         ((Viewport2DVisual3D)scene.Children[1]).Visual = null;
         face.Width = face.Height = double.NaN;
@@ -136,7 +140,7 @@ internal static class PanelPerspective
         face.BeginAnimation(UIElement.OpacityProperty, fade);
     }
 
-    public static void Project(Window host, Border face, NativeMethods.RECT anchor, Size? fixedSize = null, bool enabled = true)
+    public static void Project(Window host, Border face, NativeMethods.RECT anchor, Size? fixedSize = null, bool enabled = true, Action? onResized = null)
     {
         if (!enabled) return;
         double offset = ComputeEdgeBias(anchor);
@@ -154,26 +158,54 @@ internal static class PanelPerspective
         {
             Width = size.Width, Height = size.Height,
             Camera = new PerspectiveCamera(new Point3D(0, 0, distance), new Vector3D(0, 0, -1),
-                new Vector3D(0, 1, 0), 360 * Math.Atan(1 / near) / Math.PI)
+                new Vector3D(0, 1, 0), 360 * Math.Atan(1.04 / near) / Math.PI)
         };
         scene.Children.Add(new ModelVisual3D { Content = new AmbientLight(Colors.White) });
         var material = new DiffuseMaterial(Brushes.White);
         Viewport2DVisual3D.SetIsVisualHostMaterial(material, true);
+        var mesh = new MeshGeometry3D
+        {
+            Positions = new Point3DCollection { new(-x, h, -z), new(-x, -h, -z), new(x, -h, z), new(x, h, z) },
+            TextureCoordinates = new PointCollection { new(0, 0), new(0, 1), new(1, 1), new(1, 0) },
+            TriangleIndices = new Int32Collection { 0, 1, 2, 0, 2, 3 }
+        };
         var panel = new Viewport2DVisual3D
         {
-            Geometry = new MeshGeometry3D
-            {
-                Positions = new Point3DCollection { new(-x, h, -z), new(-x, -h, -z), new(x, -h, z), new(x, h, z) },
-                TextureCoordinates = new PointCollection { new(0, 0), new(0, 1), new(1, 1), new(1, 0) },
-                TriangleIndices = new Int32Collection { 0, 1, 2, 0, 2, 3 }
-            },
+            Geometry = mesh,
             Material = material
         };
         scene.Children.Add(panel);
         host.Content = null;
-        face.Width = size.Width;
-        face.Height = size.Height;
+        if (fixedSize.HasValue)
+        {
+            face.Width = fixedSize.Value.Width;
+            face.Height = fixedSize.Value.Height;
+        }
+        else
+        {
+            face.Width = double.NaN;
+            face.Height = double.NaN;
+        }
         panel.Visual = face;
         host.Content = scene;
+
+        if (!fixedSize.HasValue)
+        {
+            SizeChangedEventHandler onSizeChanged = (_, _) =>
+            {
+                double w = face.ActualWidth;
+                double hPx = face.ActualHeight;
+                if (w <= 1 || hPx <= 1) return;
+                if (Math.Abs(w - scene.Width) <= 0.5 && Math.Abs(hPx - scene.Height) <= 0.5) return;
+                scene.Width = w;
+                scene.Height = hPx;
+                double nh = hPx / w;
+                mesh.Positions = new Point3DCollection { new(-x, nh, -z), new(-x, -nh, -z), new(x, -nh, z), new(x, nh, z) };
+                if (onResized is not null)
+                    host.Dispatcher.InvokeAsync(onResized, System.Windows.Threading.DispatcherPriority.Loaded);
+            };
+            ActiveResizeHandlers[face] = onSizeChanged;
+            face.SizeChanged += onSizeChanged;
+        }
     }
 }
