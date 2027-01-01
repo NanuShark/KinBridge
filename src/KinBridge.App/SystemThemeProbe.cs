@@ -9,7 +9,6 @@ namespace KinBridge.Manager;
 internal static class SystemThemeProbe
 {
     private const uint SPI_GETDESKWALLPAPER = 0x0073;
-    private const int MAX_PATH = 260;
 
     private static readonly object Sync = new();
     private static string? _cachedWallPath;
@@ -78,14 +77,13 @@ internal static class SystemThemeProbe
         return "#0078d4";
     }
 
-    public static (string AccentHex, string SurfaceHex) GetWallpaperColors()
-    {
-        string path = GetWallpaperPath();
-        if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-        {
-            DateTime writeUtc;
-            try { writeUtc = File.GetLastWriteTimeUtc(path); } catch { writeUtc = default; }
+    internal readonly record struct Desktop(string Path, DateTime Modified, Color Background);
 
+    internal static (string AccentHex, string SurfaceHex) GetWallpaperColors(Desktop desktop)
+    {
+        var (path, writeUtc, _) = desktop;
+        if (!string.IsNullOrEmpty(path))
+        {
             lock (Sync)
             {
                 if (_cachedWallColors is { } cached &&
@@ -117,9 +115,26 @@ internal static class SystemThemeProbe
         return (winHex, ToHex(fallbackSurface));
     }
 
+    internal static Desktop DesktopSource()
+    {
+        string path = GetWallpaperPath();
+        DateTime modified = default;
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            // A slideshow or removable drive can leave the original unavailable.
+            // A blank path means Windows is using a solid colour.
+            if (!File.Exists(path))
+                path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Microsoft", "Windows", "Themes", "TranscodedWallpaper");
+            try { modified = File.GetLastWriteTimeUtc(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return new(path, modified, System.Windows.SystemColors.DesktopColor);
+    }
+
     private static string GetWallpaperPath()
     {
-        var buffer = new char[MAX_PATH];
+        var buffer = new char[32768];
         if (!SystemParametersInfo(SPI_GETDESKWALLPAPER, (uint)buffer.Length, buffer, 0))
             return string.Empty;
         int nullIdx = Array.IndexOf(buffer, '\0');
@@ -253,7 +268,7 @@ internal static class SystemThemeProbe
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, char[] pvParam, uint fWinIni);
+    private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, [Out] char[] pvParam, uint fWinIni);
 
     [DllImport("dwmapi.dll", PreserveSig = true)]
     private static extern int DwmGetColorizationColor(out uint pcrColorization, [MarshalAs(UnmanagedType.Bool)] out bool pfOpaqueBlend);

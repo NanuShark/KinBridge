@@ -8,6 +8,16 @@ namespace KinDeck.App.Windows;
 
 public partial class FenceWindow
 {
+    private string? _unavailablePortal;
+    private bool PortalNeedsRetry => _unavailablePortal != null && _unavailablePortal == ActivePortalFolderPath;
+
+    private void UpdateAddButton()
+    {
+        bool portal = !string.IsNullOrWhiteSpace(ActivePortalFolderPath);
+        AddGlyph.Text = PortalNeedsRetry ? "\uE72C" : portal ? "\uE8E5" : "\uE710";
+        AddItemBtn.ToolTip = PortalNeedsRetry ? "Retry folder connection" : portal ? "Open portal folder" : "Add file or app";
+    }
+
     public void RefreshItems()
     {
         CancelIconLoad();
@@ -20,7 +30,9 @@ public partial class FenceWindow
         string? portalPath = ActivePortalFolderPath;
         bool isPortal = !string.IsNullOrWhiteSpace(portalPath);
 
-        if (isPortal && Directory.Exists(portalPath))
+        bool unavailable = false;
+        bool truncated = false;
+        if (isPortal)
         {
             try
             {
@@ -32,10 +44,11 @@ public partial class FenceWindow
                     })
                     .OrderBy(p => !Directory.Exists(p))
                     .ThenBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-                    .Take(120);
+                    .Take(121);
 
                 foreach (string entry in entries)
                 {
+                    if (tiles.Count == 120) { truncated = true; break; }
                     string label = Directory.Exists(entry)
                         ? Path.GetFileName(entry)
                         : Path.GetFileNameWithoutExtension(entry);
@@ -45,26 +58,37 @@ public partial class FenceWindow
                     if (!hasCachedIcon) uncached.Add(tile);
                 }
             }
-            catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                ArgumentException or NotSupportedException or System.Security.SecurityException)
+            {
+                unavailable = true;
+            }
         }
         else
         {
             foreach (var item in ActiveItems)
             {
-                string label = string.IsNullOrWhiteSpace(item.Label)
-                    ? Path.GetFileNameWithoutExtension(item.TargetPath)
-                    : item.Label;
+                string label = !string.IsNullOrWhiteSpace(item.Label)
+                    ? item.Label
+                    : DesktopShellHelper.IsVirtualShellPath(item.TargetPath)
+                        ? "System Item"
+                        : Path.GetFileNameWithoutExtension(item.TargetPath);
                 var tile = CreateTileVm(item.Id, label, item.TargetPath, item.Arguments, isPortalItem: false, out bool hasCachedIcon);
                 tiles.Add(tile);
                 if (!hasCachedIcon) uncached.Add(tile);
             }
         }
 
+        _unavailablePortal = unavailable ? portalPath : null;
+        UpdateAddButton();
         ItemsList.ItemsSource = tiles;
-        CountText.Text = tiles.Count.ToString();
-        SideCountText.Text = tiles.Count.ToString();
+        CountText.Text = unavailable ? "!" : truncated ? "120+" : tiles.Count.ToString();
+        SideCountText.Text = CountText.Text;
+        CountText.ToolTip = SideCountText.ToolTip = unavailable ? "Folder unavailable" :
+            truncated ? "Showing the first 120 items" : tiles.Count == 1 ? "1 item" : $"{tiles.Count} items";
         EmptyHint.Visibility = tiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyHint.Text = isPortal ? "Portal folder is empty" : "Drop files, folders, or apps here";
+        EmptyHint.Text = unavailable ? "Folder unavailable. Check the path or reconnect the drive." :
+            isPortal ? "This folder is empty" : "Drop files, folders or apps here";
 
         if (uncached.Count > 0)
         {
@@ -128,9 +152,11 @@ public partial class FenceWindow
             isPortalItem: isPortalItem);
     }
 
+    private int _portalWatcherRetries;
     private void AttachPortalWatcher()
     {
         DisposeWatcher();
+        if (_allowClose) return;
         string? portalPath = ActivePortalFolderPath;
         if (string.IsNullOrWhiteSpace(portalPath) || !Directory.Exists(portalPath))
             return;
@@ -142,11 +168,14 @@ public partial class FenceWindow
                 IncludeSubdirectories = false,
                 EnableRaisingEvents = true
             };
+            _portalWatcherRetries = 0;
             FileSystemEventHandler handler = (_, args) =>
             {
+                if (_allowClose) return;
                 DesktopLayerHelper.InvalidateIcon(args.FullPath);
                 Dispatcher.InvokeAsync(() =>
                 {
+                    if (_allowClose) return;
                     if (_isOccluded) { _portalRefreshDeferred = true; return; }
                     _portalDebounce.Stop();
                     _portalDebounce.Start();
@@ -154,10 +183,12 @@ public partial class FenceWindow
             };
             RenamedEventHandler renamed = (_, args) =>
             {
+                if (_allowClose) return;
                 DesktopLayerHelper.InvalidateIcon(args.OldFullPath);
                 DesktopLayerHelper.InvalidateIcon(args.FullPath);
                 Dispatcher.InvokeAsync(() =>
                 {
+                    if (_allowClose) return;
                     if (_isOccluded) { _portalRefreshDeferred = true; return; }
                     _portalDebounce.Stop();
                     _portalDebounce.Start();
@@ -169,9 +200,13 @@ public partial class FenceWindow
             _portalWatcher.Renamed += renamed;
             _portalWatcher.Error += (_, _) =>
             {
+                if (_allowClose) return;
+                int attempt = ++_portalWatcherRetries;
+                if (attempt > 5) return;
+                int delayMs = Math.Min(8000, 500 * (1 << (attempt - 1)));
                 Dispatcher.InvokeAsync(async () =>
                 {
-                    await Task.Delay(500);
+                    await Task.Delay(delayMs);
                     if (_allowClose) return;
                     AttachPortalWatcher();
                     RefreshItems();

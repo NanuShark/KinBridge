@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using CoreKin.UI.Tokens;
@@ -49,6 +47,9 @@ public sealed class CapsuleDockCoordinator : IDisposable
     private readonly KinBridgeNode? _kinBridge;
     private readonly TrayHostService? _trayHost;
     private readonly SystemVolumeService.VolumeMonitor _volumeMonitor = new();
+    private readonly CalendarReminderService _reminders = new();
+    private readonly VolumeOsdOverlayWindow _volumeOsd = new();
+    private readonly Dispatcher _dispatcher = Application.Current.Dispatcher;
     private readonly HoverFlyoutController _hoverController;
     private readonly Action<string> _log;
     private readonly Action _exitRequested;
@@ -179,19 +180,78 @@ public sealed class CapsuleDockCoordinator : IDisposable
             _log("Explorer restarted. Refreshed dock and window tracking.");
         };
 
-        _fullscreenGuard.FullscreenStateChanged += (_, _) => UpdateFullscreenVisibility();
+        _fullscreenGuard.FullscreenStateChanged += OnFullscreenStateChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
-        _windowTracker.MaximizedStateChanged += (_, hasMax) => Application.Current.Dispatcher.InvokeAsync(() => ApplyDynamicGlassState(hasMax));
+        _windowTracker.MaximizedStateChanged += OnMaximizedStateChanged;
         _corinBridge.StatusChanged += OnCorinStatusChanged;
+    }
+
+    private void OnFullscreenStateChanged(object? sender, FullscreenStateChangedEventArgs e) => UpdateFullscreenVisibility();
+    private void OnMaximizedStateChanged(object? sender, bool hasMax) => InvokeOnUi(() => ApplyDynamicGlassState(hasMax));
+
+    private void InvokeOnUi(Action action)
+    {
+        if (_disposed || _dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished) return;
+        _dispatcher.InvokeAsync(() =>
+        {
+            if (!_disposed) action();
+        });
+    }
+
+    private void OnVolumeMonitorChanged(VolumeSnapshot snap)
+    {
+        // Hotkey/slider calls already tagged with KinBarVolumeEventContext update UI directly without spawning native OSD.
+        if (snap.IsFromKinBar) return;
+        if (_config.ShowVolumeHud && _config.HideWindowsVolumeOsd)
+            NativeVolumeOsdSuppressor.ScheduleHide();
+        InvokeOnUi(() => ShowVolumeFeedback(snap));
+    }
+
+    private void ShowVolumeFeedback(VolumeSnapshot snap)
+    {
+        if (_disposed || !_config.ShowVolumeHud) return;
+        bool centerVisible = _centerView is not null &&
+            (_floatingWindows.TryGetValue(WidgetPackRegistry.CapsuleCenter, out var cw) ? cw.IsVisible : _linkedDock.IsVisible);
+        if (centerVisible)
+        {
+            _centerView!.ShowVolumeTakeover(snap);
+            return;
+        }
+        if (_config.ShowFullscreenVolumeHud)
+        {
+            IntPtr mon = _fullscreenGuard.FullscreenMonitorHandle;
+            if (mon == IntPtr.Zero)
+            {
+                IntPtr fg = NativeMethods.GetForegroundWindow();
+                if (fg != IntPtr.Zero)
+                    mon = NativeMethods.MonitorFromWindow(fg, NativeMethods.MONITOR_DEFAULTTONEAREST);
+            }
+            _volumeOsd.ShowVolume(snap, mon);
+        }
+    }
+
+    public void SyncVolumeSuppressor()
+    {
+        if (_disposed) return;
+        if (_config.ShowVolumeHud && _config.HideWindowsVolumeOsd)
+        {
+            NativeVolumeOsdSuppressor.Start(snap => InvokeOnUi(() => ShowVolumeFeedback(snap)));
+        }
+        else
+        {
+            NativeVolumeOsdSuppressor.Stop();
+        }
     }
 
     public void Initialize()
     {
+        KinSharedThemeState? savedTheme = null;
         if (_kinBridge != null)
         {
             _kinBridge.MessageReceived += OnManagerMessage;
-            if (_kinBridge.LoadSharedTheme() is { UpdatedByApp: "kinstudio" } saved)
-                ApplyStudioTheme(saved);
+            savedTheme = _kinBridge.LoadSharedTheme();
+            if (savedTheme is { UpdatedByApp: "kinstudio" })
+                ApplyStudioTheme(savedTheme);
             _powerMode = _kinBridge.LoadPowerMode();
         }
         ApplyPowerAndMemoryProfile();
@@ -205,22 +265,15 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _center.Start();
         if (_config.IsWidgetEnabled(WidgetPackRegistry.CapsuleWeather))
             _weather.Start();
-        _volumeMonitor.VolumeChanged += snap => Application.Current.Dispatcher.InvokeAsync(() =>
-        {
-            if (!_config.ShowVolumeHud) return;
-            if (_config.HideWindowsVolumeOsd)
-                NativeVolumeOsdSuppressor.ScheduleHide();
-            _centerView?.ShowVolumeTakeover(snap);
-        });
+        _volumeMonitor.VolumeChanged += OnVolumeMonitorChanged;
         _volumeMonitor.Start();
-        if (_config.HideWindowsVolumeOsd)
-            NativeVolumeOsdSuppressor.Start();
+        SyncVolumeSuppressor();
         SyncCircadianTimer();
         ApplyBarHeight();
         ApplyDynamicGlassState(_windowTracker.HasMaximizedWindow);
         _pinTimer.Tick += CheckWindowsPins;
         CheckWindowsPins(null, EventArgs.Empty);
-        if (_kinBridge?.LoadSharedTheme()?.UpdatedByApp != "kinstudio") PublishSharedTheme();
+        if (savedTheme?.UpdatedByApp != "kinstudio") PublishSharedTheme();
         var activeIds = _registry.ResolveActiveWidgets(_config).Select(w => w.Id);
         _log($"Initialized {(_config.UsesIslands ? "floating" : "unified")} bar ({string.Join(", ", activeIds)}) | SafePreviewMode={_config.SafePreviewMode} | Theme={_config.ActiveTheme} | Corin={_config.CorinIntegrationEnabled} | PinnedApps={_config.PinnedApps.Count}");
     }
@@ -351,38 +404,14 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
     public void ToggleKinDeckFences()
     {
-        if (_kinBridge is not null &&
-            _kinBridge.DiscoverPeers().Any(p => string.Equals(p.AppId, KinBridgeAppIds.KinDeck, StringComparison.OrdinalIgnoreCase)))
+        if (_kinBridge != null && KinDeckAccess.Running(_kinBridge) != null)
         {
             _ = _kinBridge.SendAsync(KinBridgeAppIds.KinDeck, KinBridgeTopics.FencesToggle);
             return;
         }
 
-        string baseDir = AppContext.BaseDirectory;
-        string[] candidates =
-        [
-            Path.Combine(baseDir, "KinDeck.App.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinDeck", "KinBridge", "KinDeck.App.exe"),
-            Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\KinDeck.App\bin\Release\net11.0-windows\KinDeck.App.exe")),
-            Path.GetFullPath(Path.Combine(baseDir, @"..\..\..\..\KinDeck.App\bin\Debug\net11.0-windows\KinDeck.App.exe"))
-        ];
-        string? exe = candidates.FirstOrDefault(File.Exists);
-        if (exe is not null)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
-                _log($"Launched KinDeck Fences: {exe}");
-            }
-            catch (Exception ex)
-            {
-                _log($"Failed to launch KinDeck: {ex.Message}");
-            }
-        }
-        else
-        {
-            _log("KinDeck.App.exe not found yet; build KinDeck.App first.");
-        }
+        if (!KinDeckAccess.TryLaunch())
+            _center.Notify("KinDeck", "Couldn't open KinDeck.");
     }
 
     private void SyncCircadianTimer()
@@ -526,14 +555,32 @@ public sealed class CapsuleDockCoordinator : IDisposable
         PositionAllWindows();
     }
 
+    internal void AttachEarlyGuardian(TaskbarGuardian guardian)
+    {
+        if (_disposed || _persistence.IsTemporary || _guardian != null)
+        {
+            guardian.Dispose();
+            return;
+        }
+        _guardian = guardian;
+        _guardian.Stopped += RestoreTaskbar;
+        if (_guardian.HasStopped)
+        {
+            RestoreTaskbar();
+            return;
+        }
+        _config.SafePreviewMode = false;
+        _log("Replacement Mode active early (before first bar frame). Guardian is watching this session.");
+    }
+
     public void ApplyStartupTaskbarMode(bool isWindowsInstall, bool isSmokeRun)
     {
-        if (_disposed || _persistence.IsTemporary || isSmokeRun) return;
+        if (_disposed || _persistence.IsTemporary || isSmokeRun || _guardian != null) return;
         if (!_config.ShouldReplaceTaskbarOnStartup(isWindowsInstall)) return;
 
         Application.Current.Dispatcher.InvokeAsync(() =>
         {
-            if (!_disposed && _config.SafePreviewMode)
+            if (!_disposed && _guardian == null && _config.SafePreviewMode)
                 SetSafePreviewMode(false, persistChoice: false, silent: true);
         }, DispatcherPriority.Loaded);
     }
@@ -915,31 +962,26 @@ public sealed class CapsuleDockCoordinator : IDisposable
             anchor => _hoverController.RequestHoverOpen(
                 "center",
                 anchor,
-                () => CenterDeckCard.CreateGlance(_center, _mediaService, _clipboard, _systemStatus)),
+                () => CenterDeckCard.CreateGlance(_center, _mediaService)),
             () => _hoverController.RequestHoverClose(),
             anchor =>
             {
-                bool activeMedia = _mediaService.CurrentState is { HasSession: true, IsPlaying: true };
-                string tab = activeMedia ? "Media" : "Overview";
-                _hoverController.TogglePinned(activeMedia ? "media" : "center", anchor,
+                _hoverController.TogglePinned("center", anchor,
                     () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
-                        _hoverController.HideNow, _hoverController.KeepOpen, _notes, tab, _systemStatus, OpenSettings, OpenAiDashboard));
+                        _hoverController.DismissAnimated, _hoverController.KeepOpen, _notes, "Auto", _systemStatus, OpenSettings, OpenAiDashboard));
             },
             ToggleQuickControls,
             anchor => _hoverController.TogglePinned("notifications", anchor,
                 () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
-                    _hoverController.HideNow, _hoverController.KeepOpen, _notes, "Alerts", _systemStatus, OpenSettings, OpenAiDashboard)),
+                    _hoverController.DismissAnimated, _hoverController.KeepOpen, _notes, "Alerts", _systemStatus, OpenSettings, OpenAiDashboard)),
             anchor =>
             {
-                bool activeMedia = _mediaService.CurrentState is { HasSession: true, IsPlaying: true };
+                bool activeMedia = CenterDeckCard.OpeningActivity(_center, _mediaService.CurrentState) == "Media";
                 string tab = activeMedia ? "Overview" : "Media";
-                _hoverController.TogglePinned(activeMedia ? "center" : "media", anchor,
+                _hoverController.TogglePinned("media-shortcut", anchor,
                     () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
-                        _hoverController.HideNow, _hoverController.KeepOpen, _notes, tab, _systemStatus, OpenSettings, OpenAiDashboard));
+                        _hoverController.DismissAnimated, _hoverController.KeepOpen, _notes, tab, _systemStatus, OpenSettings, OpenAiDashboard));
             },
-            (anchor, tab) => _hoverController.TogglePinned(tab.ToLowerInvariant(), anchor,
-                () => new CenterDeckCard(_mediaService, _clipboard, _center, () => _persistence.Save(_config),
-                    _hoverController.HideNow, _hoverController.KeepOpen, _notes, tab, _systemStatus, OpenSettings, OpenAiDashboard)),
             () => _persistence.Save(_config),
             () => OpenSettingsOnTab("Widgets"),
             _hoverController.HideNow,
@@ -955,7 +997,11 @@ public sealed class CapsuleDockCoordinator : IDisposable
         WidgetPackRegistry.CapsuleWeather => new WeatherView(_weather, _config,
             anchor => _hoverController.RequestHoverOpen("weather-hover", anchor, () => WeatherView.Card(_weather, _config, interactive: false)),
             () => _hoverController.RequestHoverClose(),
-            anchor => _hoverController.TogglePinned("weather-detail", anchor, () => WeatherView.Card(_weather, _config, interactive: true, _hoverController.HideNow))),
+            anchor => _hoverController.TogglePinned("weather-detail", anchor, () => WeatherView.Card(_weather, _config, interactive: true, _hoverController.DismissAnimated))),
+        WidgetPackRegistry.CapsuleDevices => new DevicesView(
+            anchor => _hoverController.RequestHoverOpen("devices-hover", anchor, () => DevicesView.Card()),
+            () => _hoverController.RequestHoverClose(),
+            anchor => _hoverController.TogglePinned("devices-detail", anchor, () => DevicesView.Card(_hoverController.DismissAnimated, openAudio: () => ToggleQuickControls(anchor)))),
         WidgetPackRegistry.CapsuleSystem => new SystemStatusCapsuleView(_config,
             _systemStatus,
             anchor => _hoverController.RequestHoverOpen(
@@ -976,10 +1022,10 @@ public sealed class CapsuleDockCoordinator : IDisposable
         WidgetPackRegistry.CapsuleClock => _clockView = new ClockWidgetView(
             _themeManager,
             _config.SafePreviewMode,
-            anchor => _hoverController.RequestHoverOpen("clock-hover", anchor, () => new ClockDetailCard()),
+            anchor => _hoverController.RequestHoverOpen("clock-hover", anchor, () => new ClockDetailCard(reminders: _reminders)),
             () => _hoverController.RequestHoverClose(),
             OpenSettings,
-            anchor => _hoverController.TogglePinned("clock-detail", anchor, () => new ClockDetailCard(_hoverController.HideNow)),
+            anchor => _hoverController.TogglePinned("clock-detail", anchor, () => new ClockDetailCard(_hoverController.DismissAnimated, _reminders, _hoverController.KeepOpen)),
             _hoverController.HideNow,
             toggleTrayOverflow: anchor => _hoverController.TogglePinned(
                 "tray",
@@ -1663,6 +1709,10 @@ public sealed class CapsuleDockCoordinator : IDisposable
         }
         _pinTimer.Stop();
         _circadianTimer.Stop();
+        _fullscreenGuard.FullscreenStateChanged -= OnFullscreenStateChanged;
+        _windowTracker.MaximizedStateChanged -= OnMaximizedStateChanged;
+        _volumeMonitor.VolumeChanged -= OnVolumeMonitorChanged;
+        _volumeOsd.ForceClose();
         _aiDashboard?.ForceClose();
         NativeVolumeOsdSuppressor.Stop();
         _volumeMonitor.Dispose();

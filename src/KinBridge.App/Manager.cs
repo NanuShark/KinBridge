@@ -18,7 +18,7 @@ internal sealed partial class Manager : Window
     private static readonly string CoreKinRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CoreKin");
     private static readonly string Data = KinBridgePaths.DefaultBaseDirectory;
     private static readonly string Preferences = Path.Combine(Data, "manager.json");
-    private readonly WebView2 view = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(10,20,40) };
+    private readonly WebView2 view = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(22,23,27) };
     private readonly KinBridgeNode node = new("kinstudio", "KinStudio", Version);
     private static string Version => System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Manager).Assembly.Location).ProductVersion
         ?? typeof(Manager).Assembly.GetName().Version!.ToString(3);
@@ -36,7 +36,7 @@ internal sealed partial class Manager : Window
     private bool auto;
     private string lastCheck = "Not checked";
     private string? previous;
-    private static readonly string[] Accents = ["#78dfff", "#78ffcd", "#c1a1ff", "#c0d3f2", "#60a5fa", "#22d3ee", "#78dfff", "#ff8a5b", "#34d399", "#f472b6", "#0284c7", "#cae7ff"];
+    private static readonly string[] Accents = ["#78dfff", "#78ffcd", "#c1a1ff", "#c0d3f2", "#60a5fa", "#22d3ee", "#78dfff", "#ff8a5b", "#34d399", "#f472b6", "#0284c7", "#cae7ff", "#ffcf99", "#ffdaa6", "#a6ecff", "#ecedef", "#944026", "#ccc3ff", "#79566f", "#d9ec8c"];
     private static readonly HashSet<string> ValidPresets = new(StringComparer.OrdinalIgnoreCase)
     {
         "PremiumGlass",
@@ -46,7 +46,16 @@ internal sealed partial class Manager : Window
         "MidnightEmber",
         "EmeraldCanopy",
         "RoseQuartz",
-        "SolarDaylight", "ClearGlass"
+        "SolarDaylight",
+        "ClearGlass",
+        "BlackPearl",
+        "Champagne",
+        "Glacier",
+        "Graphite",
+        "Porcelain",
+        "Midnight",
+        "FolioPorcelain",
+        "FolioSmokedGlass"
     };
 
     [STAThread]
@@ -85,11 +94,14 @@ internal sealed partial class Manager : Window
         }
         var mainApp = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var manager = new Manager();
+        mainApp.SessionEnding += (_, _) => manager.CleanupOnExit();
+        mainApp.Exit += (_, _) => manager.CleanupOnExit();
         if (startHidden)
             manager.StartHiddenInTray(runStaggered);
         else
             manager.Show();
         int result = mainApp.Run();
+        manager.CleanupOnExit();
         single.ReleaseMutex();
         single.Dispose();
         manager.InstallOnExit();
@@ -98,17 +110,19 @@ internal sealed partial class Manager : Window
 
     public Manager()
     {
-        Title = $"KinBridge v{Version}";
+        Title = "KinBridge";
         Width = Math.Min(1160, SystemParameters.WorkArea.Width);
         Height = Math.Min(852, SystemParameters.WorkArea.Height);
         MinHeight = 480;
         MinWidth = 670;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = new SolidColorBrush(Color.FromRgb(10,20,40));
+        Background = new SolidColorBrush(Color.FromRgb(20,21,24));
         Content = view;
         Loaded += Start;
         node.PipeError += OnPipeError;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Activated += (_, _) => RefreshDesktopPreview();
         Closing += (_, e) =>
         {
             if (busy || (checking && updateStatus.StartsWith("Updating ", StringComparison.Ordinal)))
@@ -137,6 +151,7 @@ internal sealed partial class Manager : Window
         updateTimer.Stop();
         refresh.Stop();
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         node.PipeError -= OnPipeError;
         node.MessageReceived -= OnNodeMessage;
         tray?.Dispose();
@@ -157,13 +172,19 @@ internal sealed partial class Manager : Window
         updateTimer.Tick += (_, _) => { if (auto && !busy) _ = CheckOnlineAsync(); };
         updateTimer.Start();
         if (trayMode) EnsureTrayIcon();
+        // This runs once per process, including tray-only launches. Wait for the
+        // dispatcher, not the browser's ready message, before starting async work.
+        if (ShouldCheckAtStartup(auto, InstalledManager, Environment.GetCommandLineArgs()))
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (auto && !lifetime.IsCancellationRequested) _ = CheckOnlineAsync();
+            });
     }
 
     internal void StartHiddenInTray(bool runStaggered)
     {
         EnsureBackgroundServices();
         EnsureTrayIcon();
-        if (auto) _ = CheckOnlineAsync();
         if (runStaggered) _ = RunStaggeredStartupAsync(includeAllInstalledFallback: false);
     }
 
@@ -183,7 +204,11 @@ internal sealed partial class Manager : Window
         tray = new BridgeTrayService(
             openWindow: () => Dispatcher.InvokeAsync(() => ShowFromTray()),
             openDiagnostics: () => Dispatcher.InvokeAsync(() => ShowFromTray("Diagnostics")),
-            checkUpdates: () => Dispatcher.InvokeAsync(() => { _ = CheckOnlineAsync(); }),
+            checkUpdates: () => Dispatcher.InvokeAsync(() =>
+            {
+                if (staged != null) ShowFromTray("Updates");
+                else _ = CheckOnlineAsync();
+            }),
             launchEnabledApps: () => Dispatcher.InvokeAsync(() => { _ = RunStaggeredStartupAsync(includeAllInstalledFallback: true); }),
             restoreTaskbar: () => Dispatcher.InvokeAsync(RestoreTaskbarFromTray),
             exitApp: () => Dispatcher.InvokeAsync(ExitApplication),
@@ -348,12 +373,24 @@ internal sealed partial class Manager : Window
             lifetime.Token);
     }
 
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
+        Dispatcher.InvokeAsync(() =>
+        {
+            tray?.RefreshAppearance();
+            ApplyWindowFrame();
+            RefreshDesktopPreview();
+        });
+
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
+        OnDisplaySettingsChanged(sender, e);
         if (e.Category is UserPreferenceCategory.Desktop or UserPreferenceCategory.Color or UserPreferenceCategory.General)
         {
             SystemThemeProbe.InvalidateCache();
-            Dispatcher.InvokeAsync(() => { if (!lifetime.IsCancellationRequested && !busy) Push(true); });
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!lifetime.IsCancellationRequested && !busy) Push(true);
+            });
         }
     }
 
@@ -379,6 +416,8 @@ internal sealed partial class Manager : Window
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsStatusBarEnabled = false;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.Settings.IsSwipeNavigationEnabled = false;
             core.NewWindowRequested += (_, a) => a.Handled = true;
             core.NavigationStarting += (_, a) => a.Cancel = a.Uri != Page;
             core.WebMessageReceived += Handle;
@@ -396,7 +435,7 @@ internal sealed partial class Manager : Window
             {
                 try
                 {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
                         "https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section")
                     { UseShellExecute = true });
                 }
@@ -444,15 +483,16 @@ internal sealed partial class Manager : Window
             var apps = Packages.Names.Select(name =>
             {
                 var peer = peers.FirstOrDefault(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase));
-                int? pingMs = peerPings.TryGetValue(name, out var ping) ? ping.Ms : null;
-                bool? pingOk = peerPings.TryGetValue(name, out ping) ? ping.Ok : null;
+                var ping = LastPingFor(peer);
                 bool? startupOverride = coordinatedStartup
                     ? staggeredApps.Contains(name, StringComparer.OrdinalIgnoreCase)
                     : null;
-                return packages.Status(name, peer, appOffers.GetValueOrDefault(name), pingMs, pingOk, startupOverride);
+                return packages.Status(name, peer, appOffers.GetValueOrDefault(name), ping?.Ms, ping?.Ok, startupOverride);
             }).ToArray();
             using var key = Registry.CurrentUser.OpenSubKey(Run);
-            var (wallAccent, wallSurface) = SystemThemeProbe.GetWallpaperColors();
+            var desktop = SystemThemeProbe.DesktopSource();
+            RefreshDesktopPreview(desktop);
+            var (wallAccent, wallSurface) = SystemThemeProbe.GetWallpaperColors(desktop);
             var diagnostics = BuildDiagnosticsSnapshot(peers);
             var power = node.LoadPowerMode();
             var powerState = SystemPowerProfile.ReadPowerState();
@@ -505,7 +545,7 @@ internal sealed partial class Manager : Window
             if ((uint)index >= (uint)Packages.Names.Length)
                 throw new IOException("Unknown application.");
             var name = Packages.Names[index];
-            if (checking && action is "install" or "remove" or "launch" or "downloadApp" or "bundle" or "restart" or "updateAll")
+            if (checking && action is "install" or "remove" or "launch" or "downloadApp" or "bundle" or "restart" or "updateAll" or "restoreSuite")
                 throw new IOException("Wait for the update check to complete.");
             if (action == "ready")
             {
@@ -514,10 +554,15 @@ internal sealed partial class Manager : Window
                 else
                 {
                     var requested = Packages.Names.FirstOrDefault(n => Environment.GetCommandLineArgs().Contains("--update-" + n));
-                    if (requested != null && InstalledManager) result = await UpdateBundleAsync(requested);
-                    else if (auto) _ = CheckOnlineAsync();
+                    if (requested != null && InstalledManager)
+                    {
+                        result = await UpdateBundleAsync(requested);
+                        if (auto) _ = CheckOnlineAsync();
+                    }
                 }
                 refresh.Start();
+                lastDesktop = null;
+                Push(true);
                 if (pendingTab != null)
                 {
                     Post(new { navigate = pendingTab });
@@ -556,7 +601,7 @@ internal sealed partial class Manager : Window
                 var snap = BuildDiagnosticsSnapshot(peers);
                 var peerLines = peers.Select(p =>
                     $"{p.DisplayName} (PID {p.Pid}, v{p.Version}, pipe={p.PipeName}" +
-                    (peerPings.TryGetValue(p.AppId, out var pg) ? $", ping={(pg.Ok ? $"{pg.Ms} ms" : "failed")}" : "") + ")");
+                    (LastPingFor(p) is { } pg ? $", ping={(pg.Ok ? $"{pg.Ms} ms" : "failed")}" : "") + ")");
                 Clipboard.SetText(SuiteDiagnostics.FormatReport(snap, peerLines));
                 result = "Diagnostics report copied to clipboard.";
             }
@@ -607,19 +652,16 @@ internal sealed partial class Manager : Window
             {
                 result = await UpdateBundleAsync(name);
             }
-            else if (action == "restart" && staged != null)
+            else if (action == "restart" && staged != null && InstalledManager)
             {
-                _ = Dispatcher.InvokeAsync(Close);
+                // Close only after the current WebView action releases the busy guard.
+                _ = Dispatcher.InvokeAsync(ExitApplication);
             }
             else if (action == "suiteApp" && InstalledManager && !checking && packages.IsManaged(name))
             {
                 if (staged == null) await CheckOnlineAsync(download: true);
-                if (staged != null)
-                {
-                    resumeApp = name;
-                    _ = Dispatcher.InvokeAsync(Close);
-                }
-                else result = updateStatus;
+                if (staged != null) resumeApp = name;
+                result = updateStatus;
             }
             else if (action == "downloadApp")
             {
@@ -638,7 +680,6 @@ internal sealed partial class Manager : Window
             {
                 DiscardStaged();
                 updateStatus = "Update cancelled";
-                SetOptions(auto, false);
             }
             else if (action == "auto")
             {
@@ -748,11 +789,15 @@ internal sealed partial class Manager : Window
                             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                             await proc.WaitForExitAsync(cts.Token);
                         }
-                        catch { }
+                        catch (OperationCanceledException)
+                        {
+                            throw new IOException($"{appName} did not close in time. Close it manually and retry restore.");
+                        }
+                        catch (ArgumentException) { }
                     }
 
                     if (runningApps.Any(n => n.Equals("KinPulse", StringComparison.OrdinalIgnoreCase)))
-                        Packages.StopKinPulseSensorDaemon();
+                        await Task.Run(Packages.StopKinPulseSensorDaemon);
 
                     var restored = await Task.Run(() => SuiteBackup.Restore(dlg.FileName, CoreKinRoot));
                     LoadOptions();

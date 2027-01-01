@@ -34,10 +34,28 @@ public sealed class HardwareTemperatureService : IDisposable
     private NvmlShutdownDelegate? _nvmlShutdown;
 
     private long _nextSampleTick;
+    private long _nextSensorPipeTick;
+    private int _sensorPipeMisses;
     private double? _cachedCpuTemp;
     private double? _cachedGpuTemp;
     private readonly Dictionary<string, (long ExpiresTick, double? TempC)> _driveCache = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
+
+    internal static string ResolveSensorPipeName()
+    {
+        try
+        {
+            string? sid = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value;
+            if (!string.IsNullOrWhiteSpace(sid))
+            {
+                byte[] hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sid));
+                string tag = Convert.ToHexString(hash, 0, 6).ToLowerInvariant();
+                return $"CoreKin.KinPulse.SensorV1.{tag}";
+            }
+        }
+        catch { }
+        return "CoreKin.KinPulse.SensorV1";
+    }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int NvmlInitDelegate();
@@ -139,21 +157,56 @@ public sealed class HardwareTemperatureService : IDisposable
         if (now < _nextSampleTick) return;
         _nextSampleTick = now + 2000;
 
-        _cachedCpuTemp = TryQueryKinPulseSensorPipe() ?? ReadThermalZoneCelsiusLocked();
+        double? pipeTemp = null;
+        if (now >= _nextSensorPipeTick)
+        {
+            pipeTemp = TryQueryKinPulseSensorPipe();
+            if (pipeTemp.HasValue)
+            {
+                _sensorPipeMisses = 0;
+                _nextSensorPipeTick = 0;
+            }
+            else
+            {
+                _sensorPipeMisses = Math.Min(_sensorPipeMisses + 1, 5);
+                long backoffMs = _sensorPipeMisses switch
+                {
+                    1 => 3_000,
+                    2 => 6_000,
+                    3 => 15_000,
+                    _ => 30_000
+                };
+                _nextSensorPipeTick = now + backoffMs;
+            }
+        }
+
+        _cachedCpuTemp = pipeTemp ?? ReadThermalZoneCelsiusLocked();
         _cachedGpuTemp = ReadGpuTemperatureCelsiusLocked();
     }
 
     private static double? TryQueryKinPulseSensorPipe()
     {
+        string scoped = ResolveSensorPipeName();
+        double? temp = QuerySensorPipe(scoped);
+        if (temp.HasValue || string.Equals(scoped, "CoreKin.KinPulse.SensorV1", StringComparison.OrdinalIgnoreCase))
+            return temp;
+        // Graceful fallback for an older sensor daemon before migration.
+        return QuerySensorPipe("CoreKin.KinPulse.SensorV1");
+    }
+
+    private static double? QuerySensorPipe(string pipeName)
+    {
         try
         {
             using var client = new System.IO.Pipes.NamedPipeClientStream(
-                ".", "CoreKin.KinPulse.SensorV1", System.IO.Pipes.PipeDirection.InOut);
+                ".", pipeName, System.IO.Pipes.PipeDirection.InOut,
+                System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
             client.Connect(80);
+            using var cts = new CancellationTokenSource(300);
             using var writer = new System.IO.StreamWriter(client, new System.Text.UTF8Encoding(false), 64, leaveOpen: true) { AutoFlush = true };
             using var reader = new System.IO.StreamReader(client, System.Text.Encoding.UTF8, false, 128, leaveOpen: true);
             writer.WriteLine("TEMP");
-            string? line = reader.ReadLine();
+            string? line = reader.ReadLineAsync(cts.Token).AsTask().GetAwaiter().GetResult();
             if (string.IsNullOrWhiteSpace(line)) return null;
             using var doc = System.Text.Json.JsonDocument.Parse(line);
             if (doc.RootElement.TryGetProperty("cpuTempC", out var el) && el.ValueKind == System.Text.Json.JsonValueKind.Number)
@@ -225,7 +278,7 @@ public sealed class HardwareTemperatureService : IDisposable
             if (!_nvmlInitAttempted)
             {
                 _nvmlInitAttempted = true;
-                if (NativeLibrary.TryLoad("nvml.dll", out _nvmlLib) &&
+                if (NativeLibrary.TryLoad("nvml.dll", typeof(HardwareTemperatureService).Assembly, DllImportSearchPath.System32, out _nvmlLib) &&
                     NativeLibrary.TryGetExport(_nvmlLib, "nvmlInit_v2", out nint initPtr) &&
                     NativeLibrary.TryGetExport(_nvmlLib, "nvmlDeviceGetHandleByIndex_v2", out nint handlePtr) &&
                     NativeLibrary.TryGetExport(_nvmlLib, "nvmlDeviceGetTemperature", out nint tempPtr) &&

@@ -1,6 +1,6 @@
 # KinBridge Developer Guide
 
-This document holds the technical architecture, build steps, verification commands, runtime internals, and security guarantees for **KinBridge**, **KinBar**, and **KinDeck**. For the user-facing overview, see the main [README](../README.md).
+This document holds the technical architecture, build steps, verification commands, runtime internals, and security guarantees for **KinBridge**, **KinBar**, **KinDeck**, and **KinPulse**. For the user-facing overview, see the main [README](../README.md).
 
 ## Requirements
 
@@ -18,13 +18,14 @@ This document holds the technical architecture, build steps, verification comman
 - `src/KinBar.Core` — Documented Win32/DWM/AppBar/SMTC/PDH interop, models, JSON persistence, widget registry, taskbar pin importer, Start Menu indexer, in-memory clipboard history, hardware monitor, window tracker, fullscreen guard, and opt-in Corin bridge.
 - `src/KinBar.App` — `LinkedDockWindow`, `CapsuleWindow`, `HoverDeckWindow`, `AppDrawerWindow`, `SettingsFlyoutWindow`, `SnapGlowWindow`, bar widgets, hover cards, system tray, and the Guardian taskbar recovery helper.
 - `src/KinDeck.App` — Desktop fences, folder portals, right-click desktop drag marquee (`FenceMarqueeWindow`), auto-sort rules, and custom dark-glass tray menu.
-- `tests/KinBar.Verification` — Automated verification harness (293 checks) and `tests/Verify-TaskbarRecovery.ps1`.
+- `src/KinPulse.App` — Minimal click-through gaming and telemetry HUD overlay, fullscreen game detector, global hotkeys, and optional signed PawnIO CPU temperature sensor bridge.
+- `tests/KinBar.Verification` — Automated verification harness (769 checks) and `tests/Verify-TaskbarRecovery.ps1`.
 - `tools/` — Inno Setup scripts (`KinBridge.iss`, etc.), `build_setup.py`, and `release_sig.py`.
 
 ## Build, Run & Verification
 
 ```powershell
-dotnet restore KinBar.sln
+dotnet restore KinBridge.sln
 dotnet build KinBridge.sln -c Release --no-restore
 dotnet run --project tests\KinBar.Verification\KinBar.Verification.csproj -c Release --no-build
 .\src\KinBar.App\bin\Release\net11.0-windows10.0.19041.0\KinBar.App.exe
@@ -33,6 +34,7 @@ dotnet run --project tests\KinBar.Verification\KinBar.Verification.csproj -c Rel
 ### Verification & Diagnostic Flags
 
 - **KinBar verification suite:** `dotnet run --project tests\KinBar.Verification -c Release --no-build`
+  - Append `-- --folio-themes` to run only Folio palette, opacity, resource, and JSON round-trip checks.
   - With KinBar closed, append `-- --window-actions` to exercise two temporary test windows.
   - `tests/Verify-TaskbarRecovery.ps1` requires a visible Windows taskbar and the Clock and Apps widgets enabled; it simulates mode switches and shell restart notifications without terminating Explorer.
 - **KinBar CLI flags:**
@@ -46,6 +48,19 @@ dotnet run --project tests\KinBar.Verification\KinBar.Verification.csproj -c Rel
 
 Note: A plain `dotnet build` of `KinBridge.App` compiles the manager UI only. Use `tools/build_setup.py` to bundle the app installers.
 
+### Folio themes in KinStudio
+
+KinStudio's Theme presets include **Folio Porcelain** (warm ivory with plum ink) and
+**Folio Smoked Glass** (smoked plum with cream text and lime accents). They are separate
+from the original Porcelain and Obsidian presets. Selecting either uses a 26 px KinBar
+radius, 22 px fence radius, and Card Stack tabs; opacity defaults to 94% and 84% respectively.
+Wallpaper reflections and circadian tint start disabled to preserve the reference colours.
+These remain editable, and per-fence Appearance overrides still take precedence.
+
+Both presets are shared through the existing KinStudio theme protocol. KinBar, KinDeck,
+and KinPulse must include the updated shared token library to recognise the new preset names.
+Adding the themes does not implement the Folio taskbar or fence layout redesign.
+
 ## Building Windows Distributions & Releases
 
 For public release signing and publishing steps, see [RELEASING.md](RELEASING.md).
@@ -56,16 +71,18 @@ Run from the repository root:
 python tools/build_setup.py --smoke
 ```
 
-Smoke builds use isolated install folders and shortcuts with no Installed Apps registration. Use `--only KinBar`, `--only KinDeck`, or `--only KinBar,KinDeck` (alias `--standalone-only`) to rebuild and release individual apps without re-uploading `KinBridge-Setup.exe`, or pass `--release-key <path-to-pem>` to generate detached ECDSA `.sig` files alongside the installers.
+Smoke builds use isolated install folders and shortcuts with no Installed Apps registration. Use `--only KinBar`, `--only KinDeck`, `--only KinPulse`, or `--only KinBar,KinDeck,KinPulse` (alias `--standalone-only`) to rebuild and release individual apps without re-uploading `KinBridge-Setup.exe`, or pass `--release-key <path-to-pem>` to generate detached ECDSA `.sig` files alongside the installers.
 
 | Output under `artifacts/` | Distribution |
 | --- | --- |
-| `KinBridge-Setup.exe` (+ `.sig`) | Public KinBridge installer bundling both app installers |
+| `KinBridge-Setup.exe` (+ `.sig`) | Public KinBridge installer bundling all three app installers |
 | `KinBridge-Portable.zip` | Internal testing of the manager only |
 | `KinBar-Setup.exe` (+ `.sig`) | Unified KinBar installer (works standalone and with KinBridge) |
 | `KinBar-Portable.zip` | Standalone KinBar portable archive |
 | `KinDeck-Setup.exe` (+ `.sig`) | Unified KinDeck installer (works standalone and with KinBridge) |
 | `KinDeck-Portable.zip` | Standalone KinDeck portable archive |
+| `KinPulse-Setup.exe` (+ `.sig`) | Unified KinPulse installer (works standalone and with KinBridge; bundles signed `PawnIO_setup.exe`) |
+| `KinPulse-Portable.zip` | Standalone KinPulse portable archive |
 
 ## Install Paths, Updates & Runtime Internals
 
@@ -74,16 +91,17 @@ Smoke builds use isolated install folders and shortcuts with no Installed Apps r
 - **KinBridge:** `%LOCALAPPDATA%\Programs\KinBridge`
 - **KinBar:** `%LOCALAPPDATA%\Programs\KinBar` (legacy `\KinBridge` and `\Standalone` installs migrate automatically on upgrade)
 - **KinDeck:** `%LOCALAPPDATA%\Programs\KinDeck` (legacy `\KinBridge` and `\Standalone` installs migrate automatically on upgrade)
+- **KinPulse:** `%LOCALAPPDATA%\Programs\KinPulse`
 - **Preferences & shared themes:** `%LOCALAPPDATA%\CoreKin`
 
 Each app runs one unified Inno Setup installer (`.corekin-install`), creates a Start Menu shortcut, and registers separately in **Settings → Apps → Installed apps**. Removing KinBridge leaves installed apps usable. Portable copies run from the extracted folder while still reading/writing preferences in the current Windows profile.
 
 ### Online Updates & Release Trust
 
-When online checks are enabled, KinBridge queries the `NanuShark/KinBridge` GitHub Releases feed for:
+When online checks are enabled, KinBridge queries the `CoreKin-Technologies/KinBridge` GitHub Releases feed for:
 
-- **Suite releases:** `vX.Y.Z` / `vX.Y.Z-beta` tags (per-app versions parsed from `KinBar vX.Y.Z` and `KinDeck vX.Y.Z` lines in the release body).
-- **Single-app releases:** `kinbar-vX.Y.Z(-beta)` with `KinBar-Setup.exe` (+ `.sig`), or `kindeck-vX.Y.Z(-beta)` with `KinDeck-Setup.exe` (+ `.sig`).
+- **Suite releases:** `vX.Y.Z` / `vX.Y.Z-beta` tags (per-app versions parsed from `KinBar vX.Y.Z`, `KinDeck vX.Y.Z`, and `KinPulse vX.Y.Z` lines in the release body).
+- **Single-app releases:** `kinbar-vX.Y.Z(-beta)` with `KinBar-Setup.exe` (+ `.sig`), `kindeck-vX.Y.Z(-beta)` with `KinDeck-Setup.exe` (+ `.sig`), or `kinpulse-vX.Y.Z(-beta)` with `KinPulse-Setup.exe` (+ `.sig`).
 
 Downloaded installers are verified against their SHA-256 digest and either:
 
@@ -109,7 +127,7 @@ Verified KinBridge updates stage to install on exit (and `--update-all` automati
 
 ## AV-Friendly Security & Privacy Architecture
 
-- **Zero** DLL injection, `explorer.exe` patching, `Winlogon\Shell` edits, `WH_KEYBOARD_LL` / `SetWindowsHookEx` global hooks, ring-0 kernel drivers, or binary packers.
+- **Zero** DLL injection, `explorer.exe` patching, `Winlogon\Shell` edits, `WH_KEYBOARD_LL` / `SetWindowsHookEx` global hooks, or binary packers. KinBar and KinDeck use zero kernel drivers; KinPulse's optional CPU temperature bridge uses the signed, SHA-256-pinned PawnIO driver staged into `%ProgramFiles%\CoreKin\KinPulseSensor\`.
 - **Local IPC isolation:** Named pipes use `PipeOptions.CurrentUserOnly`. The optional Corin bridge is OFF by default — no listener thread or pipe is created unless enabled.
 - **In-memory clipboard privacy:** Uses `AddClipboardFormatListener` (`WM_CLIPBOARDUPDATE`), keeps at most 15 entries strictly in RAM (never written to disk), and honours `ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory` so password managers are skipped. Only the optional retention preference is persisted.
 - **No secrets in source:** Zero API keys, tokens, or credentials. See `.gitignore` for excluded patterns (`.env*`, `*secret*`, `*token*`, `*apikey*`, build outputs, local state) and [SECURITY.md](../SECURITY.md) for reporting vulnerabilities.

@@ -24,7 +24,7 @@ public sealed class ClipboardHistoryService : IDisposable
         {
             while (_entries.Count > _maxEntries)
                 _entries.RemoveAt(_entries.Count - 1);
-            HistoryChanged?.Invoke(this, _entries.AsReadOnly());
+            HistoryChanged?.Invoke(this, _entries.ToList());
         }
     }
     private const int MaxTextLength = 4096;
@@ -327,18 +327,22 @@ public sealed class ClipboardHistoryService : IDisposable
         try
         {
             IDataObject? data = Clipboard.GetDataObject();
-            if (data?.GetData("CanIncludeInClipboardHistory") is System.IO.MemoryStream ms && ms.Length >= 4)
+            object? raw = data?.GetData("CanIncludeInClipboardHistory");
+            if (raw is System.IO.MemoryStream ms && ms.Length >= 4)
             {
                 byte[] buf = ms.ToArray();
                 int allowed = BitConverter.ToInt32(buf, 0);
                 return allowed == 0;
             }
+            if (raw is byte[] bytes && bytes.Length >= 4)
+                return BitConverter.ToInt32(bytes, 0) == 0;
         }
         catch
         {
         }
 
-        return false;
+        // Fail closed when the exclusion format is present but could not be verified as allowed.
+        return true;
     }
 
     private void InsertEntry(ClipboardEntry entry)
@@ -347,6 +351,30 @@ public sealed class ClipboardHistoryService : IDisposable
         while (_entries.Count > _maxEntries)
         {
             _entries.RemoveAt(_entries.Count - 1);
+        }
+
+        // Cap retained full-resolution images to avoid unbounded RAM growth (keep thumbnails).
+        int fullImagesKept = 0;
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            if (_entries[i].Kind == ClipboardItemKind.Image && _entries[i].FullImage is not null)
+            {
+                fullImagesKept++;
+                if (fullImagesKept > 8)
+                {
+                    var old = _entries[i];
+                    _entries[i] = new ClipboardEntry
+                    {
+                        Id = old.Id,
+                        Kind = old.Kind,
+                        CapturedAt = old.CapturedAt,
+                        PreviewText = old.PreviewText,
+                        ImageThumbnail = old.ImageThumbnail,
+                        FullImage = null,
+                        MetaLabel = old.MetaLabel
+                    };
+                }
+            }
         }
 
         HistoryChanged?.Invoke(this, _entries.ToList());

@@ -174,7 +174,7 @@ public sealed class KinDeckPersistenceService
                     Top = 24,
                     Width = 320,
                     Height = 228,
-                    AccentHex = "#A88BFF",
+                    AccentHex = FenceConfig.DefaultAccent,
                     Items = quickItems
                 },
                 new FenceConfig
@@ -184,7 +184,7 @@ public sealed class KinDeckPersistenceService
                     Top = 24,
                     Width = 340,
                     Height = 256,
-                    AccentHex = "#80E6FF",
+                    AccentHex = FenceConfig.PortalAccent,
                     PortalFolderPath = Directory.Exists(desktop) ? desktop : null
                 }
             ]

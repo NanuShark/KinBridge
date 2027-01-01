@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 
@@ -9,6 +11,7 @@ namespace KinBridge;
 public static class KinBridgePaths
 {
     public const string DefaultPipePrefix = "CoreKin.KinBridge";
+    public const string SensorPipeBaseName = "CoreKin.KinPulse.SensorV1";
 
     public static string DefaultBaseDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -23,6 +26,32 @@ public static class KinBridgePaths
     {
         string name = $"{pipePrefix}.{SanitizeId(appId)}.v1";
         return name.StartsWith(@"LOCAL\", StringComparison.OrdinalIgnoreCase) ? name : $@"LOCAL\{name}";
+    }
+
+    /// <summary>
+    /// Per-user SID-scoped named pipe for KinPulse's CPU temperature sensor daemon.
+    /// Avoids cross-user pipe collisions on Fast User Switching / RDP while allowing
+    /// KinBar, KinPulse, and KinBridge of the same Windows user to share one name.
+    /// </summary>
+    public static string SensorPipeName(string? userSid = null)
+    {
+        try
+        {
+            string? sid = !string.IsNullOrWhiteSpace(userSid)
+                ? userSid.Trim()
+                : WindowsIdentity.GetCurrent().User?.Value;
+            if (!string.IsNullOrWhiteSpace(sid))
+            {
+                byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(sid));
+                string tag = Convert.ToHexString(hash, 0, 6).ToLowerInvariant();
+                return $"{SensorPipeBaseName}.{tag}";
+            }
+        }
+        catch
+        {
+            // Fall back to base pipe name if SID lookup fails.
+        }
+        return SensorPipeBaseName;
     }
 
     private static string SanitizeId(string id)
@@ -62,9 +91,12 @@ public sealed class KinBridgeNode : IDisposable
     private readonly string _pipePrefix;
     private readonly string _pipeName;
     private readonly ManualResetEventSlim _listenerReady = new(false);
+    private readonly SemaphoreSlim _clientSlots = new(8, 8);
+    private const int MaxMessageBytes = 256 * 1024;
+    private const int ClientReadTimeoutMs = 2000;
     private CancellationTokenSource? _cts;
     private Task? _listenTask;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public string AppId => _appId;
     public string PipeName => _pipeName;
@@ -166,7 +198,10 @@ public sealed class KinBridgeNode : IDisposable
         int delivered = 0;
         foreach (var peer in peers)
         {
-            if (await SendToPipeAsync(peer.PipeName, topic, payloadJson, timeoutMs, ct).ConfigureAwait(false))
+            string expectedPipe = KinBridgePaths.PipeName(_pipePrefix, peer.AppId);
+            if (!string.Equals(peer.PipeName, expectedPipe, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (await SendToPipeAsync(expectedPipe, topic, payloadJson, timeoutMs, ct).ConfigureAwait(false))
                 delivered++;
         }
         return delivered;
@@ -251,10 +286,12 @@ public sealed class KinBridgeNode : IDisposable
 
     private Task<bool> SendRawAsync(string targetAppId, string topic, string? payloadJson, int timeoutMs, CancellationToken ct)
     {
+        string expectedPipe = KinBridgePaths.PipeName(_pipePrefix, targetAppId);
         var peers = DiscoverPeers(includeSelf: true);
         var match = peers.FirstOrDefault(p => string.Equals(p.AppId, targetAppId, StringComparison.OrdinalIgnoreCase));
-        string pipeName = match?.PipeName ?? KinBridgePaths.PipeName(_pipePrefix, targetAppId);
-        return SendToPipeAsync(pipeName, topic, payloadJson, timeoutMs, ct);
+        if (match is not null && !string.Equals(match.PipeName, expectedPipe, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult(false);
+        return SendToPipeAsync(expectedPipe, topic, payloadJson, timeoutMs, ct);
     }
 
     private async Task<bool> SendToPipeAsync(string pipeName, string topic, string? payloadJson, int timeoutMs, CancellationToken ct)
@@ -283,48 +320,132 @@ public sealed class KinBridgeNode : IDisposable
 
     private async Task ListenLoopAsync(CancellationToken ct)
     {
+        bool readySignaled = false;
         while (!ct.IsCancellationRequested)
         {
             NamedPipeServerStream? server = null;
+            bool handedOff = false;
             try
             {
                 server = CreateServerPipe();
-                _listenerReady.Set();
-                await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
-
-                using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
-                string? line;
-                while (!ct.IsCancellationRequested && (line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+                if (!readySignaled)
                 {
-                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    readySignaled = true;
+                    try { _listenerReady.Set(); } catch (ObjectDisposedException) { break; }
+                }
+
+                await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                if (ct.IsCancellationRequested) break;
+
+                if (!_clientSlots.Wait(0))
+                {
+                    // Drop excess concurrent connections cleanly rather than blocking accept loop.
+                    continue;
+                }
+
+                var connectedPipe = server;
+                handedOff = true;
+                _ = Task.Run(async () =>
+                {
                     try
                     {
-                        var message = JsonSerializer.Deserialize<KinBridgeMessage>(line, JsonOptions);
-                        if (message is not null && !string.IsNullOrWhiteSpace(message.Topic))
-                        {
-                            MessageReceived?.Invoke(this, message);
-                        }
+                        await HandleClientPipeAsync(connectedPipe, ct).ConfigureAwait(false);
                     }
-                    catch
+                    finally
                     {
-                        // Ignore malformed messages from peers.
+                        connectedPipe.Dispose();
+                        try { _clientSlots.Release(); } catch (ObjectDisposedException) { }
                     }
-                }
+                }, CancellationToken.None);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
             catch (Exception ex)
             {
-                try { PipeError?.Invoke(this, ex); } catch { }
-                try { await Task.Delay(150, ct).ConfigureAwait(false); }
-                catch (OperationCanceledException) { break; }
+                if (!ct.IsCancellationRequested)
+                {
+                    try { PipeError?.Invoke(this, ex); } catch { }
+                    try { await Task.Delay(150, ct).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { break; }
+                }
             }
             finally
             {
-                server?.Dispose();
+                if (!handedOff) server?.Dispose();
             }
+        }
+        if (!readySignaled)
+        {
+            try { _listenerReady.Set(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    private async Task HandleClientPipeAsync(NamedPipeServerStream server, CancellationToken ct)
+    {
+        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        readCts.CancelAfter(ClientReadTimeoutMs);
+        byte[] buffer = new byte[4096];
+        using var lineBuf = new MemoryStream(4096);
+
+        try
+        {
+            while (!readCts.IsCancellationRequested)
+            {
+                int read = await server.ReadAsync(buffer.AsMemory(0, buffer.Length), readCts.Token).ConfigureAwait(false);
+                if (read <= 0) break;
+
+                int start = 0;
+                for (int i = 0; i < read; i++)
+                {
+                    if (buffer[i] == (byte)'\n')
+                    {
+                        int segLen = i - start;
+                        if (lineBuf.Length + segLen > MaxMessageBytes)
+                            return; // Reject oversized line to prevent OOM.
+                        lineBuf.Write(buffer, start, segLen);
+                        DispatchMessageLine(lineBuf);
+                        lineBuf.SetLength(0);
+                        readCts.CancelAfter(ClientReadTimeoutMs);
+                        start = i + 1;
+                    }
+                }
+
+                if (start < read)
+                {
+                    int rem = read - start;
+                    if (lineBuf.Length + rem > MaxMessageBytes)
+                        return;
+                    lineBuf.Write(buffer, start, rem);
+                }
+            }
+
+            if (lineBuf.Length > 0 && lineBuf.Length <= MaxMessageBytes)
+                DispatchMessageLine(lineBuf);
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    private void DispatchMessageLine(MemoryStream lineBuf)
+    {
+        if (lineBuf.Length == 0) return;
+        try
+        {
+            string line = Encoding.UTF8.GetString(lineBuf.GetBuffer(), 0, (int)lineBuf.Length).TrimEnd('\r');
+            if (string.IsNullOrWhiteSpace(line)) return;
+            var message = JsonSerializer.Deserialize<KinBridgeMessage>(line, JsonOptions);
+            if (message is not null && !string.IsNullOrWhiteSpace(message.Topic))
+                MessageReceived?.Invoke(this, message);
+        }
+        catch
+        {
+            // Ignore malformed messages from peers.
         }
     }
 
@@ -387,18 +508,40 @@ public sealed class KinBridgeNode : IDisposable
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
+    private void DeleteOwnPeerManifest()
+    {
+        string path = KinBridgePaths.PeerManifestPath(_baseDirectory, _appId);
+        try
+        {
+            if (!File.Exists(path)) return;
+            string json = File.ReadAllText(path);
+            var peer = JsonSerializer.Deserialize<KinBridgePeerInfo>(json, JsonOptions);
+            if (peer is not null && peer.Pid == Environment.ProcessId)
+                File.Delete(path);
+        }
+        catch { }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
 
-        try { _cts?.Cancel(); } catch { }
-        _listenerReady.Set();
-        _cts?.Dispose();
+        var cts = _cts;
+        var listenTask = _listenTask;
         _cts = null;
         _listenTask = null;
-        _listenerReady.Dispose();
 
-        TryDeleteFile(KinBridgePaths.PeerManifestPath(_baseDirectory, _appId));
+        try { cts?.Cancel(); } catch { }
+        try { _listenerReady.Set(); } catch { }
+        try { listenTask?.Wait(500); } catch { }
+
+        if (listenTask is null || listenTask.IsCompleted)
+        {
+            try { cts?.Dispose(); } catch { }
+            try { _listenerReady.Dispose(); } catch { }
+        }
+
+        DeleteOwnPeerManifest();
     }
 }

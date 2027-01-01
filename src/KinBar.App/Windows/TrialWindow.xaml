@@ -3,9 +3,9 @@
  ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#071832" Foreground="White">
  <Grid>
   <Grid.Background><ImageBrush ImageSource="/KinBar.App;component/Assets/Dusk.png" Stretch="UniformToFill"/></Grid.Background>
-  <StackPanel Margin="14" Background="#B4071934">
+  <StackPanel Margin="14" Background="#E6121519">
    <StackPanel Orientation="Horizontal" Margin="18,16,18,8">
-    <Image Source="/KinBar.App;component/Assets/KinBar.ico" Width="32" Height="32"/>
+    <Image Source="/KinBar.App;component/Assets/KinBar.png" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/>
     <TextBlock x:Name="Heading" Margin="12,0" Text="Temporary test" FontSize="21" FontWeight="SemiBold"/>
    </StackPanel>
    <TextBlock x:Name="Details" Margin="18,0,18,14" TextWrapping="Wrap" FontSize="14" LineHeight="21"

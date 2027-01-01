@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using KinBridge;
 using LibreHardwareMonitor.Hardware;
 using Microsoft.Win32.SafeHandles;
 
@@ -14,19 +15,23 @@ namespace KinPulse.App.Services;
 
 /// <summary>
 /// MSI-Afterburner-style silent CPU temperature sensor bridge:
-/// - Runs headless via `KinPulse.App.exe --sensor-daemon` (zero WPF windows/resources).
 /// - Elevated once via Windows Task Scheduler (`CoreKin\KinPulseSensor`) so sign-in has zero UAC popups.
-/// - Exposes a user-SID-isolated, medium-integrity named pipe (`CoreKin.KinPulse.SensorV1`)
+/// - Daemon binaries are staged into Admin-ACL-protected `%ProgramFiles%\CoreKin\KinPulseSensor`
+///   during the one-time UAC setup so unelevated `%LocalAppData%` writes cannot hijack the elevated task.
+/// - Exposes a user-SID-isolated, medium-integrity named pipe (`KinBridgePaths.SensorPipeName()`)
 ///   so unelevated KinPulse (and KinBar Full Diagnostics) read exact Ryzen/Intel CPU package temps.
 /// - 0% idle CPU: hardware sensors are polled strictly on demand (cached 1.2s).
 /// </summary>
 public static class PawnIoSensorBridge
 {
-    public const string PipeName = "CoreKin.KinPulse.SensorV1";
     public const string TaskName = @"CoreKin\KinPulseSensor";
     public const string PinnedPawnIoSetupSha256 = "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032";
     private const string DaemonMutexName = @"Local\CoreKin.KinPulse.SensorDaemon";
-    private const string FullPipePath = @"\\.\pipe\" + PipeName;
+
+    public static string PipeName => KinBridgePaths.SensorPipeName();
+    public static string InstalledDaemonDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "CoreKin", "KinPulseSensor");
+    public static string InstalledDaemonExe => Path.Combine(InstalledDaemonDir, "KinPulse.App.exe");
 
     public static string BundledPawnIoSetupPath =>
         Path.Combine(AppContext.BaseDirectory, "redist", "PawnIO_setup.exe");
@@ -35,7 +40,7 @@ public static class PawnIoSensorBridge
 
     public static bool NeedsSensorSetup() =>
         (!IsPawnIoInstalled() && HasBundledPawnIoSetup()) ||
-        (IsPawnIoInstalled() && !IsTaskInstalled());
+        (IsPawnIoInstalled() && (!IsTaskInstalled() || IsLegacyTaskPath()));
 
     private const uint PIPE_ACCESS_DUPLEX = 0x00000003;
     private const uint FILE_FLAG_OVERLAPPED = 0x40000000;
@@ -63,9 +68,37 @@ public static class PawnIoSensorBridge
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
+            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             client.Connect(80);
             return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsLegacyTaskPath()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("schtasks.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            psi.ArgumentList.Add("/Query");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(TaskName);
+            psi.ArgumentList.Add("/XML");
+            using var p = Process.Start(psi);
+            if (p is null) return false;
+            string xml = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(3000);
+            if (p.ExitCode != 0 || string.IsNullOrWhiteSpace(xml)) return false;
+            return !xml.Contains(InstalledDaemonExe, StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
@@ -78,13 +111,16 @@ public static class PawnIoSensorBridge
         if (IsDaemonAlive()) return true;
         try
         {
-            var psi = new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\"")
+            var psi = new ProcessStartInfo("schtasks.exe")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
+            psi.ArgumentList.Add("/Query");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(TaskName);
             using var p = Process.Start(psi);
             if (p is null) return false;
             p.WaitForExit(3000);
@@ -100,12 +136,13 @@ public static class PawnIoSensorBridge
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
+            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            using var cts = new CancellationTokenSource(400);
             client.Connect(120);
             using var writer = new StreamWriter(client, new UTF8Encoding(false), 64, leaveOpen: true) { AutoFlush = true };
             using var reader = new StreamReader(client, Encoding.UTF8, false, 128, leaveOpen: true);
             writer.WriteLine("TEMP");
-            string? line = reader.ReadLine();
+            string? line = reader.ReadLineAsync(cts.Token).AsTask().GetAwaiter().GetResult();
             if (string.IsNullOrWhiteSpace(line)) return null;
             using var doc = JsonDocument.Parse(line);
             if (doc.RootElement.TryGetProperty("cpuTempC", out var el) && el.ValueKind == JsonValueKind.Number)
@@ -122,7 +159,7 @@ public static class PawnIoSensorBridge
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
+            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             client.Connect(250);
             using var writer = new StreamWriter(client, new UTF8Encoding(false), 64, leaveOpen: true) { AutoFlush = true };
             writer.WriteLine("EXIT");
@@ -234,12 +271,24 @@ public static class PawnIoSensorBridge
                 if (!IsPawnIoInstalled()) return 4;
             }
 
-            string exePath = Path.Combine(AppContext.BaseDirectory, "KinPulse.App.exe");
+            string sourceExe = Path.Combine(AppContext.BaseDirectory, "KinPulse.App.exe");
+            if (!File.Exists(sourceExe)) return 5;
+
+            // Stop any previously running daemon so staged binaries can be updated cleanly.
+            SendExitSignal();
+            Thread.Sleep(200);
+
+            // Stage daemon runtime into Admin-protected %ProgramFiles%\CoreKin\KinPulseSensor
+            // so unelevated %LocalAppData% writes cannot hijack the elevated scheduled task.
+            StageDaemonFiles(AppContext.BaseDirectory, InstalledDaemonDir);
+
+            string exePath = InstalledDaemonExe;
             if (!File.Exists(exePath)) return 5;
 
             string escapedExe = SecurityElement.Escape(exePath)!;
-            string escapedDir = SecurityElement.Escape(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
+            string escapedDir = SecurityElement.Escape(InstalledDaemonDir.TrimEnd(Path.DirectorySeparatorChar))!;
             string escapedSid = SecurityElement.Escape(targetSid)!;
+            string escapedArgs = SecurityElement.Escape($"--sensor-daemon --user-sid {targetSid}")!;
 
             string xml = $"""
 <?xml version="1.0" encoding="UTF-16"?>
@@ -279,7 +328,7 @@ public static class PawnIoSensorBridge
   <Actions Context="Author">
     <Exec>
       <Command>{escapedExe}</Command>
-      <Arguments>--sensor-daemon</Arguments>
+      <Arguments>{escapedArgs}</Arguments>
       <WorkingDirectory>{escapedDir}</WorkingDirectory>
     </Exec>
   </Actions>
@@ -323,26 +372,52 @@ public static class PawnIoSensorBridge
         }
     }
 
-    public static bool UninstallTask(out string error)
+    private static void StageDaemonFiles(string sourceDir, string targetDir)
+    {
+        Directory.CreateDirectory(targetDir);
+        foreach (string file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.TopDirectoryOnly))
+        {
+            string ext = Path.GetExtension(file);
+            if (!ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
+                !ext.Equals(".dll", StringComparison.OrdinalIgnoreCase) &&
+                !file.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase) &&
+                !file.EndsWith(".runtimeconfig.json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            string name = Path.GetFileName(file);
+            if (name.Equals("PawnIO_setup.exe", StringComparison.OrdinalIgnoreCase)) continue;
+            string dest = Path.Combine(targetDir, name);
+            File.Copy(file, dest, overwrite: true);
+        }
+    }
+
+    public static bool LaunchElevatedRemoveTask(out string error)
     {
         error = string.Empty;
         try
         {
-            SendExitSignal();
-            var psi = new ProcessStartInfo("schtasks.exe", $"/Delete /TN \"{TaskName}\" /F")
+            string exePath = Path.Combine(AppContext.BaseDirectory, "KinPulse.App.exe");
+            if (!File.Exists(exePath))
+            {
+                error = "KinPulse.App.exe was not found.";
+                return false;
+            }
+            var psi = new ProcessStartInfo(exePath, "--remove-sensors")
             {
                 Verb = "runas",
                 UseShellExecute = true,
+                WorkingDirectory = AppContext.BaseDirectory,
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             using var proc = Process.Start(psi);
             if (proc is null)
             {
-                error = "Could not remove the scheduled task.";
+                error = "Could not start the elevated sensor removal.";
                 return false;
             }
             proc.WaitForExit();
-            return true;
+            return proc.ExitCode == 0;
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
@@ -356,63 +431,144 @@ public static class PawnIoSensorBridge
         }
     }
 
-    public static int RunDaemon()
+    public static int RunElevatedRemoveTask()
     {
-        using var single = new Mutex(true, DaemonMutexName, out bool isOwner);
+        try
+        {
+            SendExitSignal();
+            Thread.Sleep(250);
+            var psi = new ProcessStartInfo("schtasks.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("/Delete");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(TaskName);
+            psi.ArgumentList.Add("/F");
+            using (var proc = Process.Start(psi))
+                proc?.WaitForExit(15_000);
+
+            if (Directory.Exists(InstalledDaemonDir))
+            {
+                try { Directory.Delete(InstalledDaemonDir, recursive: true); } catch { }
+            }
+            return 0;
+        }
+        catch
+        {
+            return 1;
+        }
+    }
+
+    public static bool UninstallTask(out string error) => LaunchElevatedRemoveTask(out error);
+
+    public static int RunDaemon(string[]? args = null)
+    {
+        string? requestedSid = null;
+        if (args is not null)
+        {
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], "--user-sid", StringComparison.OrdinalIgnoreCase))
+                {
+                    requestedSid = args[i + 1];
+                    break;
+                }
+            }
+        }
+
+        string userSid = !string.IsNullOrWhiteSpace(requestedSid)
+            ? new SecurityIdentifier(requestedSid).Value
+            : (WindowsIdentity.GetCurrent().User?.Value ?? "OW");
+        string fullPipePath = @"\\.\pipe\" + KinBridgePaths.SensorPipeName(userSid);
+        string mutexName = $"{DaemonMutexName}.{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(userSid)), 0, 6).ToLowerInvariant()}";
+
+        using var single = new Mutex(true, mutexName, out bool isOwner);
         if (!isOwner) return 0;
 
         Computer? computer = null;
+        var cacheLock = new object();
+        long cacheExpiresTick = 0;
+        double? cachedTemp = null;
+        using var stopCts = new CancellationTokenSource();
+
         try
         {
             computer = new Computer { IsCpuEnabled = true };
             computer.Open();
 
-            string userSid = WindowsIdentity.GetCurrent().User?.Value ?? "OW";
             // Grant full access ONLY to the current user SID, with a Medium Mandatory Integrity label
             // so unelevated KinPulse/KinBar processes of the same user can connect without UAC.
             string sddl = $"D:(A;;GA;;;{userSid})S:(ML;;NW;;;ME)";
 
-            long cacheExpiresTick = 0;
-            double? cachedTemp = null;
-            bool running = true;
-
-            while (running)
+            while (!stopCts.IsCancellationRequested)
             {
-                using var server = CreateMediumIntegrityPipeServer(sddl);
+                NamedPipeServerStream? server = CreateMediumIntegrityPipeServer(fullPipePath, sddl);
                 if (server is null)
                 {
                     Thread.Sleep(500);
                     continue;
                 }
 
+                bool handedOff = false;
                 try
                 {
-                    server.WaitForConnection();
-                    using var reader = new StreamReader(server, Encoding.UTF8, false, 128, leaveOpen: true);
-                    using var writer = new StreamWriter(server, new UTF8Encoding(false), 128, leaveOpen: true) { AutoFlush = true };
+                    server.WaitForConnectionAsync(stopCts.Token).GetAwaiter().GetResult();
+                    if (stopCts.IsCancellationRequested) break;
 
-                    string? cmd = reader.ReadLine()?.Trim();
-                    if (string.Equals(cmd, "EXIT", StringComparison.OrdinalIgnoreCase))
+                    var connected = server;
+                    handedOff = true;
+                    _ = Task.Run(async () =>
                     {
-                        running = false;
-                        break;
-                    }
-
-                    if (string.Equals(cmd, "TEMP", StringComparison.OrdinalIgnoreCase))
-                    {
-                        long now = Environment.TickCount64;
-                        if (now >= cacheExpiresTick)
+                        using (connected)
+                        using (var clientCts = CancellationTokenSource.CreateLinkedTokenSource(stopCts.Token))
                         {
-                            cacheExpiresTick = now + 1200;
-                            cachedTemp = ReadBestCpuTemp(computer);
+                            clientCts.CancelAfter(500);
+                            try
+                            {
+                                using var reader = new StreamReader(connected, Encoding.UTF8, false, 128, leaveOpen: true);
+                                using var writer = new StreamWriter(connected, new UTF8Encoding(false), 128, leaveOpen: true) { AutoFlush = true };
+
+                                string? cmd = (await reader.ReadLineAsync(clientCts.Token).ConfigureAwait(false))?.Trim();
+                                if (string.Equals(cmd, "EXIT", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    stopCts.Cancel();
+                                    return;
+                                }
+
+                                if (string.Equals(cmd, "TEMP", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    double? temp;
+                                    lock (cacheLock)
+                                    {
+                                        long now = Environment.TickCount64;
+                                        if (now >= cacheExpiresTick)
+                                        {
+                                            cacheExpiresTick = now + 1200;
+                                            cachedTemp = ReadBestCpuTemp(computer);
+                                        }
+                                        temp = cachedTemp;
+                                    }
+                                    string payload = temp.HasValue
+                                        ? $"{{\"cpuTempC\":{temp.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}}}"
+                                        : "{\"cpuTempC\":null}";
+                                    await writer.WriteLineAsync(payload.AsMemory(), clientCts.Token).ConfigureAwait(false);
+                                }
+                            }
+                            catch { }
                         }
-                        string payload = cachedTemp.HasValue
-                            ? $"{{\"cpuTempC\":{cachedTemp.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}}}"
-                            : "{\"cpuTempC\":null}";
-                        writer.WriteLine(payload);
-                    }
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
                 }
                 catch { }
+                finally
+                {
+                    if (!handedOff) server.Dispose();
+                }
             }
             return 0;
         }
@@ -463,7 +619,7 @@ public static class PawnIoSensorBridge
         return tctlOrTdie ?? packageTemp ?? fallbackMax;
     }
 
-    private static NamedPipeServerStream? CreateMediumIntegrityPipeServer(string sddl)
+    private static NamedPipeServerStream? CreateMediumIntegrityPipeServer(string fullPipePath, string sddl)
     {
         IntPtr pSd = IntPtr.Zero;
         try
@@ -479,7 +635,7 @@ public static class PawnIoSensorBridge
             };
 
             IntPtr hPipe = CreateNamedPipeW(
-                FullPipePath,
+                fullPipePath,
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
                 PIPE_UNLIMITED_INSTANCES,

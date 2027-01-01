@@ -92,7 +92,12 @@ public sealed class AiActivityReader
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        return _events.Values.Where(x => x.Day >= DateOnly.FromDateTime(since))
+        var cutoffDay = DateOnly.FromDateTime(since);
+        foreach (string staleKey in _events.Where(kv => kv.Value.Day < cutoffDay).Select(kv => kv.Key).ToList())
+            _events.Remove(staleKey);
+        foreach (string missingPath in _offsets.Keys.Where(p => !File.Exists(p)).ToList())
+            _offsets.Remove(missingPath);
+        return _events.Values.Where(x => x.Day >= cutoffDay)
             .GroupBy(x => (x.Provider, x.Day, x.Session))
             .Select(g => new AiActivity(g.Key.Provider, g.Key.Day, g.Sum(x => x.Tokens), g.Max(x => x.Last), g.Key.Session)).ToArray();
     }

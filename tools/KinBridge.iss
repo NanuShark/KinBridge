@@ -2,17 +2,16 @@
 #define AppExe Product + ".App.exe"
 #define AppVersion GetVersionNumbersString(Payload + "\" + AppExe)
 #define NumericVersion RemoveFileExt(AppVersion)
+#define ExeProductVersion Trim(GetStringFileInfo(Payload + "\" + AppExe, "ProductVersion"))
+#if ExeProductVersion != ""
+  #define DisplayVersion ExeProductVersion
+#else
+  #define DisplayVersion NumericVersion
+#endif
 #if Product == "KinBridge"
-  #define ExeProductVersion Trim(GetStringFileInfo(Payload + "\" + AppExe, "ProductVersion"))
-  #if ExeProductVersion != ""
-    #define DisplayVersion ExeProductVersion
-  #else
-    #define DisplayVersion NumericVersion
-  #endif
   #define AppPath "{localappdata}\Programs\KinBridge"
   #define LockName "Manager"
 #else
-  #define DisplayVersion NumericVersion
   #define AppPath "{localappdata}\Programs\" + Product
   #define LockName "SingleInstance"
 #endif
@@ -42,7 +41,11 @@ MinVersion=10.0.19041
 WizardStyle=modern
 SetupIconFile=..\src\{#Product}.App\Assets\{#Product}.ico
 UninstallDisplayIcon={app}\{#AppExe}
+#ifdef Smoke
+AppMutex=Local\CoreKin.{#Product}.{#LockName}.TestOnly
+#else
 AppMutex=Local\CoreKin.{#Product}.{#LockName}
+#endif
 CloseApplications=no
 RestartApplications=no
 #ifdef Smoke
@@ -65,11 +68,21 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cr
 Source: "{#Destination}\{#Product}.marker"; DestDir: "{app}"; DestName: "{#Marker}"; Flags: ignoreversion
 #endif
 
+#if Product == "KinBridge"
+#ifndef Smoke
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+#endif
+#endif
+
 [Icons]
 #ifdef Smoke
 Name: "{app}\TestStart\{#Product}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 #else
 Name: "{userprograms}\{#Product}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+#if Product == "KinBridge"
+Name: "{userdesktop}\{#Product}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+#endif
 #endif
 
 #if Product == "KinBridge"
@@ -156,10 +169,17 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Command: String;
   Key: String;
+  AppCmd: String;
+  ResultCode: Integer;
 begin
   Key := 'Software\Microsoft\Windows\CurrentVersion\Run';
+  AppCmd := '"' + ExpandConstant('{app}\{#AppExe}') + '"';
   if (CurUninstallStep = usUninstall) and RegQueryStringValue(HKCU, Key, '{#Product}', Command)
-    and (CompareText(Command, '"' + ExpandConstant('{app}\{#AppExe}') + '"') = 0) then
+    and ((CompareText(Command, AppCmd) = 0) or (Pos(LowerCase(AppCmd + ' '), LowerCase(Command)) = 1)) then
       RegDeleteValue(HKCU, Key, '{#Product}');
+#if Product == "KinPulse"
+  if CurUninstallStep = usUninstall then
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "CoreKin\KinPulseSensor" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+#endif
 end;
 #endif

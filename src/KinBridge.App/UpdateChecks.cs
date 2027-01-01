@@ -7,12 +7,21 @@ internal static class UpdateChecks
 {
     public static int Run()
     {
+        if (Manager.ShouldCheckAtStartup(false, true, []) ||
+            !Manager.ShouldCheckAtStartup(true, true, []) ||
+            !Manager.ShouldCheckAtStartup(true, true, ["--tray"]) ||
+            !Manager.ShouldCheckAtStartup(true, true, ["--startup-launch"]) ||
+            Manager.ShouldCheckAtStartup(true, true, ["--update-all"]) ||
+            Manager.ShouldCheckAtStartup(true, true, ["--update-KinBar"])) return 59;
+        if (!Manager.RestartArguments(null).EndsWith("/REOPEN=KinBridge") ||
+            !Manager.RestartArguments("All").EndsWith("/REOPEN=All") ||
+            !Manager.RestartArguments("KinDeck").EndsWith("/REOPEN=KinDeck")) return 60;
         var current = new Version(1, 0, 0, 0);
         const string digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         static string Fixture(string tag, bool preview = false, bool draft = false) =>
             JsonSerializer.Serialize(new[] { new { tag_name = tag, prerelease = preview, draft, assets = new[] {
                 new { name = "KinBridge-Setup.exe", state = "uploaded", size = 3, digest,
-                    browser_download_url = $"https://github.com/NanuShark/kinbridge/releases/download/{tag}/KinBridge-Setup.exe" } } } });
+                    browser_download_url = $"https://github.com/CoreKin-Technologies/kinbridge/releases/download/{tag}/KinBridge-Setup.exe" } } } });
         var latest = Fixture("v1.0.1");
         var release = GitHubUpdates.Select(latest, current, false);
         if (release?.Number != new Version(1, 0, 1, 0)) return 10;
@@ -47,7 +56,7 @@ internal static class UpdateChecks
         static string AppFixture(string tag, string assetName, string body = "", bool preview = false, bool draft = false) =>
             JsonSerializer.Serialize(new[] { new { tag_name = tag, body, prerelease = preview, draft, assets = new[] {
                 new { name = assetName, state = "uploaded", size = 3, digest,
-                    browser_download_url = $"https://github.com/NanuShark/kinbridge/releases/download/{tag}/{assetName}" } } } });
+                    browser_download_url = $"https://github.com/CoreKin-Technologies/kinbridge/releases/download/{tag}/{assetName}" } } } });
 
         var barUpdate = GitHubUpdates.SelectApp(AppFixture("kinbar-v0.5.3", "KinBar-Setup.exe"), "KinBar", new Version(0, 5, 2, 0), false);
         if (!barUpdate.IsUpdateAvailable || barUpdate.LatestVersion != new Version(0, 5, 3, 0) || barUpdate.FromSuiteRelease) return 15;
@@ -88,19 +97,19 @@ internal static class UpdateChecks
         string FixtureWithSig(string tag, string assetName, long sigSize, string sigHost = "https://github.com") =>
             JsonSerializer.Serialize(new[] { new { tag_name = tag, body = "", prerelease = false, draft = false, assets = new[] {
                 new { name = assetName, state = "uploaded", size = 3L, digest,
-                    browser_download_url = $"https://github.com/NanuShark/kinbridge/releases/download/{tag}/{assetName}" },
+                    browser_download_url = $"https://github.com/CoreKin-Technologies/kinbridge/releases/download/{tag}/{assetName}" },
                 new { name = assetName + ".sig", state = "uploaded", size = sigSize, digest,
-                    browser_download_url = $"{sigHost}/NanuShark/kinbridge/releases/download/{tag}/{assetName}.sig" } } } });
+                    browser_download_url = $"{sigHost}/CoreKin-Technologies/kinbridge/releases/download/{tag}/{assetName}.sig" } } } });
 
         var withSig = GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120), current, false);
-        if (withSig?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/KinBridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 25;
+        if (withSig?.SignatureUrl?.AbsoluteUri != "https://github.com/CoreKin-Technologies/KinBridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 25;
         if (GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 8192), current, false)?.SignatureUrl != null) return 26;
         if (GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120, "https://example.org"), current, false)?.SignatureUrl != null) return 27;
 
         var appWithSig = GitHubUpdates.SelectApp(FixtureWithSig("kinbar-v0.5.3", "KinBar-Setup.exe", 120), "KinBar", new Version(0, 5, 2, 0), false);
-        if (appWithSig.Asset?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/KinBridge/releases/download/kinbar-v0.5.3/KinBar-Setup.exe.sig") return 28;
-        var canonicalCase = GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120).Replace("NanuShark/kinbridge", "NanuShark/KinBridge"), current, false);
-        if (canonicalCase?.SignatureUrl?.AbsoluteUri != "https://github.com/NanuShark/KinBridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 36;
+        if (appWithSig.Asset?.SignatureUrl?.AbsoluteUri != "https://github.com/CoreKin-Technologies/KinBridge/releases/download/kinbar-v0.5.3/KinBar-Setup.exe.sig") return 28;
+        var canonicalCase = GitHubUpdates.Select(FixtureWithSig("v1.0.1", "KinBridge-Setup.exe", 120).Replace("CoreKin-Technologies/kinbridge", "CoreKin-Technologies/KinBridge"), current, false);
+        if (canonicalCase?.SignatureUrl?.AbsoluteUri != "https://github.com/CoreKin-Technologies/KinBridge/releases/download/v1.0.1/KinBridge-Setup.exe.sig") return 36;
 
         // ECDSA P-256 detached signature verification checks
         string tempFile = Path.Combine(Path.GetTempPath(), $"kinbridge-sigcheck-{Guid.NewGuid():N}.bin");
@@ -297,6 +306,43 @@ internal static class UpdateChecks
             if (!report.Contains("CoreKin.KinBridge.kinstudio.v1") ||
                 !report.Contains("[Taskbar & Guardian]") ||
                 !report.Contains("OS:")) return 58;
+        }
+
+        // SuiteBackup hardening checks: reject trailing-dot extension bypass and unexpected folders/extensions.
+        {
+            string testRoot = Path.Combine(Path.GetTempPath(), $"kinbridge-bakcheck-{Guid.NewGuid():N}");
+            string badZip = Path.Combine(testRoot, "bad.zip");
+            string restoreDir = Path.Combine(testRoot, "restore");
+            try
+            {
+                Directory.CreateDirectory(testRoot);
+                static void WriteZip(string path, string entryName, string content = "x")
+                {
+                    using var fs = File.Create(path);
+                    using var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create);
+                    var m = zip.CreateEntry(SuiteBackup.ManifestName);
+                    using (var mw = new StreamWriter(m.Open()))
+                        mw.Write("""{"schemaVersion":1,"createdUtc":"2026-12-31T00:00:00Z","kinBridgeVersion":"1.0.2","fileCount":1}""");
+                    var e = zip.CreateEntry(entryName);
+                    using var ew = new StreamWriter(e.Open());
+                    ew.Write(content);
+                }
+
+                foreach (string badEntry in new[] { "KinBar/evil.exe.", "KinBar/run.ps1", "UnknownApp/config.json", "evil.json" })
+                {
+                    WriteZip(badZip, badEntry);
+                    try
+                    {
+                        SuiteBackup.Restore(badZip, restoreDir);
+                        return 59;
+                    }
+                    catch (InvalidDataException) { }
+                }
+            }
+            finally
+            {
+                try { if (Directory.Exists(testRoot)) Directory.Delete(testRoot, recursive: true); } catch { }
+            }
         }
 
         return 0;

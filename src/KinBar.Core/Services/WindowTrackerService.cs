@@ -356,7 +356,7 @@ public sealed class WindowTrackerService : IDisposable
         }
 
         string className = NativeMethods.GetWindowClassName(hwnd);
-        if (ExcludedClassNames.Contains(className))
+        if (IsExcludedWindowClass(className))
         {
             return false;
         }
@@ -387,6 +387,12 @@ public sealed class WindowTrackerService : IDisposable
 
         return true;
     }
+
+    // Skydive creates a minimized, non-activating taskbar proxy with a per-instance
+    // suffix. Its lifetime is independent of the real, switchable app windows.
+    internal static bool IsExcludedWindowClass(string className) =>
+        ExcludedClassNames.Contains(className) ||
+        className.StartsWith("OpenAI.Skydive.Taskbar.", StringComparison.OrdinalIgnoreCase);
 
     public void Dispose()
     {

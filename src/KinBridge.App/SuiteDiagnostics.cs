@@ -249,21 +249,31 @@ internal static class SuiteDiagnostics
 
     private static List<string> ReadRecentLines(string filePath, int maxLines)
     {
-        var lines = new Queue<string>(maxLines + 1);
+        const int tailBytes = 64 * 1024;
         try
         {
             if (!File.Exists(filePath)) return [];
             using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            bool truncated = fs.Length > tailBytes;
+            if (truncated)
+                fs.Seek(-tailBytes, SeekOrigin.End);
             using var reader = new StreamReader(fs, Encoding.UTF8);
+            if (truncated)
+                _ = reader.ReadLine(); // Drop partial first line after seek.
+
+            var lines = new Queue<string>(maxLines + 1);
             string? line;
             while ((line = reader.ReadLine()) != null)
             {
                 if (lines.Count >= maxLines) lines.Dequeue();
                 lines.Enqueue(line);
             }
+            return [.. lines];
         }
-        catch { }
-        return [.. lines];
+        catch
+        {
+            return [];
+        }
     }
 
     private static List<IntPtr> EnumerateShellTaskbars()

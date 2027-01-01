@@ -18,7 +18,22 @@ public sealed class SystemStatusService : IDisposable
     private ulong _prevUser;
     private long _prevBytesReceived;
     private long _prevBytesSent;
+    private long _sessionBytesReceived;
+    private long _sessionBytesSent;
     private DateTime _prevSampleTime = DateTime.UtcNow;
+
+    public long SessionBytesReceived => Interlocked.Read(ref _sessionBytesReceived);
+    public long SessionBytesSent => Interlocked.Read(ref _sessionBytesSent);
+
+    public static string FormatDataVolume(long bytes)
+    {
+        if (bytes < 1024) return $"{Math.Max(0, bytes)} B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return $"{kb:0} KB";
+        double mb = kb / 1024.0;
+        if (mb < 1024) return $"{mb:0.0} MB";
+        return $"{mb / 1024.0:0.00} GB";
+    }
     private bool _hasBaseline;
     private bool _isPaused;
     private bool _disposed;
@@ -68,34 +83,62 @@ public sealed class SystemStatusService : IDisposable
         }
     }
 
+    private readonly object _samplerLock = new();
     private readonly PerformanceSampler _sampler = new();
     private readonly Queue<SystemTelemetrySnapshot> _history = new();
     public IReadOnlyCollection<SystemTelemetrySnapshot> History => _history;
     private bool _sampling;
 
-    private async void Sample()
+    private void Sample() => _ = SampleAsync();
+
+    private async Task SampleAsync()
     {
-        if (_disposed || _sampling || _isPaused) return;
-        _sampling = true;
-        PerformanceReading performance;
-        IReadOnlyList<DriveHealthItem> drives;
-        try { (performance, drives) = await Task.Run(() => (_sampler.Sample(), HardwareDetailsService.SampleDrives())); }
+        if (_disposed || _isPaused) return;
+        lock (_samplerLock)
+        {
+            if (_disposed || _sampling || _isPaused) return;
+            _sampling = true;
+        }
+        PerformanceReading performance = default;
+        IReadOnlyList<DriveHealthItem> drives = [];
+        double rxKBps = 0, txKBps = 0;
+        bool netConnected = false;
+        DateTime nowUtc = DateTime.UtcNow;
+        double elapsedSec = Math.Max(0.25, (nowUtc - _prevSampleTime).TotalSeconds);
+        try
+        {
+            (performance, drives, (rxKBps, txKBps, netConnected)) = await Task.Run(() =>
+            {
+                var perf = _sampler.Sample();
+                var drv = HardwareDetailsService.SampleDrives();
+                var net = SampleNetwork(elapsedSec);
+                return (perf, drv, net);
+            });
+        }
+        catch
+        {
+            lock (_samplerLock)
+            {
+                _sampling = false;
+                if (_disposed) _sampler.Dispose();
+            }
+            return;
+        }
         finally
         {
-            _sampling = false;
-            if (_disposed) _sampler.Dispose();
+            lock (_samplerLock)
+            {
+                _sampling = false;
+                if (_disposed) _sampler.Dispose();
+            }
         }
         if (_disposed || _isPaused)
         {
             return;
         }
 
-        DateTime nowUtc = DateTime.UtcNow;
-        double elapsedSec = Math.Max(0.25, (nowUtc - _prevSampleTime).TotalSeconds);
-
         double cpuPercent = SampleCpuPercent();
         (double memPercent, double usedGb, double totalGb) = SampleMemory();
-        (double rxKBps, double txKBps, bool netConnected) = SampleNetwork(elapsedSec);
 
         _prevSampleTime = nowUtc;
         _hasBaseline = true;
@@ -215,6 +258,8 @@ public sealed class SystemStatusService : IDisposable
 
         double rxDelta = totalRx >= _prevBytesReceived ? totalRx - _prevBytesReceived : 0;
         double txDelta = totalTx >= _prevBytesSent ? totalTx - _prevBytesSent : 0;
+        if (rxDelta > 0) Interlocked.Add(ref _sessionBytesReceived, (long)rxDelta);
+        if (txDelta > 0) Interlocked.Add(ref _sessionBytesSent, (long)txDelta);
 
         _prevBytesReceived = totalRx;
         _prevBytesSent = totalTx;
@@ -224,13 +269,12 @@ public sealed class SystemStatusService : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_samplerLock)
         {
-            return;
+            if (_disposed) return;
+            _disposed = true;
+            if (!_sampling) _sampler.Dispose();
         }
-
-        _disposed = true;
-        if (!_sampling) _sampler.Dispose();
         _timer.Stop();
     }
 }

@@ -201,6 +201,8 @@ def main():
     args = parser.parse_args()
     if args.test_sign:
         from testcert import temporary_signer
+        # Never sign untrusted local test builds with a production release key.
+        args.release_key = None
         with temporary_signer() as signer:
             build(args, signer, ART / "test-only")
     else:
@@ -257,6 +259,10 @@ def build(args, signer, destination):
                     src_sig = src_exe.with_suffix(src_exe.suffix + ".sig")
                     if src_sig.is_file():
                         shutil.copy2(src_sig, packages / (app + "-Setup.exe.sig"))
+                    elif args.release_key and not signer:
+                        raise SystemExit(
+                            f"Missing release signature {src_sig.name} for bundled {app}-Setup.exe."
+                        )
                 # Validate real installer metadata before packaging the outer setup.
                 run(payload / "KinBridge.App.exe", "--verify")
             archive(payload, work / (name + "-Portable.zip"))

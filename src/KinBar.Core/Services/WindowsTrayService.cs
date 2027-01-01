@@ -35,7 +35,6 @@ public sealed record TrayDiscoveryResult(
 /// </summary>
 public static class WindowsTrayService
 {
-    private const int SwRestore = 9;
     private const string NotifyIconRegistryPath = @"Control Panel\NotifyIconSettings";
 
     private static readonly ConcurrentDictionary<string, string?> KnownFolderCache = new(StringComparer.OrdinalIgnoreCase);
@@ -212,7 +211,11 @@ public static class WindowsTrayService
     {
         if (item.HostedIcon is not null)
         {
-            return TrayHostService.SendIconClick(item.HostedIcon, action, cursorScreenPx);
+            if (TrayHostService.SendIconClick(item.HostedIcon, action, cursorScreenPx))
+                return true;
+            if (action is TrayMouseAction.LeftClick or TrayMouseAction.DoubleClick)
+                return InvokeTrayItem(item);
+            return false;
         }
 
         if (action == TrayMouseAction.RightClick)
@@ -254,7 +257,9 @@ public static class WindowsTrayService
                 IntPtr hwnd = proc.MainWindowHandle;
                 if (hwnd != IntPtr.Zero && NativeMethods.IsWindow(hwnd))
                 {
-                    NativeMethods.ShowWindow(hwnd, SwRestore);
+                    // Restoring an already visible window also drops its maximized or snapped layout.
+                    if (NativeMethods.IsIconic(hwnd))
+                        NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
                     NativeMethods.SetForegroundWindow(hwnd);
                     return true;
                 }
@@ -283,150 +288,532 @@ public static class WindowsTrayService
 
     public static bool QuitTrayItem(TrayItemEntry item, bool force = false)
     {
-        var targets = new Dictionary<int, Process>();
-        try
+        var targetPids = new HashSet<int>();
+        string? exePath = item.ExecutablePath;
+        bool exeAllowed = true;
+
+        if (!string.IsNullOrWhiteSpace(exePath))
         {
-            if (item.ProcessId is int pid && pid > 0 && pid != Environment.ProcessId)
+            string exeFile = Path.GetFileName(exePath);
+            if (IgnoredExecutables.Contains(exeFile) ||
+                string.Equals(exeFile, "KinBar.App.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                exeAllowed = false;
+            }
+        }
+
+        if (item.ProcessId is int pid && pid > 0 && pid != Environment.ProcessId && IsProcessRunning(pid))
+        {
+            bool pidAllowed = true;
+            string? pidPath = NativeMethods.GetProcessExecutablePath((uint)pid);
+            if (!string.IsNullOrWhiteSpace(pidPath))
+            {
+                string pidFile = Path.GetFileName(pidPath);
+                if (IgnoredExecutables.Contains(pidFile) ||
+                    string.Equals(pidFile, "KinBar.App.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    pidAllowed = false;
+                }
+                else if (string.IsNullOrWhiteSpace(exePath))
+                {
+                    exePath = pidPath;
+                }
+            }
+            else
             {
                 try
                 {
-                    var p = Process.GetProcessById(pid);
-                    if (!p.HasExited && !IgnoredExecutables.Contains(p.ProcessName + ".exe"))
-                        targets[p.Id] = p;
-                    else
-                        p.Dispose();
+                    using var probe = Process.GetProcessById(pid);
+                    string procFile = probe.ProcessName + ".exe";
+                    if (IgnoredExecutables.Contains(procFile) ||
+                        string.Equals(procFile, "KinBar.App.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        pidAllowed = false;
+                    }
                 }
                 catch { }
             }
 
-            if (!string.IsNullOrWhiteSpace(item.ExecutablePath))
+            if (pidAllowed)
+                targetPids.Add(pid);
+        }
+
+        if (exeAllowed && !string.IsNullOrWhiteSpace(exePath))
+        {
+            CollectMatchingPids(exePath, targetPids);
+        }
+
+        var matchingServices = exeAllowed ? FindMatchingServices(exePath) : [];
+        bool accessDenied = false;
+        bool signaledAny = false;
+        bool killedAny = false;
+
+        if (targetPids.Count == 0 && item.HostedIcon is { OwnerHwnd: var ownerHwnd } &&
+            ownerHwnd != IntPtr.Zero && NativeMethods.IsWindow(ownerHwnd))
+        {
+            if (!PostMessage(ownerHwnd, WmClose, IntPtr.Zero, IntPtr.Zero))
             {
-                string exeFile = Path.GetFileName(item.ExecutablePath);
-                if (!IgnoredExecutables.Contains(exeFile) &&
-                    !string.Equals(exeFile, "KinBar.App.exe", StringComparison.OrdinalIgnoreCase))
+                if (Marshal.GetLastWin32Error() == ErrorAccessDenied)
+                    accessDenied = true;
+            }
+            else
+            {
+                signaledAny = true;
+            }
+        }
+        else if (targetPids.Count > 0)
+        {
+            if (force)
+            {
+                foreach (int targetPid in targetPids)
                 {
-                    string procName = Path.GetFileNameWithoutExtension(item.ExecutablePath);
-                    foreach (var p in Process.GetProcessesByName(procName))
+                    if (TryKillProcessTree(targetPid, out bool denied))
+                        killedAny = true;
+                    else if (denied)
+                        accessDenied = true;
+                }
+            }
+            else
+            {
+                foreach (int targetPid in targetPids)
+                {
+                    try
                     {
-                        try
+                        using var p = Process.GetProcessById(targetPid);
+                        if (p.MainWindowHandle != IntPtr.Zero && p.CloseMainWindow())
+                            signaledAny = true;
+                    }
+                    catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorAccessDenied)
+                    {
+                        accessDenied = true;
+                    }
+                    catch { }
+                }
+
+                if (signaledAny)
+                {
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < 600)
+                    {
+                        if (targetPids.All(p => !IsProcessRunning(p)))
+                            break;
+                        Thread.Sleep(50);
+                    }
+                }
+
+                if (targetPids.Any(IsProcessRunning))
+                {
+                    NativeMethods.EnumWindows((hwnd, _) =>
+                    {
+                        NativeMethods.GetWindowThreadProcessId(hwnd, out uint wpid);
+                        if (targetPids.Contains((int)wpid))
                         {
-                            if (p.Id == Environment.ProcessId || p.HasExited)
+                            if (!PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero))
                             {
-                                p.Dispose();
-                                continue;
-                            }
-                            string? path = null;
-                            try { path = p.MainModule?.FileName; } catch { }
-                            if (string.IsNullOrWhiteSpace(path))
-                                path = NativeMethods.GetProcessExecutablePath((uint)p.Id);
-                            if (string.IsNullOrWhiteSpace(path) ||
-                                string.Equals(path, item.ExecutablePath, StringComparison.OrdinalIgnoreCase))
-                            {
-                                if (!targets.TryAdd(p.Id, p))
-                                    p.Dispose();
+                                if (Marshal.GetLastWin32Error() == ErrorAccessDenied)
+                                    accessDenied = true;
                             }
                             else
                             {
-                                p.Dispose();
+                                signaledAny = true;
                             }
                         }
-                        catch { p.Dispose(); }
-                    }
-                }
-            }
-
-            if (targets.Count == 0 && item.HostedIcon is { OwnerHwnd: var ownerHwnd } &&
-                ownerHwnd != IntPtr.Zero && NativeMethods.IsWindow(ownerHwnd))
-            {
-                PostMessage(ownerHwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
-                return true;
-            }
-
-            if (targets.Count == 0) return false;
-
-            if (force)
-            {
-                bool killedAny = false;
-                foreach (var p in targets.Values)
-                {
-                    try { p.Kill(entireProcessTree: true); killedAny = true; } catch { }
-                }
-                return killedAny;
-            }
-
-            bool signaledAny = false;
-            foreach (var p in targets.Values)
-            {
-                try
-                {
-                    if (p.MainWindowHandle != IntPtr.Zero && p.CloseMainWindow())
-                        signaledAny = true;
-                }
-                catch { }
-            }
-
-            if (signaledAny)
-            {
-                var sw = Stopwatch.StartNew();
-                while (sw.ElapsedMilliseconds < 600)
-                {
-                    if (targets.Values.All(p => { try { return p.HasExited; } catch { return true; } }))
                         return true;
-                    Thread.Sleep(50);
-                }
-            }
+                    }, IntPtr.Zero);
 
-            // Tray-only apps (e.g. Spotify/Discord) often hide their main window; send WM_CLOSE to their windows.
-            var targetPids = targets.Keys.ToHashSet();
-            NativeMethods.EnumWindows((hwnd, _) =>
-            {
-                NativeMethods.GetWindowThreadProcessId(hwnd, out uint wpid);
-                if (targetPids.Contains((int)wpid))
-                {
-                    PostMessage(hwnd, WmClose, IntPtr.Zero, IntPtr.Zero);
-                    signaledAny = true;
-                }
-                return true;
-            }, IntPtr.Zero);
-
-            if (item.HostedIcon is { OwnerHwnd: var h } && h != IntPtr.Zero && NativeMethods.IsWindow(h))
-            {
-                PostMessage(h, WmClose, IntPtr.Zero, IntPtr.Zero);
-                signaledAny = true;
-            }
-
-            // Wait briefly for graceful shutdown; tray-resident apps (e.g. Spotify, Discord, Steam)
-            // often intercept WM_CLOSE to minimize to tray instead of exiting, so terminate stragglers.
-            var grace = Stopwatch.StartNew();
-            while (grace.ElapsedMilliseconds < 900)
-            {
-                if (targets.Values.All(p => { try { return p.HasExited; } catch { return true; } }))
-                    return true;
-                Thread.Sleep(50);
-            }
-
-            bool killedStraggler = false;
-            foreach (var p in targets.Values)
-            {
-                try
-                {
-                    if (!p.HasExited)
+                    if (item.HostedIcon is { OwnerHwnd: var h } && h != IntPtr.Zero && NativeMethods.IsWindow(h))
                     {
-                        p.Kill(entireProcessTree: true);
-                        killedStraggler = true;
+                        if (!PostMessage(h, WmClose, IntPtr.Zero, IntPtr.Zero))
+                        {
+                            if (Marshal.GetLastWin32Error() == ErrorAccessDenied)
+                                accessDenied = true;
+                        }
+                        else
+                        {
+                            signaledAny = true;
+                        }
+                    }
+
+                    // Wait briefly for graceful shutdown; tray-resident apps (e.g. Spotify, Discord, Steam)
+                    // often intercept WM_CLOSE to minimize to tray instead of exiting, so terminate stragglers.
+                    var grace = Stopwatch.StartNew();
+                    while (grace.ElapsedMilliseconds < 700)
+                    {
+                        if (targetPids.All(p => !IsProcessRunning(p)))
+                            break;
+                        Thread.Sleep(50);
+                    }
+
+                    foreach (int targetPid in targetPids)
+                    {
+                        if (!IsProcessRunning(targetPid)) continue;
+                        if (TryKillProcessTree(targetPid, out bool denied))
+                            killedAny = true;
+                        else if (denied)
+                            accessDenied = true;
                     }
                 }
-                catch { }
             }
+        }
 
-            return signaledAny || killedStraggler;
+        // Brief wait when a backing service exists to catch immediate watchdog respawns (e.g. AnyDesk --tray).
+        if (matchingServices.Count > 0 && !accessDenied && targetPids.All(p => !IsProcessRunning(p)))
+        {
+            Thread.Sleep(250);
+        }
+
+        if (exeAllowed && !string.IsNullOrWhiteSpace(exePath))
+        {
+            CollectMatchingPids(exePath, targetPids);
+        }
+
+        var stillAlivePids = targetPids.Where(IsProcessRunning).ToList();
+        var activeServices = matchingServices.Where(IsServiceActive).ToList();
+
+        if ((accessDenied || stillAlivePids.Count > 0 || activeServices.Count > 0) &&
+            exeAllowed && !string.IsNullOrWhiteSpace(exePath) &&
+            (stillAlivePids.Count > 0 || activeServices.Count > 0))
+        {
+            if (TryElevatedQuit(exePath, stillAlivePids, activeServices))
+                return true;
+        }
+
+        return signaledAny || killedAny;
+    }
+
+    public static int RunElevatedQuit(string[] args)
+    {
+        // Expected: --quit-elevated <exePath> <pidCsv> <serviceCsv>
+        if (args.Length < 4) return 2;
+
+        string exePath = args[1];
+        string pidCsv = args[2];
+        string serviceCsv = args[3];
+
+        if (!IsAllowedQuitExecutable(exePath))
+            return 2;
+
+        bool acted = false;
+        var allowedServices = new HashSet<string>(FindMatchingServices(exePath), StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(serviceCsv))
+        {
+            foreach (string rawName in serviceCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!allowedServices.Contains(rawName)) continue;
+                if (TryStopService(rawName))
+                    acted = true;
+            }
+        }
+
+        var pids = new HashSet<int>();
+        string fullExePath = Path.GetFullPath(exePath);
+        if (!string.IsNullOrWhiteSpace(pidCsv))
+        {
+            foreach (string part in pidCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(part, out int pid) && pid > 0 && pid != Environment.ProcessId && IsProcessRunning(pid))
+                {
+                    string procPath = NativeMethods.GetProcessExecutablePath((uint)pid);
+                    if (!string.IsNullOrWhiteSpace(procPath) &&
+                        string.Equals(Path.GetFullPath(procPath), fullExePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        pids.Add(pid);
+                    }
+                }
+            }
+        }
+
+        CollectMatchingPids(exePath, pids);
+
+        foreach (int pid in pids)
+        {
+            if (IsProcessRunning(pid) && TryKillProcessTree(pid, out _))
+                acted = true;
+        }
+
+        // Sweep once more for any child or respawned process.
+        Thread.Sleep(250);
+        pids.Clear();
+        CollectMatchingPids(exePath, pids);
+        foreach (int pid in pids)
+        {
+            if (IsProcessRunning(pid) && TryKillProcessTree(pid, out _))
+                acted = true;
+        }
+
+        pids.Clear();
+        CollectMatchingPids(exePath, pids);
+        bool noneLeft = pids.All(p => !IsProcessRunning(p));
+        return acted || noneLeft ? 0 : 1;
+    }
+
+    internal static bool IsProcessRunning(int pid)
+    {
+        if (pid <= 0) return false;
+        IntPtr handle = OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (handle == IntPtr.Zero) return false;
+        try
+        {
+            return GetExitCodeProcess(handle, out uint exitCode) && exitCode == StillActive;
         }
         finally
         {
-            foreach (var p in targets.Values)
+            CloseHandle(handle);
+        }
+    }
+
+    internal static string? ExtractImagePathExecutable(string? imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath)) return null;
+        string expanded = Environment.ExpandEnvironmentVariables(imagePath.Trim());
+        if (expanded.Length == 0) return null;
+
+        if (expanded.StartsWith('"'))
+        {
+            int endQuote = expanded.IndexOf('"', 1);
+            if (endQuote > 1)
+                return expanded[1..endQuote].Trim();
+            return null;
+        }
+
+        int exeIdx = expanded.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        while (exeIdx >= 0)
+        {
+            int end = exeIdx + 4;
+            if (end == expanded.Length || char.IsWhiteSpace(expanded[end]))
+                return expanded[..end].Trim();
+            exeIdx = expanded.IndexOf(".exe", end, StringComparison.OrdinalIgnoreCase);
+        }
+
+        int space = expanded.IndexOf(' ');
+        return space > 0 ? expanded[..space].Trim() : expanded;
+    }
+
+    internal static IReadOnlyList<string> FindMatchingServices(string? executablePath)
+    {
+        var matches = new List<string>();
+        if (!IsAllowedQuitExecutable(executablePath))
+            return matches;
+
+        string target;
+        try { target = Path.GetFullPath(executablePath!); }
+        catch { return matches; }
+
+        try
+        {
+            using RegistryKey? servicesKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
+            if (servicesKey is null) return matches;
+
+            foreach (string subName in servicesKey.GetSubKeyNames())
             {
-                try { p.Dispose(); } catch { }
+                try
+                {
+                    using RegistryKey? sub = servicesKey.OpenSubKey(subName);
+                    if (sub?.GetValue("ImagePath") is not string rawImagePath) continue;
+                    string? svcExe = ExtractImagePathExecutable(rawImagePath);
+                    if (string.IsNullOrWhiteSpace(svcExe)) continue;
+
+                    string normalized;
+                    try { normalized = Path.GetFullPath(svcExe); }
+                    catch { normalized = svcExe; }
+
+                    if (string.Equals(normalized, target, StringComparison.OrdinalIgnoreCase))
+                        matches.Add(subName);
+                }
+                catch { }
             }
+        }
+        catch { }
+
+        return matches;
+    }
+
+    private static bool IsAllowedQuitExecutable(string? executablePath)
+    {
+        if (string.IsNullOrWhiteSpace(executablePath)) return false;
+        if (executablePath.Contains('"')) return false;
+
+        string fileName = Path.GetFileName(executablePath);
+        if (string.IsNullOrWhiteSpace(fileName)) return false;
+        if (IgnoredExecutables.Contains(fileName)) return false;
+        if (string.Equals(fileName, "KinBar.App.exe", StringComparison.OrdinalIgnoreCase)) return false;
+
+        try
+        {
+            string full = Path.GetFullPath(executablePath);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (full.StartsWith(winDir, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        catch
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void CollectMatchingPids(string exePath, HashSet<int> targetPids)
+    {
+        if (string.IsNullOrWhiteSpace(exePath)) return;
+        string procName = Path.GetFileNameWithoutExtension(exePath);
+        if (string.IsNullOrWhiteSpace(procName)) return;
+
+        foreach (var p in Process.GetProcessesByName(procName))
+        {
+            try
+            {
+                if (p.Id == Environment.ProcessId || !IsProcessRunning(p.Id))
+                    continue;
+
+                string path = NativeMethods.GetProcessExecutablePath((uint)p.Id);
+                if (!string.IsNullOrWhiteSpace(path) &&
+                    string.Equals(Path.GetFullPath(path), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase))
+                {
+                    targetPids.Add(p.Id);
+                }
+            }
+            catch { }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+    }
+
+    private static bool TryKillProcessTree(int pid, out bool accessDenied)
+    {
+        accessDenied = false;
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            p.Kill(entireProcessTree: true);
+            return true;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorAccessDenied)
+        {
+            accessDenied = true;
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            accessDenied = true;
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsServiceActive(string serviceName)
+    {
+        IntPtr scm = OpenSCManager(null, null, ScManagerConnect);
+        if (scm == IntPtr.Zero) return false;
+        try
+        {
+            IntPtr svc = OpenService(scm, serviceName, ServiceQueryStatus);
+            if (svc == IntPtr.Zero) return false;
+            try
+            {
+                return QueryServiceStatus(svc, out SERVICE_STATUS status) && status.dwCurrentState != ServiceStopped;
+            }
+            finally
+            {
+                CloseServiceHandle(svc);
+            }
+        }
+        finally
+        {
+            CloseServiceHandle(scm);
+        }
+    }
+
+    private static bool TryStopService(string serviceName)
+    {
+        IntPtr scm = OpenSCManager(null, null, ScManagerConnect);
+        if (scm == IntPtr.Zero) return false;
+        try
+        {
+            IntPtr svc = OpenService(scm, serviceName, ServiceStop | ServiceQueryStatus);
+            if (svc == IntPtr.Zero) return false;
+            try
+            {
+                if (QueryServiceStatus(svc, out SERVICE_STATUS status) && status.dwCurrentState == ServiceStopped)
+                    return true;
+
+                if (!ControlService(svc, ServiceControlStop, out _))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    if (err != 1062 /* ERROR_SERVICE_NOT_ACTIVE */)
+                        return false;
+                    return true;
+                }
+                var sw = Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 4000)
+                {
+                    if (QueryServiceStatus(svc, out status) && status.dwCurrentState == ServiceStopped)
+                        return true;
+                    Thread.Sleep(100);
+                }
+                return false;
+            }
+            finally
+            {
+                CloseServiceHandle(svc);
+            }
+        }
+        finally
+        {
+            CloseServiceHandle(scm);
+        }
+    }
+
+    private static bool TryElevatedQuit(string exePath, IReadOnlyList<int> pids, IReadOnlyList<string> services)
+    {
+        if (exePath.Contains('"')) return false;
+        string? selfPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(selfPath) ||
+            !string.Equals(Path.GetFileName(selfPath), "KinBar.App.exe", StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(selfPath))
+        {
+            return false;
+        }
+
+        string pidCsv = string.Join(",", pids.Where(p => p > 0 && p != Environment.ProcessId));
+        string serviceCsv = string.Join(",", services.Where(s => !string.IsNullOrWhiteSpace(s) && !s.Contains('"') && !s.Contains(',')));
+
+        try
+        {
+            var psi = new ProcessStartInfo(selfPath)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            psi.ArgumentList.Add("--quit-elevated");
+            psi.ArgumentList.Add(exePath);
+            psi.ArgumentList.Add(pidCsv);
+            psi.ArgumentList.Add(serviceCsv);
+            using var helper = Process.Start(psi);
+            if (helper is null) return false;
+            if (!helper.WaitForExit(10000)) return false;
+            return helper.ExitCode == 0;
+        }
+        catch (Win32Exception)
+        {
+            // User declined UAC (1223) or launch blocked.
+            return false;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -692,23 +1079,12 @@ public static class WindowsTrayService
         {
             try
             {
-                string exePath = string.Empty;
-                try
-                {
-                    exePath = proc.MainModule?.FileName ?? string.Empty;
-                }
-                catch (Win32Exception)
-                {
-                    // Elevated or protected process; try QueryLimitedInformation path.
-                }
-                catch (InvalidOperationException)
-                {
-                    continue;
-                }
-
+                string exePath = NativeMethods.GetProcessExecutablePath((uint)proc.Id);
                 if (string.IsNullOrWhiteSpace(exePath))
                 {
-                    exePath = NativeMethods.GetProcessExecutablePath((uint)proc.Id);
+                    try { exePath = proc.MainModule?.FileName ?? string.Empty; }
+                    catch (Win32Exception) { }
+                    catch (InvalidOperationException) { continue; }
                 }
 
                 result.Add(new RunningProcessInfo(proc.Id, exePath, proc.MainWindowHandle, proc.ProcessName));
@@ -751,9 +1127,57 @@ public static class WindowsTrayService
     }
 
     private const uint WmClose = 0x0010;
+    private const uint StillActive = 259;
+    private const int ErrorAccessDenied = 5;
+    private const uint ScManagerConnect = 0x0001;
+    private const uint ServiceQueryStatus = 0x0004;
+    private const uint ServiceStop = 0x0020;
+    private const uint ServiceControlStop = 0x00000001;
+    private const uint ServiceStopped = 0x00000001;
 
-    [DllImport("user32.dll")]
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SERVICE_STATUS
+    {
+        public uint dwServiceType;
+        public uint dwCurrentState;
+        public uint dwControlsAccepted;
+        public uint dwWin32ExitCode;
+        public uint dwServiceSpecificExitCode;
+        public uint dwCheckPoint;
+        public uint dwWaitHint;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenSCManager(string? lpMachineName, string? lpDatabaseName, uint dwDesiredAccess);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenService(IntPtr hSCManager, string lpServiceName, uint dwDesiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryServiceStatus(IntPtr hService, out SERVICE_STATUS lpServiceStatus);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ControlService(IntPtr hService, uint dwControl, out SERVICE_STATUS lpServiceStatus);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseServiceHandle(IntPtr hSCObject);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetShellWindow();

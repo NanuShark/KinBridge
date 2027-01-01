@@ -211,25 +211,26 @@ public sealed class TrayHostService : IDisposable
         NativeMethods.SetForegroundWindow(icon.OwnerHwnd);
 
         bool v4 = icon.Version >= 4;
+        bool posted = false;
         if (v4)
         {
             IntPtr wParam = MakeLParam(pt.X, pt.Y);
             switch (action)
             {
                 case TrayMouseAction.LeftClick:
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonDown, (int)icon.IconId));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonUp, (int)icon.IconId));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(NinSelect, (int)icon.IconId));
-                    ScheduleLeftClickFallback(icon, wParam, v4: true);
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonDown, (int)icon.IconId));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonUp, (int)icon.IconId));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(NinSelect, (int)icon.IconId));
+                    if (posted) ScheduleLeftClickFallback(icon, wParam, v4: true);
                     break;
                 case TrayMouseAction.DoubleClick:
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonDblClk, (int)icon.IconId));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonUp, (int)icon.IconId));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonDblClk, (int)icon.IconId));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmLButtonUp, (int)icon.IconId));
                     break;
                 case TrayMouseAction.RightClick:
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmRButtonDown, (int)icon.IconId));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmRButtonUp, (int)icon.IconId));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmContextMenu, (int)icon.IconId));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmRButtonDown, (int)icon.IconId));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmRButtonUp, (int)icon.IconId));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, MakeLParam(WmContextMenu, (int)icon.IconId));
                     break;
             }
         }
@@ -239,22 +240,22 @@ public sealed class TrayHostService : IDisposable
             switch (action)
             {
                 case TrayMouseAction.LeftClick:
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonDown));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonUp));
-                    ScheduleLeftClickFallback(icon, wParam, v4: false);
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonDown));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonUp));
+                    if (posted) ScheduleLeftClickFallback(icon, wParam, v4: false);
                     break;
                 case TrayMouseAction.DoubleClick:
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonDblClk));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonUp));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonDblClk));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonUp));
                     break;
                 case TrayMouseAction.RightClick:
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmRButtonDown));
-                    PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmRButtonUp));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmRButtonDown));
+                    posted |= PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmRButtonUp));
                     break;
             }
         }
 
-        return true;
+        return posted;
     }
 
     private static void ScheduleLeftClickFallback(HostedTrayIcon icon, IntPtr wParam, bool v4)
@@ -277,18 +278,6 @@ public sealed class TrayHostService : IDisposable
                     PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonDblClk));
                     PostMessage(icon.OwnerHwnd, icon.CallbackMessage, wParam, new IntPtr(WmLButtonUp));
                 }
-            }
-
-            await Task.Delay(160).ConfigureAwait(false);
-            if (IsForegroundProcess(icon.OwnerPid)) return;
-
-            if (!string.IsNullOrWhiteSpace(icon.ExecutablePath) && File.Exists(icon.ExecutablePath))
-            {
-                try
-                {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(icon.ExecutablePath) { UseShellExecute = true });
-                }
-                catch { }
             }
         });
     }
@@ -431,7 +420,7 @@ public sealed class TrayHostService : IDisposable
                 NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
         }
 
-        _ready.Set();
+        try { _ready.Set(); } catch (ObjectDisposedException) { }
 
         if (_hostHwnd == IntPtr.Zero) return;
 
@@ -460,17 +449,29 @@ public sealed class TrayHostService : IDisposable
 
     private IntPtr HostWndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (msg == 0x0010 /* WM_CLOSE */)
+        {
+            DestroyWindow(hwnd);
+            return IntPtr.Zero;
+        }
+        if (msg == 0x0002 /* WM_DESTROY */)
+        {
+            PostQuitMessage(0);
+            return IntPtr.Zero;
+        }
         if (msg == WmCopyData && lParam != IntPtr.Zero)
         {
             try
             {
                 var cds = Marshal.PtrToStructure<COPYDATASTRUCT>(lParam);
 
-                // Always forward transparently to Explorer's real Shell_TrayWnd first.
+                // Always forward transparently to Explorer's real Shell_TrayWnd first and preserve its return value.
+                IntPtr fwdResult = IntPtr.Zero;
+                bool forwarded = false;
                 IntPtr realTray = ResolveRealExplorerTray();
                 if (realTray != IntPtr.Zero && realTray != hwnd)
                 {
-                    SendMessageTimeoutCopyData(realTray, WmCopyData, wParam, lParam, SmtoAbortIfHung, 200, out _);
+                    forwarded = SendMessageTimeoutCopyData(realTray, WmCopyData, wParam, lParam, SmtoAbortIfHung, 200, out fwdResult) != IntPtr.Zero;
                 }
 
                 if (cds.dwData.ToInt64() == ShTrayDataId && cds.lpData != IntPtr.Zero && cds.cbData > 0)
@@ -484,6 +485,9 @@ public sealed class TrayHostService : IDisposable
                     }
                     return new IntPtr(1);
                 }
+
+                if (forwarded)
+                    return fwdResult;
             }
             catch
             {
@@ -651,9 +655,14 @@ public sealed class TrayHostService : IDisposable
         if (_pumpThreadId != 0)
             PostThreadMessage(_pumpThreadId, WmQuit, IntPtr.Zero, IntPtr.Zero);
 
-        _pumpThread?.Join(1200);
-        _ready.Dispose();
+        if (_hostHwnd != IntPtr.Zero)
+            PostMessage(_hostHwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+        if (_pumpThread?.Join(1200) == true || _pumpThread is null)
+            _ready.Dispose();
     }
+
+    [DllImport("user32.dll")]
+    private static extern void PostQuitMessage(int nExitCode);
 
     private delegate IntPtr WndProcDelegate(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
@@ -729,7 +738,7 @@ public sealed class TrayHostService : IDisposable
     [DllImport("user32.dll")]
     private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]

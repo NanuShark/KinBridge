@@ -124,7 +124,7 @@ public sealed class CorinBridgeService : IDisposable
                     PipeDirection.InOut,
                     1,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
                 await server.WaitForConnectionAsync(ct);
 
@@ -133,18 +133,35 @@ public sealed class CorinBridgeService : IDisposable
                 _lastMessage = "Corin linked";
                 PublishStatus();
 
-                using var reader = new StreamReader(server, Encoding.UTF8, leaveOpen: true);
                 using var writer = new StreamWriter(server, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
+                var lineBuf = new MemoryStream(1024);
+                byte[] chunk = new byte[4096];
+                const int maxLineBytes = 64 * 1024;
 
                 while (!ct.IsCancellationRequested && server.IsConnected)
                 {
-                    string? line = await reader.ReadLineAsync(ct);
-                    if (line is null)
+                    int read = await server.ReadAsync(chunk, ct);
+                    if (read <= 0) break;
+                    int start = 0;
+                    for (int i = 0; i < read; i++)
                     {
-                        break;
+                        if (chunk[i] == (byte)'\n')
+                        {
+                            int seg = i - start;
+                            if (lineBuf.Length + seg > maxLineBytes) return;
+                            lineBuf.Write(chunk, start, seg);
+                            string line = Encoding.UTF8.GetString(lineBuf.GetBuffer(), 0, (int)lineBuf.Length).TrimEnd('\r');
+                            lineBuf.SetLength(0);
+                            HandleIncomingLine(line, writer);
+                            start = i + 1;
+                        }
                     }
-
-                    HandleIncomingLine(line, writer);
+                    if (start < read)
+                    {
+                        int rem = read - start;
+                        if (lineBuf.Length + rem > maxLineBytes) return;
+                        lineBuf.Write(chunk, start, rem);
+                    }
                 }
             }
             catch (OperationCanceledException)

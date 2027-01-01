@@ -56,6 +56,9 @@ public sealed class GlassFrame : Border
 
     private Color? _rippleTint;
     private Color? _prismTint;
+    private bool _prismVortex;
+    private bool _prismPullLeft;
+    private KinBar.Core.Models.DockEdge _prismEdge;
     private double _edgeBias;
 
     public double EdgeBias
@@ -106,6 +109,7 @@ public sealed class GlassFrame : Border
             return;
         }
 
+        _prismVortex = false;
         _prismTint = tint;
         var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(460))
         {
@@ -120,14 +124,40 @@ public sealed class GlassFrame : Border
         BeginAnimation(PrismSweepProperty, anim);
     }
 
+    public void PlayPrismVortex(bool pullLeft, KinBar.Core.Models.DockEdge edge, Color? tint = null)
+    {
+        if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast || TryFindResource("Kin.PowerSaver") is true)
+        {
+            return;
+        }
+
+        _prismVortex = true;
+        _prismPullLeft = pullLeft;
+        _prismEdge = edge;
+        _prismTint = tint;
+        var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            FillBehavior = FillBehavior.Stop
+        };
+        anim.Completed += (_, _) =>
+        {
+            SetValue(PrismSweepProperty, -1d);
+            _prismTint = null;
+            _prismVortex = false;
+        };
+        BeginAnimation(PrismSweepProperty, anim);
+    }
+
     internal void Reveal(StackPanel rail)
     {
         if (Child is not Grid grid || ActualWidth < 48 || ActualHeight <= 0 || Clip != null) return;
         var logo = new System.Windows.Controls.Image
         {
-            Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/KinBar.ico")),
+            Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/KinBar.App;component/Assets/KinBar.png")),
             Width = 28, Height = 28, IsHitTestVisible = false
         };
+        RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
         grid.Children.Add(logo);
         var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
         var mask = new RectangleGeometry(bounds, 24, 24);
@@ -216,10 +246,6 @@ public sealed class GlassFrame : Border
                 frame._selected = active;
                 frame._selectedEdge = edge;
                 frame.ResizePill();
-                if (changed && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && frame.PressScaleEnabled)
-                {
-                    if (active) frame.PlayPrismSweep();
-                }
                 frame.InvalidateVisual();
                 return frame;
             }
@@ -499,7 +525,8 @@ public sealed class GlassFrame : Border
         double inset = Math.Min(radius, box.Width * 0.2);
         if (!clearBar && box.Width > inset * 2 + 8)
         {
-            dc.DrawRectangle(TopSpecularBrush, null, new Rect(box.Left + inset, box.Top + 0.8, box.Width - inset * 2, 1.2));
+            var topSpec = TryFindResource("Kin.RimLightBrush") as Brush ?? TopSpecularBrush;
+            dc.DrawRectangle(topSpec, null, new Rect(box.Left + inset, box.Top + 0.8, box.Width - inset * 2, 1.2));
             dc.DrawLine(_bottomBouncePen, new Point(box.Left + inset, box.Bottom - 0.8), new Point(box.Right - inset, box.Bottom - 0.8));
         }
         if (Math.Abs(_edgeBias) > 0.08)
@@ -540,6 +567,11 @@ public sealed class GlassFrame : Border
         }
         if (_selected && PressScaleEnabled)
         {
+            var activeWash = new SolidColorBrush(Color.FromArgb(0x18, accent.R, accent.G, accent.B));
+            activeWash.Freeze();
+            dc.DrawRoundedRectangle(activeWash, null,
+                new Rect(box.Left + 2, box.Top + 2, Math.Max(0, box.Width - 4), Math.Max(0, box.Height - 4)),
+                Math.Max(0, radius - 2), Math.Max(0, radius - 2));
             var haloPen = MakeFrozenPen(Color.FromArgb(0x9A, accent.R, accent.G, accent.B), 1.3);
             dc.DrawRoundedRectangle(null, haloPen, box, radius, radius);
         }
@@ -548,17 +580,53 @@ public sealed class GlassFrame : Border
         {
             Color sc = _prismTint ?? accent;
             double fade = Math.Sin(sweep * Math.PI);
-            double band = 0.22;
-            double center = -band + sweep * (1.0 + band * 2.0);
-            var prism = new LinearGradientBrush { StartPoint = new Point(0, 1), EndPoint = new Point(1, 0) };
-            prism.GradientStops.Add(new GradientStop(Color.FromArgb(0, sc.R, sc.G, sc.B), Math.Clamp(center - band, 0, 1)));
-            prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 34), sc.R, sc.G, sc.B), Math.Clamp(center - band * 0.45, 0, 1)));
-            prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 28), 0xC4, 0xA8, 0xFF), Math.Clamp(center - band * 0.15, 0, 1)));
-            prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 58), 0xFF, 0xFF, 0xFF), Math.Clamp(center, 0, 1)));
-            prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 24), 0x80, 0xE6, 0xFF), Math.Clamp(center + band * 0.35, 0, 1)));
-            prism.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0xFF, 0xFF, 0xFF), Math.Clamp(center + band, 0, 1)));
-            prism.Freeze();
-            dc.DrawRoundedRectangle(prism, null, box, radius, radius);
+            if (_prismVortex)
+            {
+                double direction = _prismPullLeft ? -1.0 : 1.0;
+                double targetX = _prismPullLeft ? box.Left : box.Right;
+                double targetY = _prismEdge == KinBar.Core.Models.DockEdge.Bottom ? box.Bottom : box.Top;
+                double arc = Math.Sin(sweep * Math.PI * 1.35) * box.Width * 0.16 * (1.0 - sweep);
+                double cx = box.Left + box.Width * 0.5
+                    + (targetX - (box.Left + box.Width * 0.5)) * sweep
+                    + arc * direction;
+                double cy = box.Top + box.Height * 0.5
+                    + (targetY - (box.Top + box.Height * 0.5)) * sweep;
+                double radiusX = Math.Max(10.0, box.Width * (0.25 - sweep * 0.18));
+                double radiusY = Math.Max(5.0, box.Height * (0.72 - sweep * 0.52));
+                var swirl = new RadialGradientBrush(
+                    Color.FromArgb((byte)(fade * 90), 0xFF, 0xFF, 0xFF),
+                    Color.FromArgb(0, sc.R, sc.G, sc.B))
+                {
+                    MappingMode = BrushMappingMode.Absolute,
+                    Center = new Point(cx, cy),
+                    GradientOrigin = new Point(cx - direction * radiusX * 0.35, cy),
+                    RadiusX = radiusX,
+                    RadiusY = radiusY
+                };
+                swirl.GradientStops.Insert(1, new GradientStop(Color.FromArgb((byte)(fade * 54), 0xC4, 0xA8, 0xFF), 0.34));
+                swirl.Freeze();
+                dc.PushOpacity(fade);
+                dc.DrawEllipse(swirl, null, new Point(cx, cy), radiusX, radiusY);
+                dc.PushTransform(new RotateTransform(direction * (24.0 + sweep * 70.0), cx, cy));
+                var curlPen = MakeFrozenPen(Color.FromArgb((byte)(fade * 100), 0xD8, 0xF5, 0xFF), Math.Max(1.0, 1.5 - sweep));
+                dc.DrawEllipse(null, curlPen, new Point(cx - direction * radiusX * 0.28, cy), radiusX * 0.72, radiusY * 0.52);
+                dc.Pop();
+                dc.Pop();
+            }
+            else
+            {
+                double band = 0.22;
+                double center = -band + sweep * (1.0 + band * 2.0);
+                var prism = new LinearGradientBrush { StartPoint = new Point(0, 1), EndPoint = new Point(1, 0) };
+                prism.GradientStops.Add(new GradientStop(Color.FromArgb(0, sc.R, sc.G, sc.B), Math.Clamp(center - band, 0, 1)));
+                prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 34), sc.R, sc.G, sc.B), Math.Clamp(center - band * 0.45, 0, 1)));
+                prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 28), 0xC4, 0xA8, 0xFF), Math.Clamp(center - band * 0.15, 0, 1)));
+                prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 58), 0xFF, 0xFF, 0xFF), Math.Clamp(center, 0, 1)));
+                prism.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(fade * 24), 0x80, 0xE6, 0xFF), Math.Clamp(center + band * 0.35, 0, 1)));
+                prism.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0xFF, 0xFF, 0xFF), Math.Clamp(center + band, 0, 1)));
+                prism.Freeze();
+                dc.DrawRoundedRectangle(prism, null, box, radius, radius);
+            }
             var flarePen = MakeFrozenPen(Color.FromArgb((byte)(fade * 95), 0xE8, 0xFA, 0xFF), 1.4);
             dc.DrawRoundedRectangle(null, flarePen, box, radius, radius);
         }

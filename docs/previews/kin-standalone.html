@@ -1,0 +1,269 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CoreKin · Standalone icons</title><style>html{background:#101114}body{max-width:880px;margin:clamp(10px,5vw,50px) auto;padding:0 10px}button{cursor:pointer}</style></head><body>
+<div id="kin-one" aria-label="Standalone Kin icon review">
+<style>
+#kin-one{container-type:inline-size;font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--ink:#f5f4f0;color:var(--ink)}
+#kin-one *{box-sizing:border-box}
+#kin-one .shell{background:#15161a;border-radius:18px;border:1px solid #ffffff20;overflow:hidden;color-scheme:dark}
+#kin-one img{display:block;flex:none}
+#kin-one .focus,#kin-one .scale,#kin-one .switches,#kin-one .bar,#kin-one .row,#kin-one .tray,#kin-one .line,#kin-one button{display:flex;align-items:center}
+#kin-one .focus{position:relative;justify-content:space-between;padding:24px 5% 16px;gap:10px}
+#kin-one .main img{width:clamp(116px,20cqw,164px);filter:drop-shadow(0 7px 10px #0007)}
+#kin-one .line{gap:18px}
+#kin-one .copy h2{font:600 clamp(23px,4cqw,33px)/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-1.1px;margin:0 0 3px;color:inherit}
+#kin-one .copy span,#kin-one .scale small{color:#b6b6bc;font-size:12px}
+#kin-one .scale{gap:clamp(15px,3.5cqw,30px);align-items:end}
+#kin-one .scale figure{display:grid;gap:10px;margin:0;justify-items:center}
+#kin-one .scale figure:last-child img{width:16px;height:16px}
+#kin-one .switches{padding:10px 4%;gap:6px 14px;justify-content:space-between;flex-wrap:wrap}
+#kin-one .switches .line{gap:4px}
+#kin-one button{justify-content:center;min-height:35px;gap:7px;border:1px solid #ffffff18;border-radius:9px;font:500 12px "Segoe UI",sans-serif;color:#d2d3d8;background:#ffffff08;padding:5px 11px}
+#kin-one button:hover{background:#ffffff17}
+#kin-one button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+#kin-one .arrow{width:36px;padding:6px}
+#kin-one .arrow svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.75}
+#kin-one .count{min-width:45px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+#kin-one .toggle:before{content:"";width:20px;height:12px;border-radius:9px;background:radial-gradient(circle at 30% 50%,#17181b 3.7px,transparent 4.5px) #949599}
+#kin-one .toggle[aria-pressed=true]:before{background:radial-gradient(circle at 70% 50%,#17181b 3.7px,transparent 4.5px) #ebca90}
+#kin-one .desk{position:relative;isolation:isolate;overflow:hidden;min-height:240px;display:flex;align-items:center;gap:10px;padding:32px 5%}
+#kin-one .desk canvas,#kin-one .desk:after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:70% 53%;z-index:-2}
+#kin-one .desk:after{content:"";background:linear-gradient(90deg,#0a191bc9,#10212066 38%,transparent 70%);z-index:-1}
+#kin-one .shortcuts{display:grid;grid-template-columns:repeat(2,93px);gap:19px 4px}
+#kin-one .shortcuts span{display:grid;justify-items:center;gap:6px;color:white;font-size:12px;text-shadow:0 1px 4px #000}
+#kin-one .shortcuts img{width:48px;height:48px;filter:drop-shadow(0 3px 3px #0005)}
+#kin-one .bar{padding:14px 4%;justify-content:space-between;gap:12px;background:linear-gradient(100deg,#1a2322,#25262b);border-top:1px solid #ffffff1f}
+#kin-one .bar.light{background:linear-gradient(100deg,#e7ece7,#faf9f7);color:#212327}
+#kin-one .row{gap:clamp(10px,2.8cqw,24px)}
+#kin-one .row .start{width:20px;height:20px}
+#kin-one .row img{width:24px;height:24px}
+#kin-one .open{position:relative;display:block}
+#kin-one .open:after{content:"";position:absolute;left:6px;bottom:-8px;width:12px;height:3px;border-radius:5px;background:#66c3fa}
+#kin-one .light .open:after{background:#0d73b4}
+#kin-one .tray{gap:11px;font-size:12px}
+#kin-one .tray img{width:16px;height:16px}
+#kin-one .system{display:flex}
+@container(max-width:630px){
+#kin-one .focus{flex-direction:column;padding:18px 4%;gap:20px}
+#kin-one .switches{justify-content:center}
+#kin-one .scale{gap:30px}
+#kin-one .scale figure{gap:3px}
+#kin-one .main img{width:100px}
+#kin-one .desk{padding:20px 2%}
+#kin-one .shortcuts{grid-template-columns:repeat(2,78px)}
+#kin-one button{padding:5px 8px}
+}
+@container(max-width:450px){
+#kin-one .extra{display:none}
+#kin-one .tray{gap:7px}
+#kin-one .switches{flex-direction:column;gap:8px}
+#kin-one .switches .line{gap:3px}
+#kin-one .desk:after{background:linear-gradient(90deg,#0a191b91,transparent)}
+#kin-one .desk canvas{object-position:54% center}
+}
+@container(max-width:355px){#kin-one .system{display:none}#kin-one button{padding-inline:6px;font-size:11px}}
+@media(pointer:coarse){#kin-one button{min-height:44px}#kin-one .arrow{width:44px}}
+</style>
+<div class="shell">
+ <div class="focus">
+  <div class="line"><div class="main"></div><div class="copy" aria-live="polite"></div></div>
+  <div class="scale" aria-label="Icon sizes"></div>
+ </div>
+ <div class="switches">
+  <div class="line">
+   <button class="arrow cursor-interaction" type="button" data-cmd="prev" aria-label="Previous app"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19"/></svg></button>
+   <span class="count"></span>
+   <button class="arrow cursor-interaction" type="button" data-cmd="next" aria-label="Next app"><svg viewBox="0 0 24 24"><path d="M9 5L16 12L9 19"/></svg></button>
+  </div>
+  <div class="line">
+   <button class="toggle cursor-interaction" type="button" data-cmd="name">Name</button>
+   <button class="toggle cursor-interaction" type="button" data-cmd="signal">Signal</button>
+   <button class="toggle cursor-interaction" type="button" data-cmd="light">Light taskbar</button>
+  </div>
+ </div>
+ <div class="desk"><canvas aria-hidden="true" width="1400" height="870"></canvas><div class="shortcuts"></div></div>
+ <div class="bar" aria-label="Sample Windows taskbar and tray"></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById("kin-one"),q=selector=>root.querySelector(selector),wall=q("canvas");
+let seed=19892;
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+function paint(){
+ const ctx=wall.getContext("2d"),w=wall.width,h=wall.height;
+ const grad=ctx.createLinearGradient(0,0,0,h);
+ for(const [t,c] of [[0,"#68817d"],[.22,"#c7c7ac"],[.42,"#ffe8b7"],[.58,"#efbe94"],[1,"#165659"]])grad.addColorStop(t,c);
+ ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
+ const x=w*.748,y=h*.395;
+ const glow=ctx.createRadialGradient(x,y,1,x,y,w*.41);
+ glow.addColorStop(0,"#ffdda6d9");glow.addColorStop(.54,"#fff2cf39");glow.addColorStop(1,"#ffbd8600");
+ ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+ ctx.beginPath();ctx.arc(x,y,h*.078,0,Math.PI*2);ctx.fillStyle="#db672e";ctx.fill();
+ for(let j=0;j<490;j++){
+  const a=rand()*w,b=h*(.03+.5*rand());
+  ctx.fillStyle=j%2?"#fff5e018":"#ffefcc12";
+  ctx.beginPath();ctx.ellipse(a,b,rand()*245,rand()*4,-.014,0,Math.PI*2);ctx.fill();
+ }
+ for(let j=0;j<8;j++){
+  const a=x-rand()*200-145,b=y-rand()*64,k=rand()*12+6;
+  ctx.beginPath();ctx.moveTo(a-k,b-k*.35);ctx.quadraticCurveTo(a-4,b-5,a,b);ctx.quadraticCurveTo(a+3,b-6,a+k,b-k*.56);ctx.strokeStyle="#3e473c";ctx.lineWidth=k*.11;ctx.stroke()
+ }
+  function ridge(points,color,trees=0){
+  const z=[];
+  function split(i,a,k,b,r){
+   if(k-i<2){z[i]=a;return}
+   const m=(i+k)>>1,v=(a+b)/2+(rand()-.5)*r;
+   split(i,a,m,v,r*.61);split(m,v,k,b,r*.61);
+  }
+  const step=w/(points.length-1);
+  for(let i=1;i<points.length;i++)split(Math.round((i-1)*step),points[i-1]*h,Math.round(i*step),points[i]*h,h*.065);
+  ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,h);
+  z.forEach((v,i)=>ctx.lineTo(i,v));ctx.lineTo(w,h);ctx.fill();
+  if(trees)for(let i=0;i<w;i+=2){
+   const b=z[i]+5,s=trees*(.12+rand()**3);
+   ctx.beginPath();ctx.moveTo(i,b-s);
+   for(let j=1;j<=7;j++){
+    ctx.lineTo(i+s*.017*j,b-s+j*s/7);ctx.lineTo(i+s*.009*j,b-s+(j-.45)*s/7);
+   }
+   ctx.lineTo(i,b+4);
+   for(let j=7;j>=1;j--){
+    ctx.lineTo(i-s*.017*j,b-s+j*s/7);ctx.lineTo(i-s*.009*j,b-s+(j-.45)*s/7);
+   }
+   ctx.fill();
+  }
+ }
+
+ ridge([.31,.38,.35,.42,.33,.4,.47,.42,.49,.46,.40,.43,.30],"#b3ae8f");
+ ridge([.34,.28,.39,.46,.43,.52,.5,.51,.54,.53,.49,.44,.37],"#899987");
+ ridge([.29,.38,.43,.51,.5,.56,.61,.54,.57,.59,.53,.50,.42],"#547772",11);
+ ridge([.46,.49,.55,.57,.62,.68,.66,.6,.64,.63,.59,.52,.49],"#315854",24);
+ const mist=ctx.createLinearGradient(0,h*.42,0,h*.8);
+ mist.addColorStop(0,"#f1eee100");mist.addColorStop(.7,"#dedfc274");mist.addColorStop(1,"#f4c7a811");
+ ctx.fillStyle=mist;ctx.fillRect(0,0,w,h);
+ ridge([.47,.57,.61,.69,.73,.75,.82,.75,.76,.71,.64,.64,.57],"#244844",47);
+ ridge([.73,.8,.86,.93,.93,.84,.81,.8,.75,.71,.74,.67,.62],"#123332",64);
+ ridge([.64,.72,.77,.8,.89,.93,.96,.95,.88,.9,.88,.78,.75],"#0b2526",105);
+ const pixel=ctx.getImageData(0,0,w,h),d=pixel.data;
+ for(let i=0;i<d.length;i+=4){const n=(rand()-.5)*19;d[i]+=n;d[i+1]+=n;d[i+2]+=n}
+ ctx.putImageData(pixel,0,0)
+}
+paint();
+
+
+
+const APPS=[
+ {k:"bridge",n:"KinBridge",r:"Hub & app manager"},
+ {k:"bar",n:"KinBar",r:"Taskbar & dock"},
+ {k:"deck",n:"KinDeck",r:"Fences & desktop"},
+ {k:"pulse",n:"KinPulse",r:"Performance"},
+ {k:"studio",n:"KinStudio",r:"Appearance"}
+];
+const SQ="M50 0C88 0 100 12 100 50C100 88 88 100 50 100C12 100 0 88 0 50C0 12 12 0 50 0Z";
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+
+/* The tray uses its own paths on a 16 px grid. */
+const G={
+ bridge:I=>`<g stroke="${I}" stroke-linecap="round" fill="none"><path d="M15 63H85M22 63C37 24 63 24 78 63" stroke-width="7"/><path d="M36 60V42M50 60V35M64 60V42" stroke-width="5.2"/></g>`,
+ bar:I=>`<g fill="${I}"><rect x="16" y="33" width="16" height="22" rx="5"/><rect x="37" y="28" width="26" height="27" rx="6"/><rect x="68" y="33" width="16" height="22" rx="5"/><rect x="14" y="61" width="72" height="6" rx="3"/></g>`,
+ deck:I=>`<path fill="${I}" d="M20 35L47 22Q50 20 53 22L80 35Q84 37 80 39L53 52Q50 54 47 52L20 39Q16 37 20 35ZM19 45L47 58Q50 59 53 58L81 45V52L53 65Q50 66.5 47 65L19 52ZM19 58L47 71Q50 72 53 71L81 58V65L53 78Q50 79.5 47 78L19 65Z"/>`,
+ pulse:I=>`<path d="M15 50H31L40 28L52 69L61 39L68 50H85" fill="none" stroke="${I}" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+ studio:I=>`<g transform="rotate(38 50 50)" fill="${I}"><rect x="35" y="18" width="30" height="8" rx="2"/><path d="M37 31H63L72 50L53 80V56A6.5 6.5 0 1 0 47 56V80L28 50Z"/></g>`
+};
+function common(s){
+ return `<clipPath id="k${s}"><path d="${SQ}"/></clipPath>
+ <linearGradient id="l${s}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+ <linearGradient id="r${s}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".3" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient>
+ <filter id="d${s}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#000" flood-opacity=".32"/></filter>`;
+}
+const svg=(inner,w,h,vw=100,vh=100)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${vw} ${vh}">${inner}</svg>`;
+const uri=x=>"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(x);
+const WIN={
+ Explorer:`<path d="M4 13a4 4 0 0 1 4-4h11l4 5h17a4 4 0 0 1 4 4v3H4z" fill="#D99A14"/><rect x="4" y="17" width="40" height="24" rx="4" fill="#FFC83D"/><rect x="4" y="17" width="40" height="4" fill="#FFE08A" opacity=".6"/>`,
+ Edge:`<defs><linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#38C6F4"/><stop offset=".6" stop-color="#1B6FD1"/><stop offset="1" stop-color="#0F4C8F"/></linearGradient></defs><circle cx="24" cy="24" r="20" fill="url(#e)"/><path d="M9 31a16 16 0 0 0 28 4" fill="none" stroke="#4FD27E" stroke-width="7" stroke-linecap="round"/><circle cx="27" cy="23" r="7" fill="#0C3F78" opacity=".55"/>`,
+ Store:`<path d="M17 17v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#9AA0A8" stroke-width="3"/><rect x="7" y="16" width="34" height="27" rx="4" fill="#F2F2F2"/><rect x="17" y="22" width="6.5" height="6.5" fill="#F25022"/><rect x="24.5" y="22" width="6.5" height="6.5" fill="#7FBA00"/><rect x="17" y="29.5" width="6.5" height="6.5" fill="#00A4EF"/><rect x="24.5" y="29.5" width="6.5" height="6.5" fill="#FFB900"/>`,
+ Settings:`<circle cx="24" cy="24" r="15" fill="none" stroke="#80868F" stroke-width="8" stroke-dasharray="5.9 5.9"/><circle cx="24" cy="24" r="13" fill="#A2A8B0"/><circle cx="24" cy="24" r="5.5" fill="#2E86DE"/>`,
+ Terminal:`<rect x="5" y="8" width="38" height="32" rx="6" fill="#2C2C2C" stroke="#555" stroke-width="1.5"/><path d="M13 18l7 6-7 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 31h11" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
+ Outlook:`<rect x="16" y="9" width="28" height="30" rx="4" fill="#28A8EA"/><rect x="4" y="14" width="22" height="22" rx="3" fill="#0F6CBD"/><ellipse cx="15" cy="25" rx="5" ry="6" fill="none" stroke="#fff" stroke-width="2.8"/>`,
+ Spotify:`<circle cx="24" cy="24" r="20" fill="#1ED760"/><g fill="none" stroke="#0b0b0b" stroke-linecap="round"><path d="M13 18c8-3 16-2 23 2" stroke-width="3.6"/><path d="M14 25c7-2 13-1 19 2" stroke-width="3"/><path d="M15 31c5-1.5 10-1 14 1.5" stroke-width="2.5"/></g>`,
+ Photos:`<rect x="5" y="8" width="38" height="32" rx="6" fill="#3A7BD5"/><circle cx="33" cy="18" r="4" fill="#FFD45C"/><path d="M5 34l11-12 9 10 5-5 13 11v2a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6z" fill="#7FD0FF"/>`
+};
+const win=(k,px)=>uri(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 48 48">${WIN[k]}</svg>`);
+
+
+const tones=["#F1C681","#9EC5CE","#A3CEAD","#E99C76","#DFA4AF"];
+let selected=0,showName=true,signal=true,light=false;
+function parts(i,s,small){
+ const a=APPS[i].k;
+ const acc=tones[i],tl=["#2A2C32","#16171B","#0C0C0F"],I=`url(#i${s})`;
+  const node=small?`<circle cx="79" cy="79" r="8" fill="${acc}"/>`:`<circle cx="79" cy="79" r="13" fill="url(#h${s})"/><circle cx="79" cy="79" r="5.4" fill="${acc}"/><circle cx="77.5" cy="77.4" r="1.7" fill="#fff" opacity=".75"/>`;
+  return {defs:`<linearGradient id="f${s}" x1="10" y1="0" x2="90" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="${tl[0]}"/><stop offset=".55" stop-color="${tl[1]}"/><stop offset="1" stop-color="${tl[2]}"/></linearGradient>
+   <linearGradient id="i${s}" x1="0" y1="26" x2="0" y2="78" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9BDC6"/></linearGradient>
+   <radialGradient id="h${s}" cx="79" cy="79" r="13" gradientUnits="userSpaceOnUse"><stop stop-color="${acc}" stop-opacity=".65"/><stop offset="1" stop-color="${acc}" stop-opacity="0"/></radialGradient>`,
+   fill:`url(#f${s})`,glyph:G[a](I),link:node};
+}
+function tile(i,s,small){
+ const q=parts(i,s,small);
+ const g=q.glyph+(signal?q.link:"");
+ return `<defs>${common(s)}${q.defs}<radialGradient id="wash" cx=".78" cy=".83" r=".87"><stop stop-color="${tones[i]}" stop-opacity="${small?.43:.3}"/><stop offset=".55" stop-color="${tones[i]}" stop-opacity="${small?.18:.105}"/><stop offset="1" stop-color="${tones[i]}" stop-opacity="0"/></radialGradient></defs>
+ <path d="${SQ}" fill="${q.fill}"/><path d="${SQ}" fill="url(#l${s})"/>
+ ${!signal?"":'<path d="'+SQ+'" fill="url(#wash)" />'}
+ <g clip-path="url(#k${s})"><g filter="url(#d${s})">${g}</g></g>
+ <path d="${SQ}" fill="none" stroke="url(#r${s})" stroke-width="${small?3:1.6}" clip-path="url(#k${s})"/>`;
+}
+
+
+const image=(src,alt)=>'<img draggable="false" src="'+src+'" alt="'+alt+'">';
+function art(i,px,bare=false,light=false){
+ const ink=bare?(light?"#222327":"#FAFAFB"):null;
+ if(bare){
+  const glyph=[
+   '<path d="M1 11H14M2 11Q7.5-2 13 11M7.5 5V11" stroke="'+ink+'" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+   '<path fill="'+ink+'" d="M1 5H4V9H1ZM5.5 3.5H10V9H5.5ZM11.5 5H14.5V9H11.5ZM1 10.5H14.5V12H1Z"/>',
+   '<path fill="'+ink+'" d="M1 5.5L7.5 2L14 5.5L7.5 9ZM1 7.6L7.5 11L14 7.6V9.9L7.5 13.3L1 9.9Z"/>',
+   '<path d="M1 8H4L6 3L8 12L10.5 5L12 8H15" stroke="'+ink+'" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>',
+   '<path fill="'+ink+'" fill-rule="evenodd" d="M2 14L3 6L8 4L12 8L10 12ZM5 8.3A1.4 1.4 0 1 0 7.8 8.3A1.4 1.4 0 1 0 5 8.3ZM9 2.6L10.5 1L15 5.5L13.5 7Z"/>'
+  ][i];
+  const dot=light?mix(tones[i],"#231913",.35):tones[i];
+  return uri(svg(glyph+(signal?'<circle cx="13.7" cy="14" r="1.55" fill="'+dot+'"/>':""),16,16,16,16))
+ }
+ return uri(svg(tile(i,"tile",px<=32),px,px))
+}
+function bar(light){
+ const label=showName?APPS[selected].n:"App";
+ const start='<svg class="start" viewBox="0 0 22 22" aria-label="Start" role="img" fill="'+(light?'#0071CA':'#42B2FA')+'"><path d="M0 0h10.4v10.4H0zM11.6 0H22v10.4H11.6zM0 11.6h10.4V22H0zM11.6 11.6H22V22H11.6z"/></svg>';
+ const nb=(name,extra=false)=>'<span class="'+(extra?'extra':'')+'">'+image(win(name,24),name)+'</span>';
+ const system='<span class="system"><svg viewBox="0 0 40 16" width="40" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 6q6-6 12 0M4 8.8q4-4 8 0M6 11.4q2-2 4 0M22 6h3l4-3v10l-4-3h-3zM32 5q3 3 0 6M35 3q5 5 0 10"/></svg></span><time>09:30</time>';
+ return '<div class="row">'+start+nb("Explorer")+nb("Edge",true)+nb("Outlook",true)+'<span class="open">'+image(art(selected,24),label)+'</span>'+nb("Spotify")+nb("Terminal",true)+'</div><div class="tray">'+image(art(selected,16,true,light),label)+system+'</div>'
+}
+
+function draw(){
+ const app=APPS[selected],label=showName?app.n:"";
+ q(".main").innerHTML=image(art(selected,256),label);
+ q(".copy").innerHTML=showName?"<h2>"+app.n+"</h2><span>"+app.r+"</span>":"";
+ q(".copy").hidden=!showName;
+ q(".count").textContent=(selected+1)+" / "+APPS.length;
+ q(".scale").innerHTML=[48,24,16].map(n=>'<figure>'+image(art(selected,n,n===16),"")+'<small>'+n+' px</small></figure>').join("");
+ q(".shortcuts").innerHTML=[["Explorer","Files"],["Edge","Edge"],["Spotify","Spotify"],["",label]].map(([key,text])=>"<span>"+image(key?win(key,48):art(selected,48),"")+text+"</span>").join("");
+ q(".bar").innerHTML=bar(light);
+ q(".bar").classList.toggle("light",light);
+ for(const [key,v] of [["name",showName],["signal",signal],["light",light]])q('[data-cmd='+key+']').setAttribute("aria-pressed",v)
+}
+function restore(s){
+ if(!s?.privateContent)return;
+ const a=s.privateContent;
+ selected=Math.max(0,APPS.findIndex(x=>x.n===a.app));signal=a.signal!==false;light=a.light===true;showName=a.name!==false;draw();
+}
+root.addEventListener("click",e=>{
+ const key=e.target.closest("button")?.dataset.cmd;if(!key)return;
+ if(key==="prev"||key==="next")selected=(selected+(key==="next"?1:-1)+APPS.length)%APPS.length;
+ if(key==="name")showName=!showName;
+ if(key==="signal")signal=!signal;
+ if(key==="light")light=!light;
+ draw();
+ window.openai?.setWidgetState?.({modelContent:null,privateContent:{app:APPS[selected].n,signal,light,name:showName}})?.catch(()=>{})
+});
+draw();restore(window.openai?.widgetState);
+window.addEventListener("openai:set_globals",e=>restore(e.detail?.globals?.widgetState));
+})();
+</script>
+</div>
+</body></html>

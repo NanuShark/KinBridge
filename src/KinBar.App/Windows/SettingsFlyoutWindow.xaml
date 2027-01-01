@@ -27,13 +27,8 @@
         <StackPanel>
             <!-- Header -->
             <Grid Margin="0,0,0,14">
-                <Border Width="34" Height="34" CornerRadius="10"
-                        Background="{DynamicResource Kin.TileFillBrush}"
-                        BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
-                        BorderThickness="1"
-                        HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Image Source="/Assets/KinBar.ico" Width="32" Height="32"/>
-                </Border>
+                <Image Source="/KinBar.App;component/Assets/KinBar.png" Width="36" Height="36"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel Margin="44,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="KinBar"
                                FontFamily="{DynamicResource Kin.PrimaryFont}"
@@ -109,7 +104,7 @@
                                     <Button x:Name="PreviewBtn" Content="Preview" Style="{StaticResource KinPillButtonStyle}" Margin="0,0,4,0" Click="OnPreview" />
                                     <Button x:Name="ReplaceBtn" Content="Replacement" Style="{StaticResource KinPillButtonStyle}" Margin="4,0,0,0" Click="OnReplace" />
                                 </UniformGrid>
-                                <TextBlock Text="Preview keeps the Windows taskbar visible. Replacement hides it for this session. Press Ctrl+Alt+Shift+K to restore it." FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                <TextBlock Text="Preview keeps the Windows taskbar visible. Replacement hides it and enables replacement at startup. Press Ctrl+Alt+Shift+K to restore Windows." FontSize="10.5" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource Kin.TextMutedBrush}" />
                                 <CheckBox x:Name="AutoReplaceStartupCheck" Content="Replace Windows taskbar on startup" Margin="0,9,0,0" Click="OnAutoReplaceStartupChanged" />
                                 <Button x:Name="DisplayBtn" Style="{StaticResource KinPillButtonStyle}" Click="CycleDisplay" Margin="0,10,0,0" />
                             </StackPanel>
@@ -197,7 +192,46 @@
                                 Padding="13"
                                 Margin="0,0,0,10">
                             <StackPanel>
-                                <TextBlock Text="Theme Preset" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <TextBlock Text="Glass Finishes" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" Margin="0,0,0,8" />
+                                <UniformGrid Columns="2" Margin="-3,0,-3,8">
+                                    <Button x:Name="FinishBlackPearlBtn" Tag="BlackPearl" Style="{StaticResource KinPillButtonStyle}" Margin="3" HorizontalContentAlignment="Left" Padding="9,7" Click="OnFinishClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="16" Height="16" CornerRadius="8" Background="#17191E" BorderBrush="#88FFCF99" BorderThickness="1.2" Margin="0,0,8,0" />
+                                            <TextBlock Text="Black Pearl" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="FinishChampagneBtn" Tag="Champagne" Style="{StaticResource KinPillButtonStyle}" Margin="3" HorizontalContentAlignment="Left" Padding="9,7" Click="OnFinishClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="16" Height="16" CornerRadius="8" Background="#34281F" BorderBrush="#99FFDAA6" BorderThickness="1.2" Margin="0,0,8,0" />
+                                            <TextBlock Text="Champagne" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="FinishGlacierBtn" Tag="Glacier" Style="{StaticResource KinPillButtonStyle}" Margin="3" HorizontalContentAlignment="Left" Padding="9,7" Click="OnFinishClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="16" Height="16" CornerRadius="8" Background="#1E3347" BorderBrush="#99A6ECFF" BorderThickness="1.2" Margin="0,0,8,0" />
+                                            <TextBlock Text="Glacier" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="FinishGraphiteBtn" Tag="Graphite" Style="{StaticResource KinPillButtonStyle}" Margin="3" HorizontalContentAlignment="Left" Padding="9,7" Click="OnFinishClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="16" Height="16" CornerRadius="8" Background="#292A2E" BorderBrush="#99ECEDEF" BorderThickness="1.2" Margin="0,0,8,0" />
+                                            <TextBlock Text="Graphite" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="FinishPorcelainBtn" Tag="Porcelain" Style="{StaticResource KinPillButtonStyle}" Margin="3" HorizontalContentAlignment="Left" Padding="9,7" Click="OnFinishClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="16" Height="16" CornerRadius="8" Background="#F7F5F1" BorderBrush="#99944026" BorderThickness="1.2" Margin="0,0,8,0" />
+                                            <TextBlock Text="Porcelain" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="FinishMidnightBtn" Tag="Midnight" Style="{StaticResource KinPillButtonStyle}" Margin="3" HorizontalContentAlignment="Left" Padding="9,7" Click="OnFinishClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="16" Height="16" CornerRadius="8" Background="#151730" BorderBrush="#99CCC3FF" BorderThickness="1.2" Margin="0,0,8,0" />
+                                            <TextBlock Text="Midnight" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
+                                <TextBlock Text="Classic presets" FontSize="10.5" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,2,0,6" />
                                 <UniformGrid Columns="2" Margin="-3,0,-3,2">
                                     <Button x:Name="ThemePremiumBtn" Content="Premium Glass" Style="{StaticResource KinPillButtonStyle}" Margin="3" Click="OnThemePremiumClick" />
                                     <Button x:Name="ThemeObsidianBtn" Content="Obsidian" Style="{StaticResource KinPillButtonStyle}" Margin="3" Click="OnThemeObsidianClick" />
@@ -254,6 +288,10 @@
                                     <Grid Margin="0,4">
                                         <TextBlock Text="Wallpaper reflections" FontSize="11.5" VerticalAlignment="Center" />
                                         <CheckBox Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" IsChecked="{Binding WallpaperEdges}" Click="SaveGlass" />
+                                    </Grid>
+                                    <Grid Margin="0,4">
+                                        <TextBlock Text="Artwork media colours" FontSize="11.5" VerticalAlignment="Center" />
+                                        <CheckBox Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" IsChecked="{Binding AdaptiveMediaColors}" Click="OnMetricChanged" />
                                     </Grid>
                                     <Grid Margin="0,4">
                                         <TextBlock Text="Follow the pointer with light" FontSize="11.5" VerticalAlignment="Center" />
@@ -337,6 +375,13 @@
                                 <Grid Margin="0,4">
                                     <TextBlock Text="Weather" FontSize="11.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" VerticalAlignment="Center" />
                                     <CheckBox x:Name="WidgetWeatherCheck" AutomationProperties.Name="Show weather" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" Tag="weather" Click="OnWidgetToggleClick" />
+                                </Grid>
+                                <Grid Margin="0,4">
+                                    <StackPanel Margin="0,0,52,0">
+                                        <TextBlock Text="Devices" FontSize="11.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                                        <TextBlock Text="Optional · connected accessories &amp; battery" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,1,0,0" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="WidgetDevicesCheck" AutomationProperties.Name="Show devices" Style="{StaticResource KinToggleSwitchStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" Tag="devices" Click="OnWidgetToggleClick" />
                                 </Grid>
                                 <Grid Margin="0,4">
                                     <StackPanel Margin="0,0,52,0">

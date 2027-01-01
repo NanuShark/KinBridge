@@ -88,18 +88,23 @@ public sealed class QuickNotesService
         }
     }
 
+    private readonly object _writeLock = new();
+
     private void SaveAndNotify()
     {
-        try
+        lock (_writeLock)
         {
-            string? dir = Path.GetDirectoryName(_filePath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            string tmp = _filePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(_items, JsonOptions));
-            File.Move(tmp, _filePath, overwrite: true);
-        }
-        catch
-        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(_filePath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                string tmp = $"{_filePath}.{Guid.NewGuid():N}.tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(_items, JsonOptions));
+                File.Move(tmp, _filePath, overwrite: true);
+            }
+            catch
+            {
+            }
         }
         NotesChanged?.Invoke(this, _items.ToList());
     }

@@ -156,9 +156,27 @@ public partial class FenceWindow
 
         if (string.IsNullOrWhiteSpace(tab.PortalFolderPath))
         {
-            foreach (var item in tab.Items)
-                RestoreManagedItemToDesktop(item.TargetPath);
+            bool anyFailed = false;
+            foreach (var item in tab.Items.ToList())
+            {
+                if (RestoreManagedItemToDesktop(item.TargetPath))
+                    tab.Items.Remove(item);
+                else
+                    anyFailed = true;
+            }
             CleanupEmptyManagedFolder();
+            if (anyFailed)
+            {
+                RefreshItems();
+                _save();
+                MessageBox.Show(
+                    this,
+                    "One or more files in this tab could not be moved back to the Desktop because they are open or in use.",
+                    "KinDeck",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
         }
 
         Config.Tabs.Remove(tab);
@@ -282,6 +300,7 @@ public partial class FenceWindow
 
                 string dest = GetUniqueDestinationPath(portalDir, Path.GetFileName(filePath));
                 File.Move(filePath, dest);
+                Services.DesktopShellHelper.NotifyFileMoved(filePath, dest, isDirectory: false);
                 return true;
             }
             catch
@@ -304,13 +323,13 @@ public partial class FenceWindow
     private static string GetUniqueDestinationPath(string dir, string fileName)
     {
         string candidate = Path.Combine(dir, fileName);
-        if (!File.Exists(candidate)) return candidate;
+        if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
         string stem = Path.GetFileNameWithoutExtension(fileName);
         string ext = Path.GetExtension(fileName);
         for (int i = 1; i < 1000; i++)
         {
             candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
-            if (!File.Exists(candidate)) return candidate;
+            if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
         }
         return Path.Combine(dir, $"{stem}-{Guid.NewGuid():N}{ext}");
     }

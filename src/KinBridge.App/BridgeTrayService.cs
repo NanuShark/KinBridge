@@ -1,6 +1,6 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
+using Microsoft.Win32;
 using WinForms = System.Windows.Forms;
 
 namespace KinBridge.Manager;
@@ -10,7 +10,9 @@ internal sealed class BridgeTrayService : IDisposable
     private readonly WinForms.NotifyIcon _notifyIcon;
     private readonly WinForms.ContextMenuStrip _menu;
     private readonly Font _font = new("Segoe UI", 10f);
-    private readonly Icon _icon;
+    private Icon _icon;
+    private bool _lightTaskbar;
+    private readonly Icon _headerIcon;
     private bool _disposed;
 
     internal BridgeTrayService(
@@ -22,14 +24,16 @@ internal sealed class BridgeTrayService : IDisposable
         Action exitApp,
         Func<string> getSubtitle)
     {
-        _icon = BuildIcon();
+        _lightTaskbar = UsesLightTaskbar();
+        _icon = BuildTrayIcon(WinForms.SystemInformation.SmallIconSize.Width, _lightTaskbar);
+        _headerIcon = BuildIcon(64);
 
         _menu = new WinForms.ContextMenuStrip
         {
             ShowImageMargin = false,
             Padding = new WinForms.Padding(6),
             Renderer = new GlassRenderer(),
-            BackColor = Color.FromArgb(14, 24, 41),
+            BackColor = MenuBackground,
             ForeColor = Color.White,
             Font = _font
         };
@@ -45,7 +49,7 @@ internal sealed class BridgeTrayService : IDisposable
         void Divide() => _menu.Items.Add(new WinForms.ToolStripSeparator());
 
         var header = Add("KinBridge", "", openWindow);
-        header.Logo = _icon;
+        header.Logo = _headerIcon;
         Divide();
         Add("Open KinBridge", "\uE8A7", openWindow);
         Add("Check for updates", "\uE72C", checkUpdates);
@@ -78,7 +82,9 @@ internal sealed class BridgeTrayService : IDisposable
 
     internal void Show()
     {
-        if (!_disposed) _notifyIcon.Visible = true;
+        if (_disposed) return;
+        RefreshAppearance();
+        _notifyIcon.Visible = true;
     }
 
     internal void Hide()
@@ -86,16 +92,76 @@ internal sealed class BridgeTrayService : IDisposable
         if (!_disposed) _notifyIcon.Visible = false;
     }
 
-    private static Icon BuildIcon()
+    private static readonly Color MenuBackground = Color.FromArgb(22, 23, 27);
+    private static readonly Color SecondaryText = Color.FromArgb(192, 191, 196);
+
+    // Windows lets the taskbar and app windows use different colours.
+    private static bool UsesLightTaskbar()
     {
-        using var stream = System.Windows.Application.GetResourceStream(
-            new Uri("pack://application:,,,/KinBridge.App;component/Assets/KinBridge.ico")).Stream;
-        using var icon = new Icon(stream, 32, 32);
+        if (WinForms.SystemInformation.HighContrast)
+            return SystemColors.Window.GetBrightness() > .5f;
+        try
+        {
+            return Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "SystemUsesLightTheme", 0) is 1;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+        {
+            return false;
+        }
+    }
+
+    internal void RefreshAppearance()
+    {
+        if (_disposed) return;
+        bool light = UsesLightTaskbar();
+        int size = WinForms.SystemInformation.SmallIconSize.Width;
+        if (_lightTaskbar == light && _icon.Width == size) return;
+        var previous = _icon;
+        _icon = BuildTrayIcon(size, light);
+        _notifyIcon.Icon = _icon;
+        _lightTaskbar = light;
+        previous.Dispose();
+    }
+
+    internal static Icon BuildIcon(int size) => LoadIcon("KinBridge", size);
+
+    internal static Icon BuildTrayIcon(int size, bool lightTaskbar) =>
+        LoadIcon(lightTaskbar ? "KinBridge.TrayLight" : "KinBridge.TrayDark", size);
+
+    private static Icon LoadIcon(string resource, int size)
+    {
+        var res = System.Windows.Application.GetResourceStream(
+            new Uri($"pack://application:,,,/KinBridge.App;component/Assets/{resource}.ico"))
+            ?? throw new InvalidOperationException($"Missing icon resource: {resource}.ico");
+        using var stream = res.Stream;
+        using var icon = new Icon(stream, size, size);
         return (Icon)icon.Clone();
     }
 
     private sealed class MenuRow(string label, string glyph) : WinForms.ToolStripMenuItem(label)
     {
+        private static readonly string GlyphFontFamily = ResolveGlyphFontFamily();
+        private static readonly Font SharedTitleFont = new("Segoe UI", 10f, FontStyle.Bold);
+        private static readonly Font SharedSmallFont = new("Segoe UI", 8.5f);
+        private static readonly Font SharedGlyphFont = new(GlyphFontFamily, 11f);
+
+        private static string ResolveGlyphFontFamily()
+        {
+            try
+            {
+                using var fonts = new System.Drawing.Text.InstalledFontCollection();
+                foreach (var family in fonts.Families)
+                {
+                    if (string.Equals(family.Name, "Segoe Fluent Icons", StringComparison.OrdinalIgnoreCase))
+                        return "Segoe Fluent Icons";
+                }
+            }
+            catch { }
+            return "Segoe MDL2 Assets";
+        }
+
         internal Icon? Logo;
         internal string Caption = "Suite Hub";
         internal string Glyph = glyph;
@@ -112,8 +178,8 @@ internal sealed class BridgeTrayService : IDisposable
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool active = Selected && Enabled;
-            var accent = Destructive ? Color.FromArgb(255, 152, 165) : Color.FromArgb(120, 223, 255);
-            var ink = Enabled ? Color.FromArgb(236, 244, 255) : Color.FromArgb(139, 156, 178);
+            var accent = Destructive ? Color.FromArgb(255, 152, 165) : Color.FromArgb(250, 211, 153);
+            var ink = Enabled ? Color.FromArgb(248, 246, 239) : SecondaryText;
 
             if (Logo != null || active)
             {
@@ -123,9 +189,9 @@ internal sealed class BridgeTrayService : IDisposable
                     using var fill = new LinearGradientBrush(
                         rect,
                         Destructive ? Color.FromArgb(101, 43, 60)
-                            : active ? Color.FromArgb(30, 72, 110)
-                            : Color.FromArgb(24, 42, 74),
-                        active ? Color.FromArgb(24, 48, 82) : Color.FromArgb(16, 28, 52),
+                            : active ? Color.FromArgb(73, 62, 47)
+                            : Color.FromArgb(47, 46, 49),
+                        active ? Color.FromArgb(44, 43, 39) : MenuBackground,
                         15f);
                     g.FillRoundedRectangle(fill, rect, new Size(Px(9), Px(9)));
                 }
@@ -134,21 +200,18 @@ internal sealed class BridgeTrayService : IDisposable
             if (Logo != null)
             {
                 g.DrawIcon(Logo, new Rectangle(Px(16), (Height - Px(30)) / 2, Px(30), Px(30)));
-                using var titleFont = new Font(Font, FontStyle.Bold);
-                using var smallFont = new Font("Segoe UI", 8.5f);
-                WinForms.TextRenderer.DrawText(g, Text, titleFont,
+                WinForms.TextRenderer.DrawText(g, Text, SharedTitleFont,
                     new Rectangle(Px(56), Px(10), Width - Px(66), Px(22)), ink,
                     WinForms.TextFormatFlags.Left | WinForms.TextFormatFlags.VerticalCenter | WinForms.TextFormatFlags.NoPrefix);
-                WinForms.TextRenderer.DrawText(g, Caption, smallFont,
+                WinForms.TextRenderer.DrawText(g, Caption, SharedSmallFont,
                     new Rectangle(Px(56), Px(32), Width - Px(66), Px(18)),
-                    Color.FromArgb(166, 183, 209),
+                    SecondaryText,
                     WinForms.TextFormatFlags.Left | WinForms.TextFormatFlags.VerticalCenter | WinForms.TextFormatFlags.NoPrefix);
             }
             else
             {
-                using var glyphFont = new Font("Segoe Fluent Icons", 11f);
-                WinForms.TextRenderer.DrawText(g, Glyph, glyphFont,
-                    new Rectangle(Px(12), 0, Px(24), Height), active ? accent : Color.FromArgb(166, 183, 209),
+                WinForms.TextRenderer.DrawText(g, Glyph, SharedGlyphFont,
+                    new Rectangle(Px(12), 0, Px(24), Height), active ? accent : SecondaryText,
                     WinForms.TextFormatFlags.HorizontalCenter | WinForms.TextFormatFlags.VerticalCenter | WinForms.TextFormatFlags.NoPrefix);
                 WinForms.TextRenderer.DrawText(g, Text, Font,
                     new Rectangle(Px(42), 0, Width - Px(52), Height), active && Destructive ? accent : ink,
@@ -161,19 +224,19 @@ internal sealed class BridgeTrayService : IDisposable
     {
         protected override void OnRenderToolStripBackground(WinForms.ToolStripRenderEventArgs e)
         {
-            using var bg = new SolidBrush(Color.FromArgb(14, 24, 41));
+            using var bg = new SolidBrush(MenuBackground);
             e.Graphics.FillRectangle(bg, e.AffectedBounds);
         }
 
         protected override void OnRenderToolStripBorder(WinForms.ToolStripRenderEventArgs e)
         {
-            using var pen = new Pen(Color.FromArgb(72, 166, 199, 255));
+            using var pen = new Pen(Color.FromArgb(72, 246, 220, 183));
             e.Graphics.DrawRectangle(pen, 0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
         }
 
         protected override void OnRenderSeparator(WinForms.ToolStripSeparatorRenderEventArgs e)
         {
-            using var pen = new Pen(Color.FromArgb(40, 166, 199, 255));
+            using var pen = new Pen(Color.FromArgb(40, 246, 220, 183));
             int y = e.Item.Height / 2;
             e.Graphics.DrawLine(pen, 12, y, e.Item.Width - 12, y);
         }
@@ -188,6 +251,7 @@ internal sealed class BridgeTrayService : IDisposable
         _menu.Dispose();
         _font.Dispose();
         _icon.Dispose();
+        _headerIcon.Dispose();
     }
 }
 

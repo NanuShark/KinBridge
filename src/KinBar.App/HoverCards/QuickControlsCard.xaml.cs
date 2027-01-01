@@ -19,6 +19,7 @@ public partial class QuickControlsCard : UserControl
     private readonly Action _hideHost;
     private bool _syncingVolume;
     private bool _syncingBrightness;
+    private bool _syncingOutputDevice;
     private WifiNetworkInfo? _pendingWifiNetwork;
 
     private sealed record WifiRowVm(
@@ -62,6 +63,7 @@ public partial class QuickControlsCard : UserControl
         Loaded += async (_, _) =>
         {
             await RefreshRadiosAsync();
+            RefreshOutputDevicesAsync();
             RefreshAppMixer();
         };
 
@@ -429,6 +431,7 @@ public partial class QuickControlsCard : UserControl
                 _ => "\uE702"
             };
             string status = d.IsConnected ? "Connected" : d.IsPaired ? "Paired" : "Available";
+            if (d.BatteryPercent is int pct) status += $" · {pct}%";
             string action = d.IsConnected ? "Connected" : d.IsPaired ? "Connect" : "Pair";
             return new BluetoothRowVm(
                 d,
@@ -530,6 +533,47 @@ public partial class QuickControlsCard : UserControl
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => _hideHost();
+
+    private void RefreshOutputDevicesAsync()
+    {
+        _ = Task.Run(SystemVolumeService.GetOutputDevices).ContinueWith(t =>
+        {
+            if (!t.IsCompletedSuccessfully) return;
+            var devices = t.Result;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!IsLoaded) return;
+                _syncingOutputDevice = true;
+                if (devices.Count > 0)
+                {
+                    OutputDeviceRow.Visibility = Visibility.Visible;
+                    OutputDeviceCombo.ItemsSource = devices;
+                    OutputDeviceCombo.SelectedItem = devices.FirstOrDefault(d => d.IsDefault);
+                    if (OutputDeviceCombo.SelectedIndex < 0) OutputDeviceCombo.SelectedIndex = 0;
+                }
+                else
+                {
+                    OutputDeviceRow.Visibility = Visibility.Collapsed;
+                    OutputDeviceCombo.ItemsSource = null;
+                }
+                _syncingOutputDevice = false;
+            });
+        });
+    }
+
+    private void OnOutputDeviceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingOutputDevice || !IsLoaded) return;
+        if (OutputDeviceCombo.SelectedItem is AudioOutputDevice dev && !string.IsNullOrWhiteSpace(dev.Id))
+        {
+            if (SystemVolumeService.SetDefaultOutputDevice(dev.Id))
+            {
+                RefreshVolume();
+                RefreshOutputDevicesAsync();
+                RefreshAppMixer();
+            }
+        }
+    }
 
     private void RefreshAppMixer()
     {

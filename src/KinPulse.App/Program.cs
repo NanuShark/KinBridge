@@ -8,10 +8,13 @@ public static class Program
     public static int Main(string[] args)
     {
         if (args.Contains("--sensor-daemon", StringComparer.OrdinalIgnoreCase))
-            return PawnIoSensorBridge.RunDaemon();
+            return PawnIoSensorBridge.RunDaemon(args);
 
         if (args.Contains("--setup-sensor", StringComparer.OrdinalIgnoreCase))
             return PawnIoSensorBridge.RunElevatedSetup(args);
+
+        if (args.Contains("--remove-sensors", StringComparer.OrdinalIgnoreCase))
+            return PawnIoSensorBridge.RunElevatedRemoveTask();
 
         var app = new App();
         app.InitializeComponent();

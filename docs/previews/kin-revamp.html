@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CoreKin · Identity revamp</title>
+<style>
+:root{--bg:#0b0c0f;--card:#13151a;--line:#ffffff14;--text:#f2f0ea;--soft:#9a9890;--gold:#e2c07e}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;background:radial-gradient(1200px 600px at 15% -10%,#1d2130 0,transparent 60%),radial-gradient(900px 500px at 100% 0,#211a14 0,transparent 55%),var(--bg);min-height:100vh}
+.wrap{max-width:1180px;margin:0 auto;padding:44px 28px 80px}
+h1{font:600 30px/1.1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.03em;margin:0}
+h1 span{color:var(--soft);font-weight:400}
+.sub{color:var(--soft);margin:8px 0 28px;max-width:720px}
+h2{font:600 11px/1 "Segoe UI",system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);margin:0 0 16px}
+button{font:inherit;color:inherit;cursor:pointer}
+.dirs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+.dir{all:unset;cursor:pointer;display:block;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px 18px;transition:border-color .2s,transform .2s,background .2s}
+.dir:hover{transform:translateY(-2px)}
+.dir[aria-pressed=true]{border-color:#e2c07e88;background:linear-gradient(180deg,#1a1c22,#13151a)}
+.dir b{display:block;font:600 17px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.02em}
+.dir i{display:block;font-style:normal;color:var(--soft);font-size:12.5px;margin:3px 0 14px}
+.dir img{width:100%;height:auto;display:block}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 22px}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:#ffffff08;border:1px solid var(--line)}
+.seg button{border:0;background:none;border-radius:9px;padding:8px 14px;font-size:12.5px;color:var(--soft)}
+.seg button[aria-pressed=true]{background:#ffffff16;color:var(--text);font-weight:600}
+.seg button:hover{color:var(--text)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px;margin-bottom:16px}
+.stage{border-radius:22px;padding:40px 26px 30px;margin-bottom:16px;border:1px solid var(--line);transition:background .4s}
+.hero{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.app{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 4px 14px;border-radius:16px;transition:background .2s}
+.app:hover{background:#ffffff08}
+.app img{width:min(132px,90%);height:auto;filter:drop-shadow(0 14px 18px #0007) drop-shadow(0 2px 3px #0005);transition:transform .25s}
+.app:hover img{transform:translateY(-3px)}
+.app b{font:600 15px/1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.02em}
+.app small{color:var(--soft);font-size:12px;margin-top:-8px}
+.app[aria-pressed=true] b{color:var(--gold)}
+.strip img{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 14px #0006)}
+.note{color:var(--soft);font-size:12.5px;margin-top:14px}
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+.lock{display:flex;align-items:center;gap:22px;min-height:150px}
+.lock img{width:104px;filter:drop-shadow(0 10px 14px #0007)}
+.word{font:300 52px/1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.045em}
+.word strong{font-weight:650}
+.by{display:block;color:var(--soft);font:500 11px/1 "Segoe UI",sans-serif;letter-spacing:.22em;text-transform:uppercase;margin-top:12px}
+.ladder{display:flex;align-items:flex-end;gap:30px;flex-wrap:wrap}
+.ladder figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--soft);font-size:11px}
+.ladder img{image-rendering:auto}
+.desk{border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.wall{height:120px}
+.task{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 14px}
+.task .mid{display:flex;gap:6px;align-items:center;margin:0 auto}
+.task .slot{width:40px;height:40px;border-radius:6px;display:grid;place-items:center;position:relative}
+.task .slot.on:after{content:"";position:absolute;bottom:2px;width:16px;height:3px;border-radius:2px;background:currentColor;opacity:.55}
+.task .ph{width:24px;height:24px;border-radius:6px}
+.tray{display:flex;align-items:center;gap:9px;font-size:12px;position:absolute;right:16px}
+.task{position:relative}
+.dark .task{background:#1c1d20e6;color:#fff;border-top:1px solid #ffffff12}
+.dark .ph{background:#3b3d42}
+.light .task{background:#f3f3f3ee;color:#1b1b1b;border-top:1px solid #0000000d}
+.light .ph{background:#d0d0d0}
+.ctx{display:grid;grid-template-columns:1fr;gap:14px}
+.sil{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sil div{border-radius:16px;padding:24px;display:flex;justify-content:space-around;align-items:center}
+.sil img{width:58px}
+.why{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.why h3{margin:0 0 6px;font:600 14px/1.2 "Segoe UI",sans-serif}
+.why p{margin:0;color:var(--soft);font-size:13px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.sw{display:flex;align-items:center;gap:8px;font:12px ui-monospace,Consolas,monospace;color:var(--soft);background:#ffffff06;border:1px solid var(--line);border-radius:10px;padding:5px 10px 5px 5px}
+.sw span{width:22px;height:22px;border-radius:6px;border:1px solid #ffffff20}
+.tray .sep{width:1px;height:16px;background:currentColor;opacity:.2;margin:0 2px}
+.fit{display:grid;grid-template-columns:1fr 1.25fr;gap:16px}
+.startwrap,.appwrap{border-radius:16px;padding:22px;display:grid;place-items:center}
+.startwrap{background:linear-gradient(135deg,#1b2a44,#3b2a4a 55%,#6b4a3a)}
+.start{width:100%;max-width:420px;background:#202020f2;border:1px solid #ffffff14;border-radius:10px;padding:18px 20px 22px;box-shadow:0 20px 50px #0008}
+.start .search{background:#2c2c2c;border:1px solid #ffffff10;border-bottom-color:#4cc2ff;border-radius:6px;padding:8px 12px;color:#9a9a9a;font-size:12px}
+.start .sh{display:flex;justify-content:space-between;margin:16px 4px 10px;font-size:12.5px}
+.start .sh span{font-size:11px;background:#ffffff10;border-radius:4px;padding:2px 8px;color:#ccc}
+.start .grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px 4px}
+.start .grid div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10.5px;color:#e8e8e8;text-align:center}
+.appwrap{background:radial-gradient(600px 300px at 70% 0,#1d3560,#0a1226)}
+.appwin{display:grid;grid-template-columns:150px 1fr;width:100%;min-height:300px;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,#16203499,#0b1222ee);border:1px solid #9fd8ff2e;box-shadow:inset 0 1px 0 #ffffff1c,0 20px 50px #0007}
+.appwin aside{border-right:1px solid #ffffff12;padding:16px 10px}
+.appwin .brand{display:flex;align-items:center;gap:9px;margin:0 4px 18px}
+.appwin .brand b{font:600 15px "Segoe UI Variable Display","Segoe UI",sans-serif}
+.appwin nav{display:grid;gap:4px}
+.appwin nav span{font-size:12.5px;color:#b9c3d6;padding:7px 10px;border-radius:8px}
+.appwin nav .on{background:#ffffff10;color:#fff;box-shadow:inset 2px 0 0 #80E6FF}
+.appwin main{padding:18px}
+.appwin h3{margin:0 0 12px;font:600 15px "Segoe UI",sans-serif}
+.appwin .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.appwin .c{display:flex;align-items:center;gap:10px;background:#ffffff08;border:1px solid #ffffff12;border-radius:12px;padding:11px;position:relative}
+.appwin .c b{display:block;font-size:13px}.appwin .c small{color:#93a0b6;font-size:11px}
+.appwin .c em{position:absolute;top:9px;right:10px;font-style:normal;font-size:10.5px;color:var(--a);display:flex;align-items:center;gap:5px}
+.appwin .c em:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--a);box-shadow:0 0 6px var(--a)}
+@media(max-width:860px){.fit{grid-template-columns:1fr}}
+@media(max-width:860px){.dirs,.why,.two,.sil{grid-template-columns:1fr}.hero{grid-template-columns:repeat(3,1fr)}.word{font-size:38px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CoreKin <span>· identity revamp</span></h1>
+  <p class="sub">Three complete directions for the Kin family. Every icon is a full redesign, and each direction has its own shared detail so the apps read as one suite. Pick a direction, try its palettes, then use <b>Isolate link</b> to see only the shared detail.</p>
+
+  <div class="dirs" id="dirs"></div>
+
+  <div class="bar">
+    <div class="seg" id="pals" role="group" aria-label="Palette"></div>
+    <div class="seg" id="iso" role="group" aria-label="Detail">
+      <button data-iso="0">Full mark</button><button data-iso="1">Isolate link</button>
+    </div>
+  </div>
+
+  <section class="stage" id="stage">
+    <div class="hero" id="hero"></div>
+  </section>
+
+  <section class="card strip">
+    <h2>Family strip · the link</h2>
+    <img id="strip" alt="Family strip">
+    <p class="note" id="stripNote"></p>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>App lockup</h2>
+      <div class="lock" id="lock"></div>
+    </section>
+    <section class="card">
+      <h2>Parent brand · CoreKin</h2>
+      <div class="lock" id="parent"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Size ladder</h2>
+    <div class="ladder" id="ladder"></div>
+  </section>
+
+  <section class="card">
+    <h2>In context · Windows taskbar &amp; tray</h2>
+    <div class="ctx">
+      <div class="desk dark"><div class="wall" id="wall1"></div><div class="task" id="task1"></div></div>
+      <div class="desk light"><div class="wall" id="wall2"></div><div class="task" id="task2"></div></div>
+    </div>
+    <p class="note" id="fitNote"></p>
+  </section>
+
+  <section class="card">
+    <h2>Fit check · Start menu &amp; inside the apps</h2>
+    <div class="fit">
+      <div class="startwrap"><div class="start" id="start"></div></div>
+      <div class="appwrap"><div class="appwin" id="appwin"></div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Single-colour check</h2>
+    <div class="sil" id="sil"></div>
+  </section>
+
+  <section class="card">
+    <h2>Direction notes</h2>
+    <div class="why" id="why"></div>
+    <div class="swatches" id="sw"></div>
+  </section>
+</div>
+
+<script>
+(()=>{
+const APPS=[
+ {k:"bridge",n:"KinBridge",r:"Hub & app manager"},
+ {k:"bar",n:"KinBar",r:"Taskbar & dock"},
+ {k:"deck",n:"KinDeck",r:"Fences & desktop"},
+ {k:"pulse",n:"KinPulse",r:"Performance"},
+ {k:"studio",n:"KinStudio",r:"Appearance"}
+];
+const SQ="M50 0C88 0 100 12 100 50C100 88 88 100 50 100C12 100 0 88 0 50C0 12 12 0 50 0Z";
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+
+/* ---------- Glyph set used by Signal & Keystone ---------- */
+const G={
+ bridge:(I,C)=>`<g fill="none" stroke="${I}" stroke-linecap="round"><path d="M22 66Q50 14 78 66" stroke-width="7"/><path d="M14 66H86" stroke-width="7"/><path d="M36 61V50M50 61V44.5M64 61V50" stroke-width="4.5"/></g>`,
+ bar:(I,C)=>`<rect x="14" y="35" width="72" height="30" rx="15" fill="none" stroke="${I}" stroke-width="5.5"/><g fill="${I}"><rect x="25.5" y="43" width="14" height="14" rx="4.5"/><rect x="43" y="43" width="14" height="14" rx="4.5"/><rect x="60.5" y="43" width="14" height="14" rx="4.5"/></g>`,
+ deck:(I,C)=>`<path d="M33 35Q33 29 40 29H74Q81 29 81 36V56Q81 62 75 62" fill="none" stroke="${I}" stroke-width="6" stroke-linecap="round"/><rect x="19" y="41" width="50" height="33" rx="8" fill="${I}"/><rect x="26" y="48" width="17" height="4.5" rx="2.25" fill="${C}"/>`,
+ pulse:(I,C)=>`<path d="M14 54H31L39 36L51 72L60 44L66 54H86" fill="none" stroke="${I}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,
+ studio:(I,C)=>`<circle cx="50" cy="51" r="22" fill="none" stroke="${I}" stroke-width="6.5"/><path d="M50 37A14 14 0 0 0 50 65Z" fill="${I}"/>`
+};
+/* ---------- Glyph set used by Continuum (sits on the thread at y=62) ---------- */
+const T={
+ bridge:(I,C)=>`<g fill="none" stroke="${I}" stroke-linecap="round"><path d="M22 62Q50 14 78 62" stroke-width="6"/><path d="M36 58V48.5M50 58V43M64 58V48.5" stroke-width="3.5"/></g>`,
+ bar:(I,C)=>`<path d="M18 62V54Q18 38 34 38H66Q82 38 82 54V62" fill="none" stroke="${I}" stroke-width="6" stroke-linejoin="round"/><g fill="${I}"><rect x="27" y="45" width="12" height="11" rx="3.5"/><rect x="44" y="45" width="12" height="11" rx="3.5"/><rect x="61" y="45" width="12" height="11" rx="3.5"/></g>`,
+ deck:(I,C)=>`<path d="M32 26Q32 20 39 20H71Q78 20 78 27V41Q78 47 72 47" fill="none" stroke="${I}" stroke-width="5.5" stroke-linecap="round"/><rect x="20" y="31" width="46" height="24" rx="7" fill="${I}"/><rect x="27" y="37.5" width="15" height="4" rx="2" fill="${C}"/>`,
+ pulse:(I,C)=>`<path d="M-4 62H32L40 34L52 84L61 50L67 62H104" fill="none" stroke="${I}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`,
+ studio:(I,C)=>`<circle cx="50" cy="36" r="17" fill="none" stroke="${I}" stroke-width="5.5"/><path d="M50 25.5A10.5 10.5 0 0 0 50 46.5Z" fill="${I}"/>`
+};
+
+const DIRS=[
+ {key:"continuum",name:"Continuum",tag:"One thread runs through every app",
+  stage:p=>`linear-gradient(180deg,${mix(p.stops[0],"#000000",.35)},#0b0c0f)`,
+  palettes:[
+   {name:"Tide",stops:["#0F1B3D","#13427A","#0E7487","#2F8F72","#C2934A","#D9654C"]},
+   {name:"Ember",stops:["#1E0B24","#4A1645","#8E2450","#C4463C","#DB7F36","#E0A548"]},
+   {name:"Graphite",stops:["#101114","#1B1D21","#262930","#31353C","#3C4048","#474C55"],thread:"#E6C47F"}
+  ],
+  strip:"Each tile's colour ends exactly where the next one begins, and the thread sits at the same height in every icon. Side by side, the five icons form one continuous gradient and one unbroken line. KinPulse's heartbeat is drawn on the thread itself.",
+  why:[["The idea","Kin apps are connected by a pipe, so the identity is a line. Each icon is a glyph standing on, or drawn into, a single shared thread."],["Why it feels premium","Rich, deep gradients with a soft top light and fine rim. White monoline glyphs keep it calm, in the spirit of Apple's pro app icons."],["Watch for","The colour flow only reads when the icons are side by side. On their own, the thread still works as a recognisable horizon line."]]},
+ {key:"signal",name:"Obsidian Signal",tag:"A shared signal light marks every app",
+  stage:()=>`radial-gradient(800px 380px at 50% 0,#1f2128,#0b0c0f)`,
+  palettes:[
+   {name:"Midnight glass",tile:["#26344D","#121B2D","#080D18"],acc:["#80E6FF","#8CA8FF","#34D399","#FF8A5B","#F472B6"]},
+   {name:"Amber signal",acc:["#FFB547","#FFB547","#FFB547","#FFB547","#FFB547"]},
+   {name:"Spectrum",acc:["#4FD1C5","#6AA8FF","#7EE08F","#FF6B7A","#FFB65C"]},
+   {name:"Ice",acc:["#8FE3FF","#8FE3FF","#8FE3FF","#8FE3FF","#8FE3FF"]}
+  ],
+  strip:"Every tile is the same obsidian glass with a satin white glyph. The family link is the signal light. It sits in the same corner in every app, like the status LED on premium hardware. When KinBridge connects the apps, the light could pulse in the app UI as well.",
+  why:[["The idea","The apps look like one hardware product line: identical black glass, consistent satin glyphs, and a single glowing signal that says 'connected'."],["Why it feels premium","Restrained colour, high contrast and tiny precise light. It stands out on busy taskbars because most icons there are colourful."],["Watch for","All tiles are the same colour, so the glyph does the work of telling apps apart. Spectrum lights add colour coding if needed."]]},
+ {key:"keystone",name:"Keystone",tag:"A champagne keystone locks the family together",
+  stage:()=>`radial-gradient(800px 380px at 50% 0,#22201b,#0b0c0f)`,
+  palettes:[
+   {name:"Jewel",tiles:[["#1E6E6B","#0A2C30"],["#2B4E92","#0F1C43"],["#2F6D48","#11291C"],["#9C3040","#3C0E18"],["#8C5B2C","#38200E"]]},
+   {name:"Stone",tiles:[["#4C5A68","#1D242C"],["#66765F","#28311F"],["#9A6A50","#40261A"],["#8A7254","#3B2D1E"],["#3C3C42","#131316"]]},
+   {name:"Noir & gold",tiles:[["#2F2F33","#0D0D0F"],["#2F2F33","#0D0D0F"],["#2F2F33","#0D0D0F"],["#2F2F33","#0D0D0F"],["#2F2F33","#0D0D0F"]],goldInk:true}
+  ],
+  strip:"A keystone is the stone that holds an arch together, which fits a suite anchored by KinBridge. Every icon carries the same small brushed-champagne keystone at the top centre, so the family reads at a glance, even at 16 px.",
+  why:[["The idea","Each app gets its own deep jewel tone so it is easy to find. The keystone is the shared hallmark, like a maker's stamp on fine goods."],["Why it feels premium","Matte jewel colours, ivory glyphs and a single metallic accent. This is the vocabulary of watches, leather goods and private banking."],["Watch for","The keystone is small, so it needs pixel-hinting at 16 px. Noir & gold is the most luxurious option but the least colour-coded."]]}
+];
+
+let D=0,P=0,ISO=0,SEL=0;
+const FIT={
+ continuum:"Gradient tiles sit closest to Windows 11's colourful Fluent icons, but they use a backplate, which most Windows icons don't. In the tray they become plain glyphs on a line, which matches Windows' monochrome tray style.",
+ signal:"Dark tiles stand apart from Windows' colourful icons and look like one family. On a dark taskbar the rim light keeps them from disappearing, and on a light taskbar they look deliberately dark and bold. In the tray they follow Windows convention: a plain white or black glyph with just the coloured signal dot. <b>Midnight glass</b> uses the navy and accents from your current app themes, so the icons match KinBridge and KinBar.",
+ keystone:"Jewel tiles are easy to find among Windows' colourful icons, and the gold keystone stays visible at taskbar size. In the tray they become plain glyphs with a gold keystone. Noir & gold is the strongest contrast with Windows' style."
+};
+
+function common(s){
+ return `<clipPath id="k${s}"><path d="${SQ}"/></clipPath>
+ <linearGradient id="l${s}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+ <linearGradient id="r${s}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".3" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient>
+ <filter id="d${s}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#000" flood-opacity=".32"/></filter>`;
+}
+const GOLD=s=>`<linearGradient id="g${s}" x1="38" y1="0" x2="62" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#B8893F"/><stop offset=".3" stop-color="#F7E4B0"/><stop offset=".55" stop-color="#D2AC62"/><stop offset=".8" stop-color="#F2DCA2"/><stop offset="1" stop-color="#A9793A"/></linearGradient>
+ <linearGradient id="gv${s}" x1="0" y1="22" x2="0" y2="80" gradientUnits="userSpaceOnUse"><stop stop-color="#F8E7B8"/><stop offset=".5" stop-color="#E0BE78"/><stop offset="1" stop-color="#B98E4A"/></linearGradient>`;
+const KEY="M40 -1H60L56.4 10.2Q55.8 12 54 12H46Q44.2 12 43.6 10.2Z";
+
+/* Returns {defs, fill, glyph, link} for one tile in local 0..100 space */
+function parts(d,p,i,s,bare,mono,keep,small){
+ const a=APPS[i].k, dir=DIRS[d], pal=dir.palettes[p];
+ if(dir.key==="continuum"){
+  const c0=pal.stops[i],c1=pal.stops[i+1],C=mix(c0,c1,.5),I=mono||"#FFFFFF",TH=mono||pal.thread||"#FFFFFF";
+  const thread=`<path d="M-4 62H104" stroke="${TH}" stroke-width="6" stroke-linecap="round"/>`;
+  let glyph=T[a](I,bare?"none":C), link=thread;
+  if(a==="pulse"){glyph=T.pulse(TH,C);link=""}
+  return {defs:`<linearGradient id="f${s}" x1="0" y1="0" x2="100" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="${c0}"/><stop offset="1" stop-color="${c1}"/></linearGradient>`,
+   fill:`url(#f${s})`,glyph,link,isoLink:thread};
+ }
+ if(dir.key==="signal"){
+  const tl=pal.tile||["#2A2C32","#16171B","#0C0C0F"],acc=pal.acc[i],C=tl[1],I=mono||`url(#i${s})`;
+  const node=mono&&!keep?`<circle cx="79" cy="79" r="5.6" fill="${mono}"/>`:(keep||small)?`<circle cx="79" cy="79" r="${keep?9:8}" fill="${acc}"/>`:`<circle cx="79" cy="79" r="13" fill="url(#h${s})"/><circle cx="79" cy="79" r="5.4" fill="${acc}"/><circle cx="77.5" cy="77.4" r="1.7" fill="#fff" opacity=".75"/>`;
+  return {defs:`<linearGradient id="f${s}" x1="10" y1="0" x2="90" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="${tl[0]}"/><stop offset=".55" stop-color="${tl[1]}"/><stop offset="1" stop-color="${tl[2]}"/></linearGradient>
+   <linearGradient id="i${s}" x1="0" y1="26" x2="0" y2="78" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9BDC6"/></linearGradient>
+   <radialGradient id="h${s}" cx="79" cy="79" r="13" gradientUnits="userSpaceOnUse"><stop stop-color="${acc}" stop-opacity=".65"/><stop offset="1" stop-color="${acc}" stop-opacity="0"/></radialGradient>`,
+   fill:`url(#f${s})`,glyph:G[a](I,bare?"none":C),link:node,isoLink:node};
+ }
+ const [l,dk]=pal.tiles[i],C=mix(l,dk,.55),I=mono||(pal.goldInk?`url(#gv${s})`:"#F7F0E1");
+ const key=`<path d="${small||keep?"M37 -1H63L58 15Q57.4 17 55 17H45Q42.6 17 42 15Z":KEY}" fill="${mono&&!keep?mono:`url(#g${s})`}"/>`;
+ return {defs:`<linearGradient id="f${s}" x1="5" y1="0" x2="95" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="${l}"/><stop offset="1" stop-color="${dk}"/></linearGradient>`+GOLD(s),
+  fill:`url(#f${s})`,glyph:G[a](I,bare?"none":C),link:key,isoLink:key};
+}
+
+function tile(d,p,i,s,{bare=false,mono=null,iso=ISO,keep=false,small=false}={}){
+ const q=parts(d,p,i,s,bare,mono,keep,small);
+ const g=iso?`<g opacity="${bare?.18:.14}">${q.glyph}</g>${q.isoLink}`:q.glyph+q.link;
+ if(bare) return `<defs>${q.defs}<clipPath id="k${s}"><rect width="100" height="100"/></clipPath></defs><g clip-path="url(#k${s})">${g}</g>`;
+ return `<defs>${common(s)}${q.defs}</defs>
+ <path d="${SQ}" fill="${q.fill}"/><path d="${SQ}" fill="url(#l${s})"/>
+ <g clip-path="url(#k${s})"><g filter="url(#d${s})">${g}</g></g>
+ <path d="${SQ}" fill="none" stroke="url(#r${s})" stroke-width="1.6" clip-path="url(#k${s})"/>`;
+}
+const svg=(inner,w,h,vw=100,vh=100)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${vw} ${vh}">${inner}</svg>`;
+const uri=x=>"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(x);
+const icon=(i,px,o={},d=D,p=P)=>uri(svg(tile(d,p,i,"a"+i,{small:px<=32,...o}),px,px));
+/* Simplified stand-ins for common Windows 11 / Fluent app icons */
+const WIN={
+ Explorer:`<path d="M4 13a4 4 0 0 1 4-4h11l4 5h17a4 4 0 0 1 4 4v3H4z" fill="#D99A14"/><rect x="4" y="17" width="40" height="24" rx="4" fill="#FFC83D"/><rect x="4" y="17" width="40" height="4" fill="#FFE08A" opacity=".6"/>`,
+ Edge:`<defs><linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#38C6F4"/><stop offset=".6" stop-color="#1B6FD1"/><stop offset="1" stop-color="#0F4C8F"/></linearGradient></defs><circle cx="24" cy="24" r="20" fill="url(#e)"/><path d="M9 31a16 16 0 0 0 28 4" fill="none" stroke="#4FD27E" stroke-width="7" stroke-linecap="round"/><circle cx="27" cy="23" r="7" fill="#0C3F78" opacity=".55"/>`,
+ Store:`<path d="M17 17v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#9AA0A8" stroke-width="3"/><rect x="7" y="16" width="34" height="27" rx="4" fill="#F2F2F2"/><rect x="17" y="22" width="6.5" height="6.5" fill="#F25022"/><rect x="24.5" y="22" width="6.5" height="6.5" fill="#7FBA00"/><rect x="17" y="29.5" width="6.5" height="6.5" fill="#00A4EF"/><rect x="24.5" y="29.5" width="6.5" height="6.5" fill="#FFB900"/>`,
+ Settings:`<circle cx="24" cy="24" r="15" fill="none" stroke="#80868F" stroke-width="8" stroke-dasharray="5.9 5.9"/><circle cx="24" cy="24" r="13" fill="#A2A8B0"/><circle cx="24" cy="24" r="5.5" fill="#2E86DE"/>`,
+ Terminal:`<rect x="5" y="8" width="38" height="32" rx="6" fill="#2C2C2C" stroke="#555" stroke-width="1.5"/><path d="M13 18l7 6-7 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 31h11" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
+ Outlook:`<rect x="16" y="9" width="28" height="30" rx="4" fill="#28A8EA"/><rect x="4" y="14" width="22" height="22" rx="3" fill="#0F6CBD"/><ellipse cx="15" cy="25" rx="5" ry="6" fill="none" stroke="#fff" stroke-width="2.8"/>`,
+ Spotify:`<circle cx="24" cy="24" r="20" fill="#1ED760"/><g fill="none" stroke="#0b0b0b" stroke-linecap="round"><path d="M13 18c8-3 16-2 23 2" stroke-width="3.6"/><path d="M14 25c7-2 13-1 19 2" stroke-width="3"/><path d="M15 31c5-1.5 10-1 14 1.5" stroke-width="2.5"/></g>`,
+ Photos:`<rect x="5" y="8" width="38" height="32" rx="6" fill="#3A7BD5"/><circle cx="33" cy="18" r="4" fill="#FFD45C"/><path d="M5 34l11-12 9 10 5-5 13 11v2a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6z" fill="#7FD0FF"/>`
+};
+const win=(k,px)=>uri(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 48 48">${WIN[k]}</svg>`);
+
+function strip(d,p,iso){
+ const GAP=16,W=5*100+4*GAP;let out="";
+ const dir=DIRS[d],pal=dir.palettes[p];
+ for(let i=0;i<5;i++){
+  out+=`<g transform="translate(${i*(100+GAP)} 0)">${tile(d,p,i,"s"+i,{iso})}</g>`;
+  if(i<4&&dir.key==="continuum"){const x=i*(100+GAP)+100;out+=`<path d="M${x} 62H${x+GAP}" stroke="${pal.thread||"#fff"}" stroke-opacity=".38" stroke-width="3" stroke-dasharray="2 3"/>`}
+ }
+ return uri(svg(out,W*2,200,W,100));
+}
+
+function parent(d,p){
+ const dir=DIRS[d],pal=dir.palettes[p],s="p";
+ let fill,mark,defs="";
+ if(dir.key==="continuum"){
+  defs=`<linearGradient id="f${s}" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">${pal.stops.map((c,k)=>`<stop offset="${k/5}" stop-color="${c}"/>`).join("")}</linearGradient>`;
+  fill=`url(#f${s})`;
+  mark=`<path d="M-4 62H24C38 62 40 34 50 34C60 34 62 62 76 62H104" fill="none" stroke="${pal.thread||"#fff"}" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="34" r="0" />`;
+ }else if(dir.key==="signal"){
+  const acc=pal.acc[0];
+  defs=`<linearGradient id="f${s}" x1="10" y1="0" x2="90" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#2A2C32"/><stop offset=".55" stop-color="#16171B"/><stop offset="1" stop-color="#0C0C0F"/></linearGradient><radialGradient id="h${s}" cx="50" cy="50" r="34" gradientUnits="userSpaceOnUse"><stop stop-color="${acc}" stop-opacity=".5"/><stop offset="1" stop-color="${acc}" stop-opacity="0"/></radialGradient>`;
+  fill=`url(#f${s})`;
+  mark=`<circle cx="50" cy="50" r="34" fill="url(#h${s})"/><circle cx="50" cy="50" r="21" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="5"/><circle cx="50" cy="50" r="9" fill="${acc}"/><circle cx="47" cy="47" r="2.6" fill="#fff" opacity=".8"/>`;
+ }else{
+  const [l,dk]=pal.goldInk||p===2?["#2F2F33","#0D0D0F"]:["#2A2A2E","#0E0E10"];
+  defs=`<linearGradient id="f${s}" x1="5" y1="0" x2="95" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="${l}"/><stop offset="1" stop-color="${dk}"/></linearGradient>`+GOLD(s)+`<linearGradient id="gb${s}" x1="30" y1="0" x2="70" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#B8893F"/><stop offset=".3" stop-color="#F7E4B0"/><stop offset=".55" stop-color="#D2AC62"/><stop offset=".8" stop-color="#F2DCA2"/><stop offset="1" stop-color="#A9793A"/></linearGradient>`;
+  fill=`url(#f${s})`;
+  mark=`<path d="M22 80V60Q22 32 50 32Q78 32 78 60V80" fill="none" stroke="#F7F0E1" stroke-width="8" stroke-linecap="round"/><path d="M37 19H63L57.6 43Q57.1 45 55 45H45Q42.9 45 42.4 43Z" fill="url(#gb${s})" stroke="${mix(l,dk,.35)}" stroke-width="5" paint-order="stroke" stroke-linejoin="round"/>`;
+ }
+ return uri(svg(`<defs>${common(s)}${defs}</defs><path d="${SQ}" fill="${fill}"/><path d="${SQ}" fill="url(#l${s})"/><g clip-path="url(#k${s})"><g filter="url(#d${s})">${mark}</g></g><path d="${SQ}" fill="none" stroke="url(#r${s})" stroke-width="1.6" clip-path="url(#k${s})"/>`,256,256));
+}
+
+const $=id=>document.getElementById(id);
+$("dirs").innerHTML=DIRS.map((d,k)=>`<button class="dir" data-d="${k}"><b>${d.name}</b><i>${d.tag}</i><img alt=""></button>`).join("");
+
+function accentFor(i){
+ const dir=DIRS[D],pal=dir.palettes[P];
+ if(dir.key==="continuum")return pal.thread||mix(pal.stops[i+1],"#ffffff",.35);
+ if(dir.key==="signal")return pal.acc[i];
+ return "#E2C07E";
+}
+
+function draw(){
+ const dir=DIRS[D],pal=dir.palettes[P];
+ document.querySelectorAll("[data-d]").forEach((b,k)=>{b.setAttribute("aria-pressed",k===D);b.querySelector("img").src=strip(k,0,0)});
+ $("pals").innerHTML=dir.palettes.map((p,k)=>`<button data-p="${k}" aria-pressed="${k===P}">${p.name}</button>`).join("");
+ document.querySelectorAll("[data-iso]").forEach((b,k)=>b.setAttribute("aria-pressed",k===ISO));
+ $("stage").style.background=dir.stage(pal);
+ $("hero").innerHTML=APPS.map((a,i)=>`<button class="app" data-a="${i}" aria-pressed="${i===SEL}"><img alt="${a.n}" src="${icon(i,264)}"><b>${a.n}</b><small>${a.r}</small></button>`).join("");
+ $("strip").src=strip(D,P,ISO);
+ $("stripNote").textContent=dir.strip;
+ const a=APPS[SEL],acc=accentFor(SEL);
+ const kinStyle=dir.key==="keystone"?`style="color:#E2C07E"`:"";
+ const dot=dir.key==="signal"?`<span style="color:${acc}">.</span>`:"";
+ const under=dir.key==="continuum"?`<span style="display:block;height:3px;border-radius:2px;margin-top:10px;background:linear-gradient(90deg,${pal.stops.slice(1).map(c=>mix(c,"#ffffff",.25)).join(",")})"></span>`:"";
+ $("lock").innerHTML=`<img alt="" src="${icon(SEL,208,{iso:0})}"><div><div class="word"><strong ${kinStyle}>Kin</strong>${a.n.slice(3)}${dot}</div>${under}<span class="by">A CoreKin app</span></div>`;
+ $("parent").innerHTML=`<img alt="" src="${parent(D,P)}"><div><div class="word"><strong ${kinStyle}>Core</strong>Kin</div><span class="by">Technologies</span></div>`;
+ $("ladder").innerHTML=[16,20,24,32,48,64,128].map(px=>`<figure><img width="${px}" height="${px}" src="${icon(SEL,px,{iso:0})}" alt=""><span>${px}px</span></figure>`).join("");
+ const taskbar=(light)=>{
+  const nb=k=>`<div class="slot" title="${k}"><img width="24" height="24" src="${win(k,24)}" alt="${k}"></div>`;
+  const kin=APPS.map((x,i)=>`<div class="slot ${i<3?"on":""}" title="${x.n}"><img width="24" height="24" src="${icon(i,24,{iso:0})}" alt="${x.n}"></div>`).join("");
+  const start=`<div class="slot"><svg width="20" height="20" viewBox="0 0 20 20"><g fill="${light?"#0067c0":"#4cc2ff"}"><rect width="9" height="9" rx="1"/><rect x="11" width="9" height="9" rx="1"/><rect y="11" width="9" height="9" rx="1"/><rect x="11" y="11" width="9" height="9" rx="1"/></g></svg></div>`;
+  const ink=light?"#1b1b1b":"#ffffff";
+  const sys=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="${ink}" stroke-width="1.3"><path d="M2 6a9 9 0 0 1 12 0M4 8.5a6 6 0 0 1 8 0M6.2 11a3 3 0 0 1 3.6 0"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="${ink}" stroke-width="1.3"><path d="M3 6h2.5L9 3v10L5.5 10H3z"/><path d="M11 5.5a4 4 0 0 1 0 5"/></svg>`;
+  const tray=`<div class="tray">${APPS.map((x,i)=>`<img width="16" height="16" src="${icon(i,16,{bare:true,mono:ink,keep:true,iso:0})}" alt="">`).join("")}<span class="sep"></span>${sys}<span style="margin-left:6px;text-align:right;line-height:1.25">10:14<br>31/12/2026</span></div>`;
+  return `<div class="mid">${start}${nb("Explorer")}${nb("Edge")}${nb("Outlook")}${kin}${nb("Spotify")}${nb("Terminal")}</div>${tray}`;
+ };
+ $("wall1").style.background="linear-gradient(135deg,#1b2a44,#3b2a4a 55%,#6b4a3a)";
+ $("wall2").style.background="linear-gradient(135deg,#cfe0f2,#e9dccf 60%,#f4efe6)";
+ $("task1").innerHTML=taskbar(false);$("task2").innerHTML=taskbar(true);
+ const pinned=[["Edge"],["Explorer"],["Store"],["Settings"],["Photos"],["Outlook"],["Terminal"],["Spotify"],...APPS.map((x,i)=>[x.n,i])];
+ $("start").innerHTML=`<div class="search">Search for apps, settings and documents</div><div class="sh"><b>Pinned</b><span>All &gt;</span></div><div class="grid">${pinned.map(([n,i])=>`<div><img width="34" height="34" src="${i==null?win(n,34):icon(i,34,{iso:0})}" alt=""><span>${n}</span></div>`).join("")}</div>`;
+ const status=["Connected","Running","Running","Running","Ready"];
+ $("appwin").innerHTML=`<aside><div class="brand"><img width="30" height="30" src="${icon(0,30,{iso:0})}" alt=""><b>KinBridge</b></div><nav><span class="on">Home</span><span>Applications</span><span>KinStudio</span><span>Updates</span></nav></aside><main><h3>My applications</h3><div class="cards">${APPS.slice(1).map((x,k)=>{const i=k+1;return `<div class="c"><img width="44" height="44" src="${icon(i,44,{iso:0})}" alt=""><div><b>${x.n}</b><small>${x.r}</small></div><em style="--a:${accentFor(i)}">${status[i]}</em></div>`}).join("")}</div></main>`;
+ $("fitNote").innerHTML=FIT[dir.key];
+ $("sil").innerHTML=`<div style="background:#f1eee7">${APPS.map((x,i)=>`<img src="${icon(i,116,{bare:true,mono:"#1d1d1f",iso:ISO})}" alt="${x.n}">`).join("")}</div><div style="background:#0f1013">${APPS.map((x,i)=>`<img src="${icon(i,116,{bare:true,mono:"#f2f0ea",iso:ISO})}" alt="${x.n}">`).join("")}</div>`;
+ $("why").innerHTML=dir.why.map(([h,p])=>`<div><h3>${h}</h3><p>${p}</p></div>`).join("");
+ let cols=[];
+ if(dir.key==="continuum")cols=pal.stops.map((c,k)=>[k?APPS[k-1].n.slice(3)+" →":"Start",c]);
+ else if(dir.key==="signal")cols=[["Obsidian","#16171B"],["Satin","#B9BDC6"],...APPS.map((x,i)=>[x.n.slice(3)+" light",pal.acc[i]])].filter((c,k,arr)=>arr.findIndex(z=>z[1]===c[1])===k);
+ else cols=[...APPS.map((x,i)=>[x.n.slice(3),pal.tiles[i][0]]),["Champagne","#D2AC62"],["Ivory","#F7F0E1"]].filter((c,k,arr)=>arr.findIndex(z=>z[1]===c[1])===k);
+ $("sw").innerHTML=cols.map(([n,c])=>`<div class="sw"><span style="background:${c}"></span>${n} ${c}</div>`).join("");
+}
+document.body.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.d!=null){D=+b.dataset.d;P=0}
+ if(b.dataset.p!=null)P=+b.dataset.p;
+ if(b.dataset.iso!=null)ISO=+b.dataset.iso;
+ if(b.dataset.a!=null)SEL=+b.dataset.a;
+ draw();
+});
+const h=new URLSearchParams(location.hash.slice(1));
+D=+(h.get("d")||0);P=+(h.get("p")||0);ISO=+(h.get("iso")||0);
+draw();
+})();
+</script>
+</body>
+</html>

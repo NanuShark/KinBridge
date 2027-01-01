@@ -24,7 +24,8 @@ public sealed record BluetoothDeviceInfo(
     bool IsConnected,
     bool IsPaired,
     string Category,
-    bool IsLowEnergy);
+    bool IsLowEnergy,
+    int? BatteryPercent = null);
 
 public sealed record WindowsQuickState
 {
@@ -361,7 +362,21 @@ public static class WindowsQuickControlsService
                     """;
                 tmpFile = Path.Combine(Path.GetTempPath(), $"kinbar-wlan-{Guid.NewGuid():N}.xml");
                 File.WriteAllText(tmpFile, xml, Encoding.UTF8);
-                string addOut = RunNetsh($"wlan add profile filename=\"{tmpFile}\" user=current");
+                try
+                {
+                    var fi = new FileInfo(tmpFile);
+                    var sec = fi.GetAccessControl();
+                    sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+                    var user = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+                    if (user is not null)
+                        sec.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                            user,
+                            System.Security.AccessControl.FileSystemRights.FullControl,
+                            System.Security.AccessControl.AccessControlType.Allow));
+                    fi.SetAccessControl(sec);
+                }
+                catch { }
+                string addOut = RunNetshArgs("wlan", "add", "profile", $"filename={tmpFile}", "user=current");
                 if (addOut.Contains("error", StringComparison.OrdinalIgnoreCase) ||
                     addOut.Contains("invalid", StringComparison.OrdinalIgnoreCase))
                 {
@@ -369,8 +384,7 @@ public static class WindowsQuickControlsService
                 }
             }
 
-            string safeSsid = ssid.Replace("\"", string.Empty);
-            string connOut = RunNetsh($"wlan connect name=\"{safeSsid}\" ssid=\"{safeSsid}\"");
+            string connOut = RunNetshArgs("wlan", "connect", $"name={ssid}", $"ssid={ssid}");
             if (connOut.Contains("completed successfully", StringComparison.OrdinalIgnoreCase))
                 return (true, $"Connecting to {ssid}…");
             if (connOut.Contains("not available", StringComparison.OrdinalIgnoreCase))
@@ -402,6 +416,23 @@ public static class WindowsQuickControlsService
         catch { return false; }
     });
 
+    private static string RunNetshArgs(params string[] arguments)
+    {
+        var psi = new ProcessStartInfo("netsh.exe")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = false,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (string arg in arguments) psi.ArgumentList.Add(arg);
+        using var proc = Process.Start(psi);
+        if (proc is null) return string.Empty;
+        string output = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(3000);
+        return output;
+    }
+
     private static string RunNetsh(string args)
     {
         using var proc = new Process
@@ -409,7 +440,7 @@ public static class WindowsQuickControlsService
             StartInfo = new ProcessStartInfo("netsh.exe", args)
             {
                 RedirectStandardOutput = true,
-                RedirectStandardError = true,
+                RedirectStandardError = false,
                 UseShellExecute = false,
                 CreateNoWindow = true
             }
@@ -421,9 +452,30 @@ public static class WindowsQuickControlsService
         return stdout;
     }
 
+    private const string BluetoothBatteryPropertyKey = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2";
+
+    internal static int? ParseBatteryPercent(object? raw)
+    {
+        if (raw is null) return null;
+        int? parsed = raw switch
+        {
+            byte b => b,
+            sbyte sb => sb,
+            short s => s,
+            ushort us => us,
+            int i => i,
+            uint ui when ui <= 100 => (int)ui,
+            long l when l is >= 0 and <= 100 => (int)l,
+            ulong ul when ul <= 100 => (int)ul,
+            string str when int.TryParse(str, out int n) => n,
+            _ => null
+        };
+        return parsed is >= 0 and <= 100 ? parsed : null;
+    }
+
     public static async Task<List<BluetoothDeviceInfo>> GetBluetoothDevicesAsync(bool includeUnpaired = false)
     {
-        string[] props = ["System.Devices.Aep.IsConnected", "System.Devices.Aep.Category"];
+        string[] props = ["System.Devices.Aep.IsConnected", "System.Devices.Aep.Category", BluetoothBatteryPropertyKey];
         var byName = new Dictionary<string, BluetoothDeviceInfo>(StringComparer.OrdinalIgnoreCase);
 
         static string Classify(DeviceInformation info)
@@ -462,13 +514,29 @@ public static class WindowsQuickControlsService
                 if (string.IsNullOrWhiteSpace(info.Name)) continue;
                 bool connected = info.Properties.TryGetValue("System.Devices.Aep.IsConnected", out object? cObj) &&
                                  cObj is bool b && b;
-                var candidate = new BluetoothDeviceInfo(info.Id, info.Name.Trim(), connected, isPaired, Classify(info), isLe);
-                if (!byName.TryGetValue(candidate.Name, out var existing) ||
-                    (candidate.IsConnected && !existing.IsConnected) ||
-                    (!existing.IsConnected && candidate.IsPaired && !existing.IsPaired) ||
-                    (!existing.IsConnected && existing.IsPaired == candidate.IsPaired && !candidate.IsLowEnergy && existing.IsLowEnergy))
+                int? battery = info.Properties.TryGetValue(BluetoothBatteryPropertyKey, out object? bObj)
+                    ? ParseBatteryPercent(bObj)
+                    : null;
+                var candidate = new BluetoothDeviceInfo(info.Id, info.Name.Trim(), connected, isPaired, Classify(info), isLe, battery);
+                if (!byName.TryGetValue(candidate.Name, out var existing))
                 {
                     byName[candidate.Name] = candidate;
+                }
+                else
+                {
+                    bool replace = (candidate.IsConnected && !existing.IsConnected) ||
+                        (!existing.IsConnected && candidate.IsPaired && !existing.IsPaired) ||
+                        (!existing.IsConnected && existing.IsPaired == candidate.IsPaired && !candidate.IsLowEnergy && existing.IsLowEnergy);
+                    if (replace)
+                    {
+                        byName[candidate.Name] = candidate.BatteryPercent.HasValue
+                            ? candidate
+                            : candidate with { BatteryPercent = existing.BatteryPercent };
+                    }
+                    else if (!existing.BatteryPercent.HasValue && candidate.BatteryPercent.HasValue)
+                    {
+                        byName[candidate.Name] = existing with { BatteryPercent = candidate.BatteryPercent };
+                    }
                 }
             }
         }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -67,7 +68,7 @@ public partial class ClockWidgetView : UserControl
     private void UpdateTime(DateTime now)
     {
         ClockText.Text = now.ToString(_themeManager.CurrentTokens.ShowClockSeconds ? "HH:mm:ss" : "HH:mm");
-        DateText.Text = now.ToString("ddd, MMM d");
+        DateText.Text = HoverCards.ClockDetailCard.FormatCompactDate(DateOnly.FromDateTime(now), CultureInfo.CurrentCulture);
     }
 
     private void OnClockMouseEnter(object sender, MouseEventArgs e) => _hoverEnter(ClockArea);

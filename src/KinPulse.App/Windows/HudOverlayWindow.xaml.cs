@@ -16,20 +16,12 @@ public partial class HudOverlayWindow : Window
     private const long WS_EX_TOOLWINDOW = 0x00000080L;
     private const long WS_EX_NOACTIVATE = 0x08000000L;
 
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-    private const int DWMWA_BORDER_COLOR = 34;
-    private const int DWMWCP_ROUND = 2;
-    private const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
-
-    private const int WCA_ACCENT_POLICY = 19;
-    private const int ACCENT_ENABLE_BLURBEHIND = 3;
-    private const int ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
-
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_FRAMECHANGED = 0x0020;
+    private const uint MONITOR_DEFAULTTOPRIMARY = 1;
+    private const uint MDT_EFFECTIVE_DPI = 0;
     private static readonly IntPtr HWND_TOPMOST = new(-1);
 
     private static readonly SolidColorBrush AmberBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24)));
@@ -38,7 +30,7 @@ public partial class HudOverlayWindow : Window
     private readonly PulseConfig _config;
     private readonly Action _save;
     private IntPtr _hwnd;
-    private uint _currentTint = 0x140A1424u;
+    private IntPtr _targetMonitor;
     private bool _allowClose;
 
     public HudOverlayWindow(PulseConfig config, Action save)
@@ -64,12 +56,13 @@ public partial class HudOverlayWindow : Window
         ApplyWindowStyles();
         ApplyGlassChrome();
         ApplyLayoutAndConfig();
-        PositionAtAnchor(_config.Anchor);
+        PositionAtAnchor(_config.Anchor, _targetMonitor != IntPtr.Zero ? _targetMonitor : null);
     }
 
-    public void ApplyGlassTint(uint tintAbgr)
+    public void EnsureTopmost()
     {
-        _currentTint = tintAbgr;
+        if (_hwnd == IntPtr.Zero) return;
+        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
     public void ApplyWindowStyles()
@@ -111,29 +104,77 @@ public partial class HudOverlayWindow : Window
         PositionAtAnchor(_config.Anchor);
     }
 
-    public void PositionAtAnchor(PulseAnchor anchor)
+    public void PositionAtAnchor(PulseAnchor anchor, IntPtr? targetMonitor = null)
     {
-        double w = ActualWidth > 0 ? ActualWidth : (DesiredSize.Width > 0 ? DesiredSize.Width : 360);
-        double h = ActualHeight > 0 ? ActualHeight : (DesiredSize.Height > 0 ? DesiredSize.Height : 36);
+        if (targetMonitor.HasValue)
+            _targetMonitor = targetMonitor.Value;
+
+        double wDip = ActualWidth > 0 ? ActualWidth : (DesiredSize.Width > 0 ? DesiredSize.Width : 360);
+        double hDip = ActualHeight > 0 ? ActualHeight : (DesiredSize.Height > 0 ? DesiredSize.Height : 36);
+
+        if (anchor == PulseAnchor.Custom)
+        {
+            double vLeft = SystemParameters.VirtualScreenLeft;
+            double vTop = SystemParameters.VirtualScreenTop;
+            double vRight = vLeft + SystemParameters.VirtualScreenWidth;
+            double vBottom = vTop + SystemParameters.VirtualScreenHeight;
+            Left = Math.Clamp(_config.CustomLeft, vLeft, Math.Max(vLeft, vRight - wDip));
+            Top = Math.Clamp(_config.CustomTop, vTop, Math.Max(vTop, vBottom - hDip));
+            return;
+        }
+
+        IntPtr hMon = _targetMonitor;
+        if (hMon == IntPtr.Zero)
+            hMon = MonitorFromPoint(new POINT { X = 0, Y = 0 }, MONITOR_DEFAULTTOPRIMARY);
+
+        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+        {
+            uint dpiX = 96, dpiY = 96;
+            try { _ = GetDpiForMonitor(hMon, MDT_EFFECTIVE_DPI, out dpiX, out dpiY); } catch { }
+            double scaleX = dpiX / 96.0;
+            double scaleY = dpiY / 96.0;
+
+            int wPx = (int)Math.Ceiling(wDip * scaleX);
+            int hPx = (int)Math.Ceiling(hDip * scaleY);
+            int padX = (int)Math.Ceiling(14 * scaleX);
+            int padY = (int)Math.Ceiling(14 * scaleY);
+            RECT area = mi.rcMonitor;
+
+            int x = anchor switch
+            {
+                PulseAnchor.TopLeft or PulseAnchor.BottomLeft => area.Left + padX,
+                PulseAnchor.TopCenter => area.Left + (area.Right - area.Left - wPx) / 2,
+                _ => area.Right - wPx - padX
+            };
+            int y = anchor switch
+            {
+                PulseAnchor.BottomLeft or PulseAnchor.BottomRight => area.Bottom - hPx - padY,
+                _ => area.Top + padY
+            };
+
+            if (_hwnd != IntPtr.Zero)
+            {
+                SetWindowPos(_hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+                return;
+            }
+            Left = x / scaleX;
+            Top = y / scaleY;
+            return;
+        }
+
         var wa = SystemParameters.WorkArea;
         const double pad = 14;
-
         var (left, top) = anchor switch
         {
             PulseAnchor.TopLeft => (wa.Left + pad, wa.Top + pad),
-            PulseAnchor.TopCenter => (wa.Left + (wa.Width - w) / 2, wa.Top + pad),
-            PulseAnchor.TopRight => (wa.Right - w - pad, wa.Top + pad),
-            PulseAnchor.BottomLeft => (wa.Left + pad, wa.Bottom - h - pad),
-            PulseAnchor.BottomRight => (wa.Right - w - pad, wa.Bottom - h - pad),
-            _ => (_config.CustomLeft, _config.CustomTop)
+            PulseAnchor.TopCenter => (wa.Left + (wa.Width - wDip) / 2, wa.Top + pad),
+            PulseAnchor.BottomLeft => (wa.Left + pad, wa.Bottom - hDip - pad),
+            PulseAnchor.BottomRight => (wa.Right - wDip - pad, wa.Bottom - hDip - pad),
+            _ => (wa.Right - wDip - pad, wa.Top + pad)
         };
-
-        double vLeft = SystemParameters.VirtualScreenLeft;
-        double vTop = SystemParameters.VirtualScreenTop;
-        double vRight = vLeft + SystemParameters.VirtualScreenWidth;
-        double vBottom = vTop + SystemParameters.VirtualScreenHeight;
-        Left = Math.Clamp(left, vLeft, Math.Max(vLeft, vRight - w));
-        Top = Math.Clamp(top, vTop, Math.Max(vTop, vBottom - h));
+        Left = left;
+        Top = top;
     }
 
     public void UpdateSample(PulseSample s, TimeSpan sessionElapsed)
@@ -247,34 +288,6 @@ public partial class HudOverlayWindow : Window
         ShellBorder.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceBrush");
     }
 
-    private static bool SetAccent(IntPtr hwnd, uint tintAbgr)
-    {
-        bool sheer = (tintAbgr >> 24) <= 0x18;
-        var accent = new ACCENT_POLICY
-        {
-            AccentState = sheer ? ACCENT_ENABLE_BLURBEHIND : ACCENT_ENABLE_ACRYLICBLURBEHIND,
-            AccentFlags = sheer ? 0 : 2,
-            GradientColor = sheer ? 0 : tintAbgr
-        };
-        int size = Marshal.SizeOf(accent);
-        IntPtr ptr = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.StructureToPtr(accent, ptr, false);
-            var data = new WINDOWCOMPOSITIONATTRIBDATA
-            {
-                Attribute = WCA_ACCENT_POLICY,
-                Data = ptr,
-                SizeOfData = size
-            };
-            return SetWindowCompositionAttribute(hwnd, ref data) != 0;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(ptr);
-        }
-    }
-
     public void ForceClose()
     {
         _allowClose = true;
@@ -295,23 +308,18 @@ public partial class HudOverlayWindow : Window
     private static SolidColorBrush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MARGINS { public int Left, Right, Top, Bottom; }
+    private struct POINT { public int X, Y; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct ACCENT_POLICY
-    {
-        public int AccentState;
-        public int AccentFlags;
-        public uint GradientColor;
-        public int AnimationId;
-    }
+    private struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct WINDOWCOMPOSITIONATTRIBDATA
+    private struct MONITORINFO
     {
-        public int Attribute;
-        public IntPtr Data;
-        public int SizeOfData;
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
     }
 
     private static IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex) =>
@@ -330,12 +338,10 @@ public partial class HudOverlayWindow : Window
     private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref uint attrValue, int attrSize);
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
     [DllImport("user32.dll")]
-    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WINDOWCOMPOSITIONATTRIBDATA data);
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, uint dpiType, out uint dpiX, out uint dpiY);
 }

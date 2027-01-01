@@ -25,6 +25,8 @@ public sealed class PulseTrayService : IDisposable
         Action<int> setReminderMinutes,
         Action resetSession,
         Action syncTheme,
+        Action setupSensors,
+        Action removeSensors,
         Func<bool> getStartWithWindows,
         Action toggleStartWithWindows,
         Action exitApp)
@@ -125,6 +127,16 @@ public sealed class PulseTrayService : IDisposable
         resetRow.Click += (_, _) => resetSession();
         remRow.DropDown.Items.Add(resetRow);
         _menu.Items.Add(remRow);
+
+        var sensorRow = new MenuRow("CPU temp sensor", "\uE9CA");
+        sensorRow.DropDown = BuildSubmenu();
+        var repairSensorRow = new MenuRow("Setup / repair sensor bridge", "\uE90F");
+        repairSensorRow.Click += (_, _) => setupSensors();
+        var removeSensorRow = new MenuRow("Remove sensor task", "\uE74D");
+        removeSensorRow.Click += (_, _) => removeSensors();
+        sensorRow.DropDown.Items.Add(repairSensorRow);
+        sensorRow.DropDown.Items.Add(removeSensorRow);
+        _menu.Items.Add(sensorRow);
 
         Divide();
         Add("Sync theme from KinStudio", "\uE790", syncTheme);

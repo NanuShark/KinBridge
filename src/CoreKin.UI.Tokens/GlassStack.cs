@@ -91,15 +91,16 @@ public sealed class GlassStack : FrameworkElement
         dc.Pop();
     }
 
-    private static readonly Brush BackTint = new SolidColorBrush(Color.FromArgb(22, 133, 175, 211));
-    private static readonly Brush Sheen = new LinearGradientBrush(
+    private static Brush FreezeBrush(Brush b) { if (b.CanFreeze) b.Freeze(); return b; }
+    private static readonly Brush BackTint = FreezeBrush(new SolidColorBrush(Color.FromArgb(22, 133, 175, 211)));
+    private static readonly Brush Sheen = FreezeBrush(new LinearGradientBrush(
         new GradientStopCollection
         {
             new(Color.FromArgb(56, 255, 255, 255), 0),
             new(Color.FromArgb(10, 223, 240, 255), .26),
             new(Color.FromArgb(3, 215, 235, 255), .72),
             new(Color.FromArgb(30, 235, 249, 255), 1)
-        }, new Point(0, 0), new Point(.9, 1));
+        }, new Point(0, 0), new Point(.9, 1)));
 
     private Geometry? Sheet(Rect tab, int depth)
     {

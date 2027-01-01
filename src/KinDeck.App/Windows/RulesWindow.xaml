@@ -8,11 +8,37 @@
         AllowsTransparency="False"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
-        Width="580"
-        Height="476"
+        Width="660"
+        Height="540"
+        MaxHeight="{Binding Height, Source={x:Static SystemParameters.WorkArea}}"
+        MaxWidth="{Binding Width, Source={x:Static SystemParameters.WorkArea}}"
+        FontFamily="{DynamicResource Kin.PrimaryFont}"
+        Icon="/Assets/KinDeck.ico"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}">
+
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Field" CornerRadius="7" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <ScrollViewer x:Name="PART_ContentHost" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource Kin.AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome GlassFrameThickness="-1"
@@ -30,10 +56,10 @@
             ClipToBounds="True">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="42" />
+                <RowDefinition Height="70" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="52" />
+                <RowDefinition Height="60" />
             </Grid.RowDefinitions>
 
             <!-- Draggable Title Bar -->
@@ -42,22 +68,19 @@
                     BorderBrush="{DynamicResource Kin.DividerBrush}"
                     BorderThickness="0,0,0,1"
                     MouseLeftButtonDown="OnTitleBarMouseDown">
-                <Grid Margin="14,0,8,0">
+                <Grid Margin="20,0,14,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Auto-Sort Rules"
-                                   FontFamily="{DynamicResource Kin.PrimaryFont}"
-                                   FontSize="13.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                        <TextBlock Text="Route Desktop &amp; Downloads files automatically"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource Kin.TextMutedBrush}"
-                                   Margin="10,2,0,0"
-                                   VerticalAlignment="Center" />
+                        <Image Source="/Assets/KinDeck.png" Width="38" Height="38"
+                               RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" />
+                        <StackPanel>
+                            <TextBlock Text="Auto-sort rules" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock Text="Sort new files from Desktop or Downloads into fences."
+                                       FontSize="12" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,2,0,0" />
+                        </StackPanel>
                     </StackPanel>
                     <Button Grid.Column="1"
                             Style="{StaticResource KinIconButtonStyle}"
@@ -70,12 +93,12 @@
             </Border>
 
             <!-- Existing Rules List -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="14,10">
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,14">
                 <Grid>
                     <TextBlock x:Name="EmptyRulesHint"
-                               Text="No rules yet. Add a rule below or click Add Starter Presets."
-                               FontSize="11.5"
-                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               Text="No rules yet. Create one below or add starter presets."
+                               FontSize="12"
+                               Foreground="{DynamicResource Kin.TextSecondaryBrush}"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                TextAlignment="Center"
@@ -105,12 +128,12 @@
                                                   Click="OnRuleEnabledToggle" />
 
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}"
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
                                                        FontSize="12"
                                                        FontWeight="SemiBold"
                                                        Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding Summary}"
-                                                       FontSize="10.5"
+                                            <TextBlock Text="{Binding Summary}" ToolTip="{Binding Summary}"
+                                                       FontSize="12"
                                                        Foreground="{DynamicResource Kin.TextSecondaryBrush}"
                                                        TextTrimming="CharacterEllipsis"
                                                        Margin="0,2,0,0" />
@@ -122,7 +145,7 @@
                                                 Tag="{Binding Id}"
                                                 ToolTip="Delete rule"
                                                 Click="OnDeleteRuleClick">
-                                            <TextBlock Text="&#x2715;" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                                            <TextBlock Text="&#x2715;" FontSize="12" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
                                         </Button>
                                     </Grid>
                                 </Border>
@@ -137,10 +160,10 @@
                     Background="{DynamicResource Kin.PillIdleBrush}"
                     BorderBrush="{DynamicResource Kin.DividerBrush}"
                     BorderThickness="0,1,0,1"
-                    Padding="14,10">
+                    Padding="20,14">
                 <StackPanel>
-                    <TextBlock Text="Add Rule"
-                               FontSize="11.5"
+                    <TextBlock Text="New rule"
+                               FontSize="12"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource Kin.TextSecondaryBrush}"
                                Margin="0,0,0,8" />
@@ -155,8 +178,8 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Name" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,0,0,2" />
-                            <TextBox x:Name="RuleNameBox" Padding="7,4" FontSize="11.5"
+                            <TextBlock Text="Name" FontSize="12" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,0,0,2" />
+                            <TextBox x:Name="RuleNameBox" Padding="7,4" FontSize="12"
                                      Background="{DynamicResource Kin.WellFillBrush}"
                                      Foreground="{DynamicResource Kin.TextPrimaryBrush}"
                                      CaretBrush="{DynamicResource Kin.AccentBrush}"
@@ -164,16 +187,22 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Source Folder" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,0,0,2" />
-                            <ComboBox x:Name="SourceCombo" SelectedIndex="0">
+                            <TextBlock Text="Source folder" FontSize="12" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,0,0,2" />
+                            <ComboBox x:Name="SourceCombo" SelectedIndex="0" Height="30">
                                 <ComboBoxItem Content="Desktop" />
                                 <ComboBoxItem Content="Downloads" />
                             </ComboBox>
                         </StackPanel>
 
                         <StackPanel Grid.Column="4">
-                            <TextBlock Text="Target Fence" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,0,0,2" />
-                            <ComboBox x:Name="TargetFenceCombo" DisplayMemberPath="Title" SelectedValuePath="Id" />
+                            <TextBlock Text="Target fence" FontSize="12" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,0,0,2" />
+                            <ComboBox x:Name="TargetFenceCombo" SelectedValuePath="Id" Height="30">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
                     </Grid>
 
@@ -189,8 +218,8 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Extensions (e.g. .png,.jpg,.pdf)" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,0,0,2" />
-                            <TextBox x:Name="ExtensionsBox" Padding="7,4" FontSize="11.5"
+                            <TextBlock Text="Extensions  (.png, .jpg, .pdf)" FontSize="12" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,0,0,2" />
+                            <TextBox x:Name="ExtensionsBox" Padding="7,4" FontSize="12"
                                      Background="{DynamicResource Kin.WellFillBrush}"
                                      Foreground="{DynamicResource Kin.TextPrimaryBrush}"
                                      CaretBrush="{DynamicResource Kin.AccentBrush}"
@@ -198,8 +227,8 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Filename Contains" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" Margin="0,0,0,2" />
-                            <TextBox x:Name="NameContainsBox" Padding="7,4" FontSize="11.5"
+                            <TextBlock Text="Filename contains" FontSize="12" Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="0,0,0,2" />
+                            <TextBox x:Name="NameContainsBox" Padding="7,4" FontSize="12"
                                      Background="{DynamicResource Kin.WellFillBrush}"
                                      Foreground="{DynamicResource Kin.TextPrimaryBrush}"
                                      CaretBrush="{DynamicResource Kin.AccentBrush}"
@@ -209,15 +238,17 @@
                         <CheckBox x:Name="MovePortalCheck"
                                   Grid.Column="4"
                                   Content="Move into portal"
-                                  FontSize="10.5"
+                                  FontSize="12"
                                   VerticalAlignment="Bottom"
                                   Margin="0,0,0,5" />
 
                         <Button Grid.Column="6"
                                 Style="{StaticResource KinPillButtonStyle}"
-                                Content="Add"
+                                Content="Add rule"
+                                Height="30"
+                                Background="{DynamicResource Kin.SurfaceActiveBrush}"
                                 Padding="14,5"
-                                FontSize="11.5"
+                                FontSize="12"
                                 VerticalAlignment="Bottom"
                                 Click="OnAddRuleClick" />
                     </Grid>
@@ -225,7 +256,7 @@
             </Border>
 
             <!-- Footer -->
-            <Grid Grid.Row="3" Margin="14,0">
+            <Grid Grid.Row="3" Margin="20,0" VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -236,9 +267,9 @@
 
                 <Button Grid.Column="0"
                         Style="{StaticResource KinPillButtonStyle}"
-                        Content="Add Starter Presets"
+                        Content="Add starter presets"
                         Padding="12,5"
-                        FontSize="11.5"
+                        FontSize="12"
                         Click="OnAddPresetsClick" />
 
                 <TextBlock x:Name="StatusText"
@@ -251,16 +282,16 @@
 
                 <Button Grid.Column="2"
                         Style="{StaticResource KinPillButtonStyle}"
-                        Content="Run Rules Now"
+                        Content="Run rules now"
                         Padding="12,5"
-                        FontSize="11.5"
+                        FontSize="12"
                         Click="OnRunNowClick" />
 
                 <Button Grid.Column="4"
                         Style="{StaticResource KinPillButtonStyle}"
                         Content="Close"
                         Padding="12,5"
-                        FontSize="11.5"
+                        FontSize="12"
                         Click="OnCloseClick" />
             </Grid>
         </Grid>

@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -24,11 +26,12 @@ internal sealed record SuiteReleaseCheck(
 
 internal static class GitHubUpdates
 {
-    private const string Repo = "NanuShark/KinBridge";
+    private const string Repo = "CoreKin-Technologies/KinBridge";
     private const string Asset = "KinBridge-Setup.exe";
     private const long Limit = 1024L * 1024 * 1024;
     private const long MaxSignatureBytes = 4096;
-    private static readonly Lazy<bool> ManagerAuthenticodeSigned = new(CheckManagerAuthenticodeSigned);
+    private static readonly object TrustLock = new();
+    private static bool? _managerAuthenticodeSigned;
     private static readonly HttpClient Http = new(new HttpClientHandler
     {
         AllowAutoRedirect = false, UseCookies = false
@@ -408,31 +411,31 @@ internal static class GitHubUpdates
         }
     }
 
-    internal static bool IsManagerAuthenticodeSigned() => ManagerAuthenticodeSigned.Value;
+    internal static bool IsManagerAuthenticodeSigned()
+    {
+        lock (TrustLock)
+        {
+            if (_managerAuthenticodeSigned.HasValue) return _managerAuthenticodeSigned.Value;
+            var result = CheckManagerAuthenticodeSigned();
+            if (result.HasValue) _managerAuthenticodeSigned = result.Value;
+            return result ?? false;
+        }
+    }
 
-    private static bool CheckManagerAuthenticodeSigned()
+    private static bool? CheckManagerAuthenticodeSigned()
     {
         try
         {
             string? processPath = Environment.ProcessPath;
             if (string.IsNullOrEmpty(processPath) || !File.Exists(processPath)) return false;
-            var command = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
-                @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false, CreateNoWindow = true };
-            command.Environment["KIN_MANAGER_FILE"] = processPath;
-            foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", """
-                $ErrorActionPreference = 'Stop'
-                $manager = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $env:KIN_MANAGER_FILE
-                if ($manager.Status -ne 'Valid') { exit 1 }
-                $cert = $manager.SignerCertificate
-                if (!$cert -or $cert.Subject -eq $cert.Issuer -or $cert.Subject -like '*LOCAL TEST*') { exit 2 }
-                exit 0
-                """ }) command.ArgumentList.Add(argument);
-            using var check = Process.Start(command);
-            return check != null && check.WaitForExit(30000) && check.ExitCode == 0;
+            if (!VerifyFileAuthenticode(processPath)) return false;
+            using var cert = GetSignerCertificate(processPath);
+            return IsTrustedLeafCertificate(cert);
         }
         catch
         {
-            return false;
+            // Do not permanently cache transient failures.
+            return null;
         }
     }
 
@@ -450,22 +453,108 @@ internal static class GitHubUpdates
     // Never grant trust to test certificates. Certificate rotation requires a manual upgrade.
     internal static void VerifyPublisher(string file)
     {
-        var command = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
-            @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false, CreateNoWindow = true };
-        command.Environment["KIN_MANAGER_FILE"] = Environment.ProcessPath!;
-        command.Environment["KIN_UPDATE_FILE"] = file;
-        foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", """
-            $ErrorActionPreference = 'Stop'
-            $manager = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $env:KIN_MANAGER_FILE
-            $update = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $env:KIN_UPDATE_FILE
-            if ($manager.Status -ne 'Valid' -or $update.Status -ne 'Valid') { exit 1 }
-            $cert = $manager.SignerCertificate
-            if (!$cert -or $cert.Subject -eq $cert.Issuer -or $cert.Subject -like '*LOCAL TEST*') { exit 2 }
-            if ([Convert]::ToBase64String($cert.RawData) -cne [Convert]::ToBase64String($update.SignerCertificate.RawData)) { exit 3 }
-            exit 0
-            """ }) command.ArgumentList.Add(argument);
-        using var check = Process.Start(command) ?? throw new IOException("Windows signature verification unavailable.");
-        if (!check.WaitForExit(60000) || check.ExitCode != 0)
+        string? managerPath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(managerPath) || !File.Exists(managerPath) || !File.Exists(file))
+            throw new InvalidDataException("Update blocked. A trusted signature matching the installed KinBridge is required.");
+
+        if (!VerifyFileAuthenticode(managerPath) || !VerifyFileAuthenticode(file))
+            throw new InvalidDataException("Update blocked. A trusted signature matching the installed KinBridge is required.");
+
+        using var managerCert = GetSignerCertificate(managerPath);
+        using var updateCert = GetSignerCertificate(file);
+        if (!IsTrustedLeafCertificate(managerCert) || !IsTrustedLeafCertificate(updateCert))
+            throw new InvalidDataException("Update blocked. A trusted signature matching the installed KinBridge is required.");
+
+        if (!managerCert!.RawData.AsSpan().SequenceEqual(updateCert!.RawData))
             throw new InvalidDataException("Update blocked. A trusted signature matching the installed KinBridge is required.");
     }
+
+    private static bool IsTrustedLeafCertificate(X509Certificate2? cert) =>
+        cert is not null &&
+        !string.Equals(cert.Subject, cert.Issuer, StringComparison.OrdinalIgnoreCase) &&
+        !cert.Subject.Contains("LOCAL TEST", StringComparison.OrdinalIgnoreCase);
+
+    private static X509Certificate2? GetSignerCertificate(string filePath)
+    {
+        try
+        {
+#pragma warning disable SYSLIB0057
+            using var raw = X509Certificate.CreateFromSignedFile(filePath);
+            return new X509Certificate2(raw);
+#pragma warning restore SYSLIB0057
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool VerifyFileAuthenticode(string filePath)
+    {
+        var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
+        var fileInfo = new WINTRUST_FILE_INFO
+        {
+            cbStruct = (uint)Marshal.SizeOf<WINTRUST_FILE_INFO>(),
+            pcwszFilePath = Marshal.StringToCoTaskMemUni(filePath),
+            hFile = IntPtr.Zero,
+            pgKnownSubject = IntPtr.Zero
+        };
+
+        IntPtr fileInfoPtr = Marshal.AllocCoTaskMem(Marshal.SizeOf<WINTRUST_FILE_INFO>());
+        try
+        {
+            Marshal.StructureToPtr(fileInfo, fileInfoPtr, false);
+            var data = new WINTRUST_DATA
+            {
+                cbStruct = (uint)Marshal.SizeOf<WINTRUST_DATA>(),
+                dwUIChoice = 2, // WTD_UI_NONE
+                fdwRevocationChecks = 0, // WTD_REVOKE_NONE
+                dwUnionChoice = 1, // WTD_CHOICE_FILE
+                pFile = fileInfoPtr,
+                dwStateAction = 1, // WTD_STATEACTION_VERIFY
+                dwProvFlags = 0x00000040 | 0x00000800 // WTD_SAFER_FLAG | WTD_CACHE_ONLY_URL_RETRIEVAL
+            };
+
+            uint status = WinVerifyTrust(new IntPtr(-1), ref action, ref data);
+            data.dwStateAction = 2; // WTD_STATEACTION_CLOSE
+            _ = WinVerifyTrust(new IntPtr(-1), ref action, ref data);
+            return status == 0;
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(fileInfoPtr);
+            if (fileInfo.pcwszFilePath != IntPtr.Zero)
+                Marshal.FreeCoTaskMem(fileInfo.pcwszFilePath);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WINTRUST_FILE_INFO
+    {
+        public uint cbStruct;
+        public IntPtr pcwszFilePath;
+        public IntPtr hFile;
+        public IntPtr pgKnownSubject;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINTRUST_DATA
+    {
+        public uint cbStruct;
+        public IntPtr pPolicyCallbackData;
+        public IntPtr pSIPClientData;
+        public uint dwUIChoice;
+        public uint fdwRevocationChecks;
+        public uint dwUnionChoice;
+        public IntPtr pFile;
+        public uint dwStateAction;
+        public IntPtr hWVTStateData;
+        public IntPtr pwszURLReference;
+        public uint dwProvFlags;
+        public uint dwUIContext;
+        public IntPtr pSignatureSettings;
+    }
+
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern uint WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] ref Guid pgActionID, ref WINTRUST_DATA pWVTData);
 }

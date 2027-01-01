@@ -277,7 +277,8 @@ public sealed class SmtcMediaService : IDisposable
         }
         catch
         {
-            Publish(MediaState.Empty);
+            if (!_disposed && Volatile.Read(ref _refreshGen) == gen)
+                Publish(MediaState.Empty);
         }
     }
 
@@ -287,7 +288,7 @@ public sealed class SmtcMediaService : IDisposable
         {
             using IRandomAccessStreamWithContentType stream = await reference.OpenReadAsync();
             using Stream netStream = stream.AsStreamForRead();
-            var ms = new MemoryStream();
+            using var ms = new MemoryStream();
             await netStream.CopyToAsync(ms);
             ms.Position = 0;
 

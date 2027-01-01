@@ -35,11 +35,6 @@ public sealed class NetworkView : Button
         Padding = new Thickness(5, 0, 5, 0);
         Height = 38;
 
-        var badgeFill = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
-        badgeFill.Freeze();
-        var badgeBorder = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
-        badgeBorder.Freeze();
-
         var connGlyph = new TextBlock
         {
             Text = "\uE839",
@@ -55,13 +50,13 @@ public sealed class NetworkView : Button
             Width = 24,
             Height = 24,
             CornerRadius = new CornerRadius(7),
-            Background = badgeFill,
-            BorderBrush = badgeBorder,
             BorderThickness = new Thickness(1),
             Margin = new Thickness(0, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Child = connGlyph
         };
+        iconBadge.SetResourceReference(Border.BackgroundProperty, "Kin.WellFillBrush");
+        iconBadge.SetResourceReference(Border.BorderBrushProperty, "Kin.SubtleBorderBrush");
 
         var downArrow = new TextBlock
         {
@@ -189,7 +184,7 @@ public sealed class NetworkView : Button
         }
         var title = Label("Network", 13.5);
         title.FontWeight = FontWeights.SemiBold;
-        var details = Label("", 10, "Kin.TextSecondaryBrush");
+        var details = Label("Waiting for network data…", 10, "Kin.TextSecondaryBrush");
         details.Margin = new Thickness(0, 2, 0, 5);
         details.TextWrapping = TextWrapping.Wrap;
         headerRow.Children.Add(title);
@@ -201,20 +196,32 @@ public sealed class NetworkView : Button
             var caption = Label(name, 10.5, brush);
             var line = new Polyline { Height = 28, Width = 244, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round };
             line.SetResourceReference(Shape.StrokeProperty, brush);
-            panel.Children.Add(caption);
-            panel.Children.Add(new Border
+            var graphBox = new Border
             {
                 Child = line,
                 Margin = new Thickness(0, 3, 0, 6),
                 CornerRadius = new CornerRadius(5),
-                Background = new SolidColorBrush(Color.FromArgb(16, 255, 255, 255))
-            });
+                BorderThickness = new Thickness(1)
+            };
+            graphBox.SetResourceReference(Border.BackgroundProperty, "Kin.WellFillBrush");
+            graphBox.SetResourceReference(Border.BorderBrushProperty, "Kin.SubtleBorderBrush");
+            panel.Children.Add(caption);
+            panel.Children.Add(graphBox);
             graphs.Add((caption, line, metric, name));
         }
         Graph("Download", "Kin.AccentBrush", s => s.NetDownloadKBps);
         Graph("Upload", "Kin.StatusGoodBrush", s => s.NetUploadKBps);
+        var sessionText = Label(
+            $"Session  ↓ {SystemStatusService.FormatDataVolume(status.SessionBytesReceived)}  ·  ↑ {SystemStatusService.FormatDataVolume(status.SessionBytesSent)}",
+            9.5, "Kin.TextMutedBrush");
+        sessionText.Margin = new Thickness(1, 0, 0, controls ? 6 : 0);
+        sessionText.SetResourceReference(TextBlock.FontFamilyProperty, "Kin.ReadoutFont");
+        System.Windows.Documents.Typography.SetNumeralAlignment(sessionText, FontNumeralAlignment.Tabular);
+        panel.Children.Add(sessionText);
         void Render(object? sender, SystemTelemetrySnapshot s)
         {
+            sessionText.Text =
+                $"Session  ↓ {SystemStatusService.FormatDataVolume(status.SessionBytesReceived)}  ·  ↑ {SystemStatusService.FormatDataVolume(status.SessionBytesSent)}";
             foreach (var graph in graphs)
             {
                 var values = status.History.Select(graph.Value).ToArray();

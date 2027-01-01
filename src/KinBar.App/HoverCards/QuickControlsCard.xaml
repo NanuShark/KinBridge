@@ -303,26 +303,32 @@
                 </Button>
             </UniformGrid>
 
-            <!-- Sleek Custom Pill Volume Slider -->
+            <!-- Sleek Custom Pill Volume Slider + Output Device Selector -->
             <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,8" Margin="0,0,0,12">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="42" />
-                    </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="42" />
+                        </Grid.ColumnDefinitions>
 
-                    <Button x:Name="MuteBtn" Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" Padding="5" Click="OnMuteClick" ToolTip="Toggle Mute">
-                        <Path x:Name="VolumeGlyph"
-                              Data="M3,9H7L12,4V20L7,15H3V9M16.5,12A4.5,4.5 0 0,0 14,7.97V16.02A4.5,4.5 0 0,0 16.5,12M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.85 14,18.71V20.77C18.01,19.86 21,16.28 21,12C21,7.72 18.01,4.14 14,3.23Z"
-                              Fill="{DynamicResource Kin.AccentBrush}" Stretch="Uniform" Width="15" Height="15" />
-                    </Button>
+                        <Button x:Name="MuteBtn" Style="{StaticResource KinIconButtonStyle}" Width="28" Height="28" Padding="5" Click="OnMuteClick" ToolTip="Toggle Mute">
+                            <Path x:Name="VolumeGlyph"
+                                  Data="M3,9H7L12,4V20L7,15H3V9M16.5,12A4.5,4.5 0 0,0 14,7.97V16.02A4.5,4.5 0 0,0 16.5,12M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.85 14,18.71V20.77C18.01,19.86 21,16.28 21,12C21,7.72 18.01,4.14 14,3.23Z"
+                                  Fill="{DynamicResource Kin.AccentBrush}" Stretch="Uniform" Width="15" Height="15" />
+                        </Button>
 
-                    <Slider Grid.Column="1" x:Name="VolumeSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center"
-                            IsMoveToPointEnabled="True" ValueChanged="OnVolumeSliderChanged" Height="22" />
+                        <Slider Grid.Column="1" x:Name="VolumeSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center"
+                                IsMoveToPointEnabled="True" ValueChanged="OnVolumeSliderChanged" Height="22" />
 
-                    <TextBlock Grid.Column="2" x:Name="VolumePercentText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                </Grid>
+                        <TextBlock Grid.Column="2" x:Name="VolumePercentText" Text="—" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                    <DockPanel x:Name="OutputDeviceRow" Visibility="Collapsed" Margin="4,7,0,0">
+                        <TextBlock Text="Output" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="OutputDeviceCombo" FontSize="10.5" SelectionChanged="OnOutputDeviceChanged" AutomationProperties.Name="Audio output device" />
+                    </DockPanel>
+                </StackPanel>
             </Border>
 
             <!-- Laptop-only Screen Brightness Slider -->

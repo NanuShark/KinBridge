@@ -1,13 +1,13 @@
 <Window x:Class="KinBar.App.Windows.SetupWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="KinBar Setup" Width="880" Height="610"
- WindowStartupLocation="CenterScreen" Background="#071832" Foreground="White" FontFamily="Segoe UI">
+ WindowStartupLocation="CenterScreen" Background="#141518" Foreground="White" FontFamily="Segoe UI Variable Text, Segoe UI">
  <Window.Resources>
   <Style TargetType="TextBlock">
    <Setter Property="TextAlignment" Value="Center"/>
   </Style>
   <Style TargetType="ButtonBase">
-   <Setter Property="Background" Value="#AA123357"/>
-   <Setter Property="BorderBrush" Value="#749BDCFF"/>
+   <Setter Property="Background" Value="#24292E"/>
+   <Setter Property="BorderBrush" Value="#32FFFFFF"/>
    <Setter Property="Foreground" Value="White"/>
    <Setter Property="FontSize" Value="16"/>
    <Setter Property="Margin" Value="5"/>
@@ -17,11 +17,11 @@
     <Setter.Value>
      <ControlTemplate TargetType="ButtonBase">
       <Border x:Name="Tile" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-       BorderThickness="1.5" CornerRadius="19" Padding="{TemplateBinding Padding}">
-       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       BorderThickness="1.5" CornerRadius="12" Padding="{TemplateBinding Padding}">
+       <ContentPresenter x:Name="Label" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
       <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#1466AC"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#394A52"/><Setter TargetName="Label" Property="TextElement.Foreground" Value="White"/></Trigger>
        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="White"/></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
@@ -32,8 +32,7 @@
   <Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type ButtonBase}}">
    <Style.Triggers>
     <Trigger Property="IsChecked" Value="True">
-     <Setter Property="Background" Value="#155892"/><Setter Property="BorderBrush" Value="#62F4FF"/>
-     <Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#008FFF" ShadowDepth="0" BlurRadius="15"/></Setter.Value></Setter>
+     <Setter Property="Background" Value="#2D4045"/><Setter Property="BorderBrush" Value="#9EC5CE"/>
     </Trigger>
    </Style.Triggers>
   </Style>
@@ -42,8 +41,7 @@
    <Setter Property="Padding" Value="12,6"/>
    <Style.Triggers>
     <Trigger Property="IsChecked" Value="True">
-     <Setter Property="Background" Value="#155892"/><Setter Property="BorderBrush" Value="#62F4FF"/>
-     <Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#008FFF" ShadowDepth="0" BlurRadius="12"/></Setter.Value></Setter>
+     <Setter Property="Background" Value="#2D4045"/><Setter Property="BorderBrush" Value="#9EC5CE"/>
     </Trigger>
    </Style.Triggers>
   </Style>
@@ -51,31 +49,33 @@
  <Grid>
   <Grid.Background><ImageBrush ImageSource="/KinBar.App;component/Assets/Dusk.png" Stretch="UniformToFill"/></Grid.Background>
   <Viewbox Margin="12">
-   <Border Width="760" Height="512" CornerRadius="26" BorderThickness="1" BorderBrush="#93B9E5FF" Background="#99041832">
+   <Border Width="760" Height="540" CornerRadius="26" BorderThickness="1" BorderBrush="#3FFFFFFF" Background="#E6121519">
     <Grid Margin="32,18">
+     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+     </Grid.RowDefinitions>
      <StackPanel x:Name="Welcome" VerticalAlignment="Top">
-      <Path Margin="0,15,0,0" Data="M0 54 L28 0 H52 L24 54 Z M40 26 L75 0 H101 L67 26 L91 54 H65 Z" HorizontalAlignment="Center">
-       <Path.Fill><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#C5FFFF"/><GradientStop Color="#00C0FF" Offset="1"/></LinearGradientBrush></Path.Fill>
-      </Path>
-      <TextBlock Text="KinBar" FontSize="54" FontWeight="Bold"/>
-      <TextBlock Text="Your desktop. Your flow." FontSize="25" FontStyle="Italic" FontWeight="SemiBold"/>
-      <TextBlock Text="A beautifully crafted Windows experience, built around you." Margin="0,16" FontSize="17"/>
+      <Image Source="/KinBar.App;component/Assets/KinBar.png" Width="88" Height="88" Margin="0,20,0,12"
+             RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="KinBar" />
+      <TextBlock Text="KinBar" FontSize="44" FontWeight="SemiBold"/>
+      <TextBlock Text="Choose a taskbar layout, a glass finish and the widgets you use." Margin="0,10" Foreground="#CED6D9" FontSize="17"/>
      </StackPanel>
-     <StackPanel x:Name="Actions" VerticalAlignment="Bottom" HorizontalAlignment="Center">
-      <Button Content="Let’s make it yours  →" Width="248" Click="Choose" Background="#1164A9" BorderBrush="#80FBFF" IsDefault="True">
-       <Button.Effect><DropShadowEffect Color="#009AFF" BlurRadius="17" ShadowDepth="0"/></Button.Effect>
-      </Button>
+     <StackPanel x:Name="Actions" Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Center">
+      <Button Content="Set up KinBar  →" Width="220" Click="Choose" Foreground="#12181B" FontWeight="SemiBold"
+              Background="#ACD2D9" BorderBrush="#BBE1EA" IsDefault="True"/>
       <Button Content="Run portable with defaults" x:Name="Portable" Click="Skip" Background="Transparent" BorderBrush="Transparent" FontSize="14"/>
      </StackPanel>
      <StackPanel x:Name="Choices" Visibility="Collapsed">
-      <TextBlock Text="Choose Your Setup" FontSize="28" FontWeight="SemiBold"/>
-      <TextBlock Text="You can change these settings anytime in Control Center." FontSize="15" Margin="0,5,0,10"/>
+      <TextBlock Text="Choose your layout" FontSize="28" FontWeight="SemiBold"/>
+      <TextBlock Text="You can change these choices later in KinBar settings." FontSize="15" Margin="0,5,0,10"/>
       <UniformGrid Columns="3" Height="119">
-       <RadioButton x:Name="Unified" IsChecked="false"><StackPanel><TextBlock Text="━━━━━━" Foreground="#77EEFF"/><TextBlock Text="Unified" FontWeight="SemiBold" Margin="0,5"/><TextBlock Text="One continuous bar" FontSize="13"/></StackPanel></RadioButton>
-       <RadioButton x:Name="Floating" IsChecked="false"><StackPanel><TextBlock Text="━   ━   ━" Foreground="#77EEFF"/><TextBlock Text="Floating" FontWeight="SemiBold" Margin="0,5"/><TextBlock Text="Move islands freely" FontSize="13"/></StackPanel></RadioButton>
-       <RadioButton x:Name="Fusion" IsChecked="true"><StackPanel><TextBlock Text="━━ ━ ━━" Foreground="#77EEFF"/><TextBlock Text="Fusion" FontWeight="SemiBold" Margin="0,5"/><TextBlock Text="Recommended · linked islands" FontSize="13"/></StackPanel></RadioButton>
+       <RadioButton x:Name="Unified" IsChecked="false"><StackPanel><TextBlock Text="━━━━━━" Foreground="#B7D9DE"/><TextBlock Text="Unified" FontWeight="SemiBold" Margin="0,5"/><TextBlock Text="One continuous bar" FontSize="13"/></StackPanel></RadioButton>
+       <RadioButton x:Name="Floating" IsChecked="false"><StackPanel><TextBlock Text="━   ━   ━" Foreground="#B7D9DE"/><TextBlock Text="Floating" FontWeight="SemiBold" Margin="0,5"/><TextBlock Text="Move islands freely" FontSize="13"/></StackPanel></RadioButton>
+       <RadioButton x:Name="Fusion" IsChecked="true"><StackPanel><TextBlock Text="━━ ━ ━━" Foreground="#B7D9DE"/><TextBlock Text="Fusion" FontWeight="SemiBold" Margin="0,5"/><TextBlock Text="Linked islands" FontSize="13"/></StackPanel></RadioButton>
       </UniformGrid>
-      <TextBlock Text="Select a Theme" TextAlignment="Left" Margin="6,9" FontWeight="SemiBold" FontSize="16"/>
+      <TextBlock Text="Glass finish" TextAlignment="Left" Margin="6,9" FontWeight="SemiBold" FontSize="16"/>
       <UniformGrid Columns="4" Height="80">
        <RadioButton x:Name="Glass" IsChecked="true" Tag="#2185FF" Checked="Tint"><StackPanel><Path Data="M0 4 Q45 33 120 1 Q52 41 0 4" Fill="#2185FF"/><TextBlock Text="Premium Glass" FontSize="14"/></StackPanel></RadioButton>
        <RadioButton x:Name="Frost" IsChecked="false" Tag="#65DBFF" Checked="Tint"><StackPanel><Path Data="M0 4 Q45 33 120 1 Q52 41 0 4" Fill="#65DBFF"/><TextBlock Text="Frost Blue" FontSize="14"/></StackPanel></RadioButton>
@@ -83,47 +83,52 @@
        <RadioButton x:Name="Violet" IsChecked="false" Tag="#B665FF" Checked="Tint"><StackPanel><Path Data="M0 4 Q45 33 120 1 Q52 41 0 4" Fill="#B665FF"/><TextBlock Text="Neon Violet" FontSize="14"/></StackPanel></RadioButton>
       </UniformGrid>
       <DockPanel Margin="6,8,6,0">
-       <TextBlock Text="Optional Widgets" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13.5" Margin="0,0,12,0"/>
+       <TextBlock Text="Optional widgets" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13.5" Margin="0,0,12,0"/>
        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <CheckBox x:Name="OptWeatherCheck" Content="Weather pill" IsChecked="False"/>
         <CheckBox x:Name="OptAiCheck" Content="AI Monitor" IsChecked="False"/>
        </StackPanel>
       </DockPanel>
-      <Grid Margin="0,56,0,0">
+     </StackPanel>
+     <StackPanel Grid.Row="2" Visibility="{Binding Visibility, ElementName=Choices}">
+      <Grid>
        <Button Content="←  Back" HorizontalAlignment="Left" Click="Back"/>
-       <Button Content="Temporary test" HorizontalAlignment="Center" Click="TrySetup" BorderBrush="#80FBFF"/>
-       <Button x:Name="Install" Content="Complete install  →" HorizontalAlignment="Right" Click="ContinueSetup" Background="#1164A9"/>
+       <Button Content="Temporary test" HorizontalAlignment="Center" Click="TrySetup" BorderBrush="#9EC5CE"/>
+       <Button x:Name="Install" Content="Complete install  →" HorizontalAlignment="Right" Click="ContinueSetup" Background="#ACD2D9" Foreground="#12181B" FontWeight="SemiBold"/>
       </Grid>
       <TextBlock x:Name="Hint" FontSize="13" Foreground="#D0EEFF" Text="Test without saving, or install for your account with a Start menu shortcut."/>
      </StackPanel>
-     <TextBlock x:Name="Status" Visibility="Collapsed" VerticalAlignment="Top" Margin="0,142,0,0" FontSize="28" FontWeight="SemiBold"/>
-     <StackPanel x:Name="Rail" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,273,0,0">
-      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#ADF6FF" BorderThickness="1" Margin="3">
-       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#6DBFFA"/><GradientStop Color="#163D6D" Offset=".36"/><GradientStop Color="#082A54" Offset=".75"/><GradientStop Color="#348BE0" Offset="1"/></LinearGradientBrush></Border.Background>
-       <Border.Effect><DropShadowEffect Color="#00A5FF" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
+     <TextBlock x:Name="Status" Visibility="Collapsed" Grid.Row="1" VerticalAlignment="Center" Margin="0,0,0,155" FontSize="28" FontWeight="SemiBold"/>
+     <StackPanel x:Name="Rail" Orientation="Horizontal" HorizontalAlignment="Center" Grid.Row="1" VerticalAlignment="Center">
+      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#54D1E8EE" BorderThickness="1" Margin="3">
+       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#46555B"/><GradientStop Color="#293238" Offset=".36"/><GradientStop Color="#1B2228" Offset=".75"/><GradientStop Color="#364146" Offset="1"/></LinearGradientBrush></Border.Background>
+       <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Path Fill="#A4F6FF" Data="M0 0H9V9H0Z M11 0H20V9H11Z M0 11H9V20H0Z M11 11H20V20H11Z"/>
+        <Path Fill="#C2DBDE" Data="M0 0H9V9H0Z M11 0H20V9H11Z M0 11H9V20H0Z M11 11H20V20H11Z"/>
         <Path Margin="18,0,4,0" Stroke="White" StrokeThickness="1.6" Data="M15 8 A7 7 0 1 1 1 8 A7 7 0 1 1 15 8 M13 13 L20 20"/>
        </StackPanel>
       </Border>
-      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#ADF6FF" BorderThickness="1" Margin="3">
-       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#6DBFFA"/><GradientStop Color="#163D6D" Offset=".36"/><GradientStop Color="#082A54" Offset=".75"/><GradientStop Color="#348BE0" Offset="1"/></LinearGradientBrush></Border.Background>
-       <Border.Effect><DropShadowEffect Color="#00A5FF" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
-       <TextBlock FontSize="19" VerticalAlignment="Center" Text="📁   🌐   ✉"/>
+      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#54D1E8EE" BorderThickness="1" Margin="3">
+       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#46555B"/><GradientStop Color="#293238" Offset=".36"/><GradientStop Color="#1B2228" Offset=".75"/><GradientStop Color="#364146" Offset="1"/></LinearGradientBrush></Border.Background>
+       <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
+       <TextBlock FontSize="19" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;   &#xE774;   &#xE715;"/>
       </Border>
-      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#ADF6FF" BorderThickness="1" Margin="3">
-       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#6DBFFA"/><GradientStop Color="#163D6D" Offset=".36"/><GradientStop Color="#082A54" Offset=".75"/><GradientStop Color="#348BE0" Offset="1"/></LinearGradientBrush></Border.Background>
-       <Border.Effect><DropShadowEffect Color="#00A5FF" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
-       <TextBlock FontSize="19" VerticalAlignment="Center" x:Name="Wave" Text="◉    ılıı┃ıılı┃ılı    Ⅱ" Foreground="#ACF7FF"/>
+      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#54D1E8EE" BorderThickness="1" Margin="3">
+       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#46555B"/><GradientStop Color="#293238" Offset=".36"/><GradientStop Color="#1B2228" Offset=".75"/><GradientStop Color="#364146" Offset="1"/></LinearGradientBrush></Border.Background>
+       <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Image Source="/KinBar.App;component/Assets/KinBar.png" Width="28" Height="28" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <TextBlock FontSize="19" VerticalAlignment="Center" x:Name="Wave" Text="ılıı┃ıılı┃ılı    Ⅱ" Foreground="#B3D5DE"/>
+      </StackPanel>
       </Border>
-      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#ADF6FF" BorderThickness="1" Margin="3">
-       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#6DBFFA"/><GradientStop Color="#163D6D" Offset=".36"/><GradientStop Color="#082A54" Offset=".75"/><GradientStop Color="#348BE0" Offset="1"/></LinearGradientBrush></Border.Background>
-       <Border.Effect><DropShadowEffect Color="#00A5FF" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
+      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#54D1E8EE" BorderThickness="1" Margin="3">
+       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#46555B"/><GradientStop Color="#293238" Offset=".36"/><GradientStop Color="#1B2228" Offset=".75"/><GradientStop Color="#364146" Offset="1"/></LinearGradientBrush></Border.Background>
+       <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
        <TextBlock VerticalAlignment="Center" Text="CPU  12%    RAM  46%" FontSize="14"/>
       </Border>
-      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#ADF6FF" BorderThickness="1" Margin="3">
-       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#6DBFFA"/><GradientStop Color="#163D6D" Offset=".36"/><GradientStop Color="#082A54" Offset=".75"/><GradientStop Color="#348BE0" Offset="1"/></LinearGradientBrush></Border.Background>
-       <Border.Effect><DropShadowEffect Color="#00A5FF" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
+      <Border Padding="11,0" Height="50" CornerRadius="23" BorderBrush="#54D1E8EE" BorderThickness="1" Margin="3">
+       <Border.Background><LinearGradientBrush EndPoint="0,1"><GradientStop Color="#46555B"/><GradientStop Color="#293238" Offset=".36"/><GradientStop Color="#1B2228" Offset=".75"/><GradientStop Color="#364146" Offset="1"/></LinearGradientBrush></Border.Background>
+       <Border.Effect><DropShadowEffect Color="#000000" BlurRadius="13" ShadowDepth="3"/></Border.Effect>
        <TextBlock VerticalAlignment="Center" Text="10:24   ♢" FontSize="16"/>
       </Border>
      </StackPanel>

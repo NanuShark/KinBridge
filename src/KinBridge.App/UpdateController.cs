@@ -19,7 +19,7 @@ internal sealed partial class Manager
     private readonly CancellationTokenSource lifetime = new();
     private ReleaseAsset? offer;
     private readonly Dictionary<string, AppReleaseStatus> appOffers = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (int Ms, bool Ok)> peerPings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (int Pid, int Ms, bool Ok)> peerPings = new(StringComparer.OrdinalIgnoreCase);
     private string? lastPipeError;
     private string lastPing = "Not pinged";
     private string? resumeApp;
@@ -36,6 +36,13 @@ internal sealed partial class Manager
     private static bool InstalledManager => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory).Equals(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinBridge"),
         StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+
+    internal static bool ShouldCheckAtStartup(bool enabled, bool installed, string[] args) =>
+        enabled && !(installed && (args.Contains("--update-all") ||
+            Packages.Names.Any(name => args.Contains("--update-" + name))));
+
+    internal static string RestartArguments(string? resume) =>
+        $"/SILENT /NORESTART /SUPPRESSMSGBOXES /REOPEN={resume ?? "KinBridge"}";
 
     private void LoadOptions()
     {
@@ -139,7 +146,7 @@ internal sealed partial class Manager
 
     private async Task CheckOnlineAsync(bool download = false, string? onlyApp = null)
     {
-        if (checking || (onlyApp == null && download && staged != null) || lifetime.IsCancellationRequested) return;
+        if (checking || (onlyApp == null && staged != null) || lifetime.IsCancellationRequested) return;
         checking = true;
         updateStatus = onlyApp != null ? $"Checking {onlyApp} updates…" : "Checking for updates…";
         Push(true);
@@ -165,11 +172,6 @@ internal sealed partial class Manager
             if (staged == null) offer = suite.Manager;
             lastCheck = DateTime.Now.ToShortTimeString();
 
-            if (staged != null && onlyApp == null)
-            {
-                updateStatus = "KinBridge update ready to install.";
-                return;
-            }
             if (onlyApp != null)
             {
                 if (suite.Apps.TryGetValue(onlyApp, out var appStatus))
@@ -200,18 +202,25 @@ internal sealed partial class Manager
 
             if (offer == null && installAutomatically && !lifetime.IsCancellationRequested)
             {
-                var peers = node.DiscoverPeers();
                 foreach (var (name, status) in suite.Apps)
                 {
                     if (!status.IsUpdateAvailable || status.Asset == null) continue;
-                    if (peers.Any(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
-                    var bundled = packages.PackageVersion(name);
-                    if (bundled != null && status.LatestVersion != null && bundled >= status.LatestVersion && packages.CanAutoUpdate(name))
+                    var livePeers = node.DiscoverPeers();
+                    if (livePeers.Any(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
+                    try
                     {
-                        await Task.Run(() => packages.UpdateManaged(name));
-                        continue;
+                        var bundled = packages.PackageVersion(name);
+                        if (bundled != null && status.LatestVersion != null && bundled >= status.LatestVersion && packages.CanAutoUpdate(name))
+                        {
+                            await Task.Run(() => packages.UpdateManaged(name));
+                            continue;
+                        }
+                        await DownloadAndInstallAppCoreAsync(name, status, skipIfRunning: true);
                     }
-                    await DownloadAndInstallAppCoreAsync(name, status);
+                    catch
+                    {
+                        // Isolate individual app auto-update failures so other apps still update.
+                    }
                 }
             }
 
@@ -253,7 +262,7 @@ internal sealed partial class Manager
         }
     }
 
-    private async Task<string> DownloadAndInstallAppCoreAsync(string name, AppReleaseStatus status)
+    private async Task<string> DownloadAndInstallAppCoreAsync(string name, AppReleaseStatus status, bool skipIfRunning = false)
     {
         if (status.Asset == null)
             throw new IOException($"No verified online update is available for {name}.");
@@ -273,6 +282,8 @@ internal sealed partial class Manager
                 GitHubUpdates.CheckIdentity(file, name, status.Asset.Number);
                 GitHubUpdates.VerifyReleaseTrust(file, name, status.Asset.Number, sig);
             });
+            if (skipIfRunning && node.DiscoverPeers().Any(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                return updateStatus = $"{name} update downloaded; close {name} to apply.";
             await ApplyAppUpdateAsync(name, () => packages.RunVerifiedSetup(file, name), status.Asset.Number);
             updateStatus = $"{name} updated to v{status.Asset.Number.ToString(3)}.";
             return updateStatus;
@@ -319,8 +330,7 @@ internal sealed partial class Manager
             if (staged != null)
             {
                 resumeApp = "All";
-                _ = Dispatcher.InvokeAsync(Close);
-                return "Restarting to install KinBridge and app updates…";
+                return updateStatus = "Restart KinBridge to install the update and continue updating your apps.";
             }
             return updateStatus;
         }
@@ -407,17 +417,39 @@ internal sealed partial class Manager
     private async Task ApplyAppUpdateAsync(string name, Action install, Version expected)
     {
         var peer = node.DiscoverPeers().FirstOrDefault(p => p.AppId.Equals(name, StringComparison.OrdinalIgnoreCase));
-        using var process = peer == null ? null : Process.GetProcessById(peer.Pid);
-        if (process != null)
+        Process? process = null;
+        bool wasRunning = false;
+        try
         {
-            if (!string.Equals(process.MainModule?.FileName, packages.InstalledExe(name), StringComparison.OrdinalIgnoreCase))
-                throw new IOException($"Another copy of {name} is running. Close it and retry.");
-            updateStatus = $"Closing {name}\u2026";
-            Push(true);
-            await node.SendAsync(name.ToLowerInvariant(), KinBridgeTopics.RequestExit);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            try { await process.WaitForExitAsync(timeout.Token); }
-            catch (OperationCanceledException) { throw new IOException($"{name} is still running. Close it and retry."); }
+            if (peer != null)
+            {
+                try { process = Process.GetProcessById(peer.Pid); }
+                catch (ArgumentException) { process = null; }
+            }
+
+            if (process != null && !process.HasExited)
+            {
+                string? procPath = null;
+                try { procPath = process.MainModule?.FileName; }
+                catch (System.ComponentModel.Win32Exception) { }
+                catch (InvalidOperationException) { }
+                if (!string.IsNullOrEmpty(procPath) &&
+                    !string.Equals(procPath, packages.InstalledExe(name), StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new IOException($"Another copy of {name} is running. Close it and retry.");
+                }
+                wasRunning = true;
+                updateStatus = $"Closing {name}\u2026";
+                Push(true);
+                await node.SendAsync(name.ToLowerInvariant(), KinBridgeTopics.RequestExit);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                try { await process.WaitForExitAsync(timeout.Token); }
+                catch (OperationCanceledException) { throw new IOException($"{name} is still running. Close it and retry."); }
+            }
+        }
+        finally
+        {
+            process?.Dispose();
         }
         bool hadStartup = packages.IsStartupEnabled(name);
         try
@@ -437,7 +469,10 @@ internal sealed partial class Manager
         }
         finally
         {
-            if (process != null) packages.Launch(name);
+            if (wasRunning)
+            {
+                try { packages.Launch(name); } catch { }
+            }
         }
     }
 
@@ -459,6 +494,11 @@ internal sealed partial class Manager
         finally { checking = false; }
     }
 
+    // A newly opened app has no ping result until this process has been checked.
+    private (int Ms, bool Ok)? LastPingFor(KinBridgePeerInfo? peer) =>
+        peer != null && peerPings.TryGetValue(peer.AppId, out var ping) && peer.Pid == ping.Pid
+            ? (ping.Ms, ping.Ok) : null;
+
     private async Task PingPeersAsync()
     {
         var peers = node.DiscoverPeers();
@@ -473,7 +513,7 @@ internal sealed partial class Manager
             var sw = Stopwatch.StartNew();
             bool ok = await node.SendAsync(peer.AppId, KinBridgeTopics.Ping, 400, lifetime.Token);
             sw.Stop();
-            peerPings[appName] = ((int)sw.ElapsedMilliseconds, ok);
+            peerPings[appName] = (peer.Pid, (int)sw.ElapsedMilliseconds, ok);
         }
         lastPing = DateTime.Now.ToShortTimeString();
         Push(true);
@@ -490,7 +530,7 @@ internal sealed partial class Manager
                 throw new InvalidDataException("Staged update changed.");
             GitHubUpdates.CheckIdentity(staged, "KinBridge", offer.Number, offer.Beta);
             GitHubUpdates.VerifyReleaseTrust(staged, "KinBridge", offer.Number, stagedSignature);
-            Process.Start(new ProcessStartInfo(staged, $"/SILENT /NORESTART /SUPPRESSMSGBOXES /REOPEN={resumeApp ?? "KinBridge"}")
+            Process.Start(new ProcessStartInfo(staged, RestartArguments(resumeApp))
                 { UseShellExecute = false, WorkingDirectory = UpdateFolder })?.Dispose();
         }
         catch (Exception ex)

@@ -47,6 +47,8 @@ public sealed class PulseTelemetryService : IDisposable
     private NvmlShutdownDelegate? _nvmlShutdown;
 
     private long _nextTempTick;
+    private long _nextSensorPipeTick;
+    private int _sensorPipeMisses;
     private double? _cachedCpuTemp;
     private double? _cachedGpuTemp;
 
@@ -234,7 +236,14 @@ public sealed class PulseTelemetryService : IDisposable
             nint buffer = Marshal.AllocHGlobal((int)size);
             try
             {
-                if (PdhGetFormattedCounterArray(_gpuCounter, PdhFmtDouble, ref size, out count, buffer) != 0)
+                status = PdhGetFormattedCounterArray(_gpuCounter, PdhFmtDouble, ref size, out count, buffer);
+                if (status == PdhMoreData && size > 0)
+                {
+                    Marshal.FreeHGlobal(buffer);
+                    buffer = Marshal.AllocHGlobal((int)size);
+                    status = PdhGetFormattedCounterArray(_gpuCounter, PdhFmtDouble, ref size, out count, buffer);
+                }
+                if (status != 0)
                     return null;
 
                 int itemSize = Marshal.SizeOf<CounterItem>();
@@ -275,8 +284,26 @@ public sealed class PulseTelemetryService : IDisposable
 
     private double? ReadCpuTempCelsiusLocked()
     {
-        if (PawnIoSensorBridge.TryQueryCpuTempC() is double pawnTemp)
-            return pawnTemp;
+        long now = Environment.TickCount64;
+        if (now >= _nextSensorPipeTick)
+        {
+            if (PawnIoSensorBridge.TryQueryCpuTempC() is double pawnTemp)
+            {
+                _sensorPipeMisses = 0;
+                _nextSensorPipeTick = 0;
+                return pawnTemp;
+            }
+            _sensorPipeMisses = Math.Min(_sensorPipeMisses + 1, 5);
+            long backoffMs = _sensorPipeMisses switch
+            {
+                1 => 3_000,
+                2 => 6_000,
+                3 => 15_000,
+                4 => 30_000,
+                _ => 60_000
+            };
+            _nextSensorPipeTick = now + backoffMs;
+        }
         if (ReadThermalZoneCounterLocked(_thermalHighPrecCounter, isTenthsOfKelvin: true) is double hp)
             return hp;
         return ReadThermalZoneCounterLocked(_thermalCounter, isTenthsOfKelvin: false);
@@ -344,7 +371,7 @@ public sealed class PulseTelemetryService : IDisposable
         _nvmlInitAttempted = true;
         try
         {
-            if (!NativeLibrary.TryLoad("nvml.dll", out _nvmlLib))
+            if (!NativeLibrary.TryLoad("nvml.dll", typeof(PulseTelemetryService).Assembly, DllImportSearchPath.System32, out _nvmlLib))
                 return;
 
             if (!NativeLibrary.TryGetExport(_nvmlLib, "nvmlInit_v2", out nint initPtr) ||
@@ -352,16 +379,22 @@ public sealed class PulseTelemetryService : IDisposable
                 !NativeLibrary.TryGetExport(_nvmlLib, "nvmlDeviceGetHandleByIndex_v2", out nint handlePtr) ||
                 !NativeLibrary.TryGetExport(_nvmlLib, "nvmlDeviceGetTemperature", out nint tempPtr))
             {
+                FreeNvmlLibraryLocked();
                 return;
             }
 
             var init = Marshal.GetDelegateForFunctionPointer<NvmlInitDelegate>(initPtr);
-            if (init() != 0) return;
+            if (init() != 0)
+            {
+                FreeNvmlLibraryLocked();
+                return;
+            }
 
             var getHandle = Marshal.GetDelegateForFunctionPointer<NvmlGetHandleByIndexDelegate>(handlePtr);
             if (getHandle(0, out _nvmlDevice) != 0 || _nvmlDevice == nint.Zero)
             {
                 Marshal.GetDelegateForFunctionPointer<NvmlShutdownDelegate>(shutdownPtr)();
+                FreeNvmlLibraryLocked();
                 return;
             }
 
@@ -372,6 +405,16 @@ public sealed class PulseTelemetryService : IDisposable
         catch
         {
             _nvmlReady = false;
+            FreeNvmlLibraryLocked();
+        }
+    }
+
+    private void FreeNvmlLibraryLocked()
+    {
+        if (_nvmlLib != nint.Zero)
+        {
+            try { NativeLibrary.Free(_nvmlLib); } catch { }
+            _nvmlLib = nint.Zero;
         }
     }
 

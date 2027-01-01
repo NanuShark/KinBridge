@@ -1,7 +1,9 @@
 <UserControl x:Class="KinBar.App.HoverCards.ClockDetailCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Width="250">
+             Width="304"
+             Focusable="True"
+             PreviewKeyDown="OnCalendarKeyDown">
     <StackPanel>
         <DockPanel>
             <Button x:Name="CloseBtn"
@@ -12,10 +14,12 @@
                     Width="24" Height="24" Padding="0" FontSize="14"
                     VerticalAlignment="Top"
                     ToolTip="Close"
+                    AutomationProperties.Name="Close clock and calendar"
                     Click="OnCloseClick" />
             <TextBlock x:Name="TimeBigText"
                        Text="00:00:00"
                        FontFamily="{DynamicResource Kin.ReadoutFont}"
+                       Typography.NumeralAlignment="Tabular"
                        FontSize="26"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
@@ -24,19 +28,118 @@
                    Text="Monday, December 28, 2026"
                    FontSize="12"
                    Foreground="{DynamicResource Kin.AccentBrush}"
-                   Margin="0,2,0,10" />
-        <Border Height="1" Background="#20FFFFFF" Margin="0,0,0,8" />
-        <Grid Margin="0,0,0,3">
+                   Margin="0,2,0,8" />
+        <Grid Margin="0,0,0,2">
             <TextBlock Text="ISO Week" FontSize="10.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
             <TextBlock x:Name="WeekText" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="10.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" HorizontalAlignment="Right" />
         </Grid>
-        <Grid Margin="0,0,0,3">
+        <Grid Margin="0,0,0,2">
             <TextBlock Text="Timezone" FontSize="10.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
             <TextBlock x:Name="ZoneText" FontSize="10.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" HorizontalAlignment="Right" />
         </Grid>
-        <Grid>
+        <Grid Margin="0,0,0,8">
             <TextBlock Text="System Uptime" FontSize="10.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
             <TextBlock x:Name="UptimeText" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="10.5" Foreground="{DynamicResource Kin.StatusGoodBrush}" HorizontalAlignment="Right" />
         </Grid>
+
+        <Border Height="1" Background="{DynamicResource Kin.DividerBrush}" Margin="0,0,0,8" />
+
+        <!-- Interactive Month Calendar -->
+        <DockPanel Margin="0,0,0,6">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="TodayBtn"
+                        Content="Today"
+                        Visibility="Collapsed"
+                        Style="{StaticResource KinPillButtonStyle}"
+                        Padding="8,2"
+                        FontSize="10"
+                        Margin="0,0,4,0"
+                        Click="OnTodayClick" />
+                <Button Content="&#xE76B;"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                        Style="{StaticResource KinIconButtonStyle}"
+                        Width="24" Height="24" FontSize="10"
+                        ToolTip="Previous month (Page Up)"
+                        AutomationProperties.Name="Previous month"
+                        Click="OnPrevMonthClick" />
+                <Button Content="&#xE76C;"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                        Style="{StaticResource KinIconButtonStyle}"
+                        Width="24" Height="24" FontSize="10"
+                        Margin="2,0,0,0"
+                        ToolTip="Next month (Page Down)"
+                        AutomationProperties.Name="Next month"
+                        Click="OnNextMonthClick" />
+            </StackPanel>
+            <TextBlock x:Name="MonthTitleText"
+                       Text="December 2026"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+        </DockPanel>
+
+        <UniformGrid x:Name="WeekdayHeaderGrid" Columns="7" Rows="1" Margin="0,0,0,3" />
+        <UniformGrid x:Name="CalendarDaysGrid" Columns="7" Rows="6" Margin="0,0,0,8" />
+
+        <!-- Selected Day & Local Reminders -->
+        <Border x:Name="DayDetailsBorder"
+                Visibility="Collapsed"
+                Background="{DynamicResource Kin.WellFillBrush}"
+                BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="9,7">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,5">
+                    <TextBlock x:Name="SelectedDayMetaText"
+                               DockPanel.Dock="Right"
+                               FontSize="9.5"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                    <TextBlock x:Name="SelectedDayTitleText"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                </DockPanel>
+                <StackPanel x:Name="ReminderRows" Margin="0,0,0,5" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid>
+                        <TextBox x:Name="ReminderInput"
+                                 FontSize="11"
+                                 Padding="6,4"
+                                 Background="{DynamicResource Kin.TileFillBrush}"
+                                 Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                                 CaretBrush="{DynamicResource Kin.AccentBrush}"
+                                 BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
+                                 BorderThickness="1"
+                                 MaxLength="200"
+                                 TextChanged="OnReminderInputChanged"
+                                 KeyDown="OnReminderInputKeyDown" />
+                        <TextBlock x:Name="ReminderHint"
+                                   Text="Add a note or reminder…"
+                                   FontSize="10.5"
+                                   Margin="8,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False"
+                                   Foreground="{DynamicResource Kin.TextMutedBrush}" />
+                    </Grid>
+                    <Button Grid.Column="1"
+                            Content="+"
+                            Width="26" Height="26"
+                            Margin="5,0,0,0"
+                            Padding="0"
+                            FontSize="14"
+                            Style="{StaticResource KinPillButtonStyle}"
+                            ToolTip="Add reminder"
+                            AutomationProperties.Name="Add reminder"
+                            Click="OnAddReminderClick" />
+                </Grid>
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

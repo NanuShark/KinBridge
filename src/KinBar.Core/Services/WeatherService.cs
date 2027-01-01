@@ -50,7 +50,6 @@ public sealed class WeatherService : IDisposable
     private readonly Action _saveConfig;
     private CancellationTokenSource? _cts;
     private Task? _loopTask;
-    private bool _fetching;
     private bool _disposed;
 
     public WeatherSnapshot? LatestSnapshot { get; private set; }
@@ -67,7 +66,7 @@ public sealed class WeatherService : IDisposable
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("KinBar/0.5.3");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"KinBar/{typeof(WeatherService).Assembly.GetName().Version!.ToString(3)}");
         return client;
     }
 
@@ -100,13 +99,18 @@ public sealed class WeatherService : IDisposable
         _loopTask = null;
     }
 
+    private readonly SemaphoreSlim _fetchLock = new(1, 1);
+
     public async Task RefreshAsync(bool force = false, CancellationToken ct = default)
     {
-        if (_disposed || _fetching) return;
+        if (_disposed) return;
         if (!force && LatestSnapshot is { } snap && DateTimeOffset.UtcNow - snap.UpdatedAt < TimeSpan.FromMinutes(5))
             return;
+        if (!force && !await _fetchLock.WaitAsync(0, ct).ConfigureAwait(false))
+            return;
+        if (force)
+            await _fetchLock.WaitAsync(ct).ConfigureAwait(false);
 
-        _fetching = true;
         IsLoading = true;
         LastError = null;
         try
@@ -226,8 +230,8 @@ public sealed class WeatherService : IDisposable
         }
         finally
         {
-            _fetching = false;
             IsLoading = false;
+            _fetchLock.Release();
             if (!_disposed) WeatherUpdated?.Invoke(LatestSnapshot);
         }
     }

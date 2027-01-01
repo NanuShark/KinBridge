@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using KinBar.App.Services;
 using KinBar.Core.Interop;
 using KinBar.Core.Models;
 using KinBar.Core.Services;
@@ -58,7 +59,7 @@ public partial class AppDrawerWindow : Window
     private List<AppDrawerGroup> _currentGroups = [];
     private readonly HashSet<string> _expandedFolders = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _expandedCustomFolders = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<ContextMenu> _trackedMenus = [];
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ContextMenu, object> _trackedMenus = new();
     private int _openContextMenus;
     private PinnedAppEntry? _pendingFolderApp;
     private bool _showingGroups;
@@ -66,6 +67,10 @@ public partial class AppDrawerWindow : Window
     private char? _selectedLetter;
     private bool _resettingSearch;
     private bool _loadingIndex;
+    private readonly System.Windows.Threading.DispatcherTimer _indexTimer = new()
+    {
+        Interval = TimeSpan.FromSeconds(10)
+    };
     private IntPtr _hwnd;
     private uint _acrylicTint = 0x06101B2Bu;
     private bool _allowClose;
@@ -90,6 +95,12 @@ public partial class AppDrawerWindow : Window
         _kinBridge = kinBridge;
         _notifyStatus = notifyStatus;
         InitAlphabetRail();
+        _indexTimer.Tick += async (_, _) => await RefreshIndexAsync();
+        IsVisibleChanged += async (_, _) =>
+        {
+            _indexTimer.IsEnabled = IsVisible;
+            if (IsVisible) await RefreshIndexAsync();
+        };
     }
 
     private void InitAlphabetRail()
@@ -200,7 +211,7 @@ public partial class AppDrawerWindow : Window
         }
     }
 
-    public async void ShowNear(NativeMethods.RECT anchorRect, DockEdge edge)
+    public void ShowNear(NativeMethods.RECT anchorRect, DockEdge edge)
     {
         PanelPerspective.Reset(this, DrawerBorder);
         _selectedLetter = null;
@@ -213,17 +224,19 @@ public partial class AppDrawerWindow : Window
         _resettingSearch = false;
         RefreshPinned();
 
-        DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        double wPx = Width * dpi.DpiScaleX;
-        double hPx = Height * dpi.DpiScaleY;
+        MonitorBounds primary = DwmGlassHelper.ForAnchor(anchorRect);
+        var (dpiScaleX, dpiScaleY) = PanelPerspective.GetMonitorDpi(primary, this);
+        double wPx = Width * dpiScaleX;
+        double hPx = Height * dpiScaleY;
 
         double targetX = anchorRect.Left;
         double targetY = edge == DockEdge.Bottom
-            ? anchorRect.Top - hPx - 8 * dpi.DpiScaleY
-            : anchorRect.Bottom + 8 * dpi.DpiScaleY;
+            ? anchorRect.Top - hPx - 8 * dpiScaleY
+            : anchorRect.Bottom + 8 * dpiScaleY;
 
-        MonitorBounds primary = DwmGlassHelper.ForAnchor(anchorRect);
         (double cx, double cy) = LayoutPersistenceService.ClampToAvailableMonitors(targetX, targetY, wPx, hPx, [primary]);
+        int anchorCx = (anchorRect.Left + anchorRect.Right) / 2;
+        double originX = wPx > 1 ? Math.Clamp((anchorCx - cx) / wPx, 0.1, 0.9) : 0.5;
 
         bool indexed = _startMenu.IsIndexed;
         if (indexed)
@@ -239,38 +252,51 @@ public partial class AppDrawerWindow : Window
             ClearLetterBtn.Visibility = Visibility.Collapsed;
             AppsHeaderText.Text = "ALL APPS";
             IndexingHint.Visibility = Visibility.Visible;
+            EmptyAppsHint.Visibility = Visibility.Collapsed;
             SearchResultsList.ItemsSource = null;
         }
 
         Show();
+        UpdateLayout();
         if (_hwnd != IntPtr.Zero)
         {
             NativeMethods.SetWindowPos(_hwnd, NativeMethods.HWND_TOPMOST, (int)Math.Round(cx), (int)Math.Round(cy), 0, 0, NativeMethods.SWP_NOSIZE);
         }
-        PanelPerspective.AnimateEntrance(DrawerBorder, edge, PanelMotion.Drawer);
+        PanelPerspective.AnimateEntrance(DrawerBorder, edge, PanelMotion.Drawer, originX);
         Activate();
         SearchBox.Focus();
         DrawerScroll.ScrollToTop();
+    }
 
-        if (!indexed && !_loadingIndex)
+    private async Task RefreshIndexAsync()
+    {
+        if (_loadingIndex || !IsVisible) return;
+        _loadingIndex = true;
+        var before = _startMenu.GetAllIndexed();
+        try
         {
-            _loadingIndex = true;
-            try
-            {
-                await _startMenu.WarmUpAsync();
-            }
-            finally
-            {
-                _loadingIndex = false;
-            }
+            var after = await _startMenu.WarmUpAsync(forceRefresh: true);
+            if (!IsVisible) return;
+            bool initial = IndexingHint.Visibility == Visibility.Visible;
             IndexingHint.Visibility = Visibility.Collapsed;
-            if (IsVisible) RefreshAppList();
+            if (initial || !ReferenceEquals(before, after))
+            {
+                int appIndex = _selectedIndex - _currentSmartActions.Count;
+                RefreshAppList(_currentAppResults.ElementAtOrDefault(appIndex)?.ShortcutPath);
+            }
         }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            if (IsVisible && !_startMenu.IsIndexed) _notifyStatus?.Invoke("Could not refresh the app list.");
+        }
+        finally { _loadingIndex = false; }
     }
 
     public void ForceClose()
     {
         _allowClose = true;
+        _indexTimer.Stop();
         Close();
     }
 
@@ -322,7 +348,7 @@ public partial class AppDrawerWindow : Window
         FrequentSection.Visibility = frequent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void RefreshAppList()
+    private void RefreshAppList(string? preserveSelection = null)
     {
         var all = _startMenu.GetAllIndexed();
         UpdateAlphabetRailState(all);
@@ -340,11 +366,20 @@ public partial class AppDrawerWindow : Window
             _currentSmartActions = AppDrawerSmartSearch.Evaluate(query).ToList();
             _currentAppResults = query.TrimStart().StartsWith('>') ? [] : _startMenu.Search(query, 60).ToList();
             int total = _currentSmartActions.Count + _currentAppResults.Count;
+            if (preserveSelection != null)
+            {
+                int index = _currentAppResults.FindIndex(a => a.ShortcutPath == preserveSelection);
+                if (index >= 0) _selectedIndex = _currentSmartActions.Count + index;
+            }
             _selectedIndex = total > 0 ? Math.Clamp(_selectedIndex, 0, total - 1) : -1;
             if (_selectedIndex < 0 && total > 0) _selectedIndex = 0;
 
             SmartActionsSection.Visibility = _currentSmartActions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             AppsHeaderText.Text = _currentAppResults.Count > 0 ? $"APPS ({_currentAppResults.Count})" : "NO MATCHING APPS";
+            EmptyAppsHint.Text = query.TrimStart().StartsWith('>')
+                ? "No command matched. Try > followed by a command."
+                : "No apps or settings matched your search.";
+            EmptyAppsHint.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
             RenderSelectableResults();
             UpdateAlphabetRailState(all);
             return;
@@ -364,6 +399,8 @@ public partial class AppDrawerWindow : Window
             ClearLetterBtn.Visibility = Visibility.Visible;
             AppsHeaderText.Text = $"{(letter == '#' ? "0–9 / SYMBOLS" : letter.ToString())} · {_currentGroups.Count} {(_currentGroups.Count == 1 ? "ITEM" : "ITEMS")}";
             _selectedIndex = -1;
+            EmptyAppsHint.Text = $"No apps start with {(letter == '#' ? "a number or symbol" : letter.ToString())}.";
+            EmptyAppsHint.Visibility = _currentGroups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             RenderSelectableResults();
             return;
         }
@@ -372,6 +409,10 @@ public partial class AppDrawerWindow : Window
         ClearLetterBtn.Visibility = Visibility.Collapsed;
         RefreshFrequent(all, show: true);
         AppsHeaderText.Text = $"ALL APPS ({all.Count})";
+        EmptyAppsHint.Text = all.Count == 0
+            ? "No installed apps were found. Refresh the Start menu or check that app shortcuts are available."
+            : string.Empty;
+        EmptyAppsHint.Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _currentGroups = allGroups.ToList();
         _currentAppResults = [];
         _selectedIndex = -1;
@@ -830,7 +871,8 @@ public partial class AppDrawerWindow : Window
 
     private void TrackContextMenu(ContextMenu menu)
     {
-        if (!_trackedMenus.Add(menu)) return;
+        if (_trackedMenus.TryGetValue(menu, out _)) return;
+        _trackedMenus.Add(menu, new object());
         menu.Opened += (_, _) => _openContextMenus++;
         menu.Closed += (_, _) => _openContextMenus = Math.Max(0, _openContextMenus - 1);
     }
@@ -903,65 +945,21 @@ public partial class AppDrawerWindow : Window
         PopulateSendToFenceMenu(menu, entry);
     }
 
-    private static string KinDeckFencesConfigPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "CoreKin",
-        "KinDeck",
-        "fences.json");
-
-    private static bool TryGetPropertyCI(System.Text.Json.JsonElement obj, string name, out System.Text.Json.JsonElement value)
-    {
-        if (obj.ValueKind == System.Text.Json.JsonValueKind.Object)
-        {
-            foreach (var prop in obj.EnumerateObject())
-            {
-                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    value = prop.Value;
-                    return true;
-                }
-            }
-        }
-        value = default;
-        return false;
-    }
-
-    private static List<(string Id, string Title)> ReadKinDeckFences()
-    {
-        var result = new List<(string, string)>();
-        try
-        {
-            string path = KinDeckFencesConfigPath;
-            if (!File.Exists(path)) return result;
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-            if (!TryGetPropertyCI(doc.RootElement, "fences", out var fences) || fences.ValueKind != System.Text.Json.JsonValueKind.Array)
-                return result;
-            foreach (var f in fences.EnumerateArray())
-            {
-                string? id = TryGetPropertyCI(f, "id", out var idEl) ? idEl.GetString() : null;
-                string? title = TryGetPropertyCI(f, "title", out var tEl) ? tEl.GetString() : null;
-                string? portal = TryGetPropertyCI(f, "portalFolderPath", out var pEl) ? pEl.GetString() : null;
-                if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title)) continue;
-                if (!string.IsNullOrWhiteSpace(portal)) continue; // skip live folder portals
-                result.Add((id, title));
-            }
-        }
-        catch { }
-        return result;
-    }
-
     private void PopulateSendToFenceMenu(ContextMenu menu, PinnedAppEntry entry)
     {
         var submenu = menu.Items.OfType<MenuItem>()
             .FirstOrDefault(m => string.Equals(m.Header?.ToString(), "Send to KinDeck Fence", StringComparison.Ordinal));
         if (submenu is null) return;
         submenu.Items.Clear();
+        submenu.Visibility = KinDeckAccess.CanSend(_kinBridge) ? Visibility.Visible : Visibility.Collapsed;
+        if (submenu.Visibility != Visibility.Visible) return;
 
         var newFence = new MenuItem { Header = "+ New Fence" };
         newFence.Click += (_, _) => _ = SendToKinDeckFenceAsync(null, entry);
         submenu.Items.Add(newFence);
 
-        var fences = ReadKinDeckFences();
+        var fences = KinDeckAccess.ReadDestinations(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CoreKin", "KinDeck", "fences.json"));
         if (fences.Count > 0)
         {
             submenu.Items.Add(new Separator());
@@ -991,138 +989,18 @@ public partial class AppDrawerWindow : Window
             Arguments: string.IsNullOrWhiteSpace(entry.Arguments) ? null : entry.Arguments,
             NewFenceTitle: targetFenceId is null ? entry.DisplayName : null);
 
-        bool sent = false;
-        KinBridge.KinBridgePeerInfo? kinDeckPeer = null;
-        if (_kinBridge is not null)
+        var result = _kinBridge == null
+            ? KinDeckAccess.SendResult.Unavailable
+            : await KinDeckAccess.SendShortcutAsync(_kinBridge, payload, KinDeckAccess.TryLaunch);
+        _notifyStatus?.Invoke(result switch
         {
-            kinDeckPeer = _kinBridge.DiscoverPeers()
-                .FirstOrDefault(p => p.AppId.Equals(KinBridge.KinBridgeAppIds.KinDeck, StringComparison.OrdinalIgnoreCase));
-            bool supportsLiveAdd = kinDeckPeer?.Capabilities.Contains("fences.add-item", StringComparer.OrdinalIgnoreCase) == true;
-            if (supportsLiveAdd)
-                sent = await _kinBridge.SendAsync(KinBridge.KinBridgeAppIds.KinDeck, KinBridge.KinBridgeTopics.FencesAddItem, payload);
-        }
-
-        if (!sent)
-        {
-            // Offline/older-peer fallback: append directly into KinDeck's fences.json.
-            bool saved = await Task.Run(() => AppendShortcutToKinDeckJson(payload));
-            if (saved)
-            {
-                if (kinDeckPeer is null)
-                {
-                    TryLaunchKinDeck();
-                    _notifyStatus?.Invoke(targetFenceId is null
-                        ? $"Sent {entry.DisplayName} to a new KinDeck fence"
-                        : $"Sent {entry.DisplayName} to {targetFenceTitle ?? "KinDeck"}");
-                }
-                else
-                {
-                    _notifyStatus?.Invoke($"Saved {entry.DisplayName} — restart KinDeck to see it");
-                }
-            }
-            else
-            {
-                _notifyStatus?.Invoke("Launch KinDeck first to send shortcuts");
-            }
-            return;
-        }
-
-        _notifyStatus?.Invoke(targetFenceId is null
-            ? $"Created fence for {entry.DisplayName}"
-            : $"Sent {entry.DisplayName} to {targetFenceTitle ?? "KinDeck"}");
-    }
-
-    private static bool AppendShortcutToKinDeckJson(KinBridge.KinFenceAddItemPayload payload)
-    {
-        try
-        {
-            string path = KinDeckFencesConfigPath;
-            string? dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-
-            var root = File.Exists(path)
-                ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))?.AsObject() ?? new System.Text.Json.Nodes.JsonObject()
-                : new System.Text.Json.Nodes.JsonObject();
-
-            string fencesKey = root.ContainsKey("fences") ? "fences" : root.ContainsKey("Fences") ? "Fences" : "fences";
-            if (root[fencesKey] is not System.Text.Json.Nodes.JsonArray fences)
-            {
-                fences = new System.Text.Json.Nodes.JsonArray();
-                root[fencesKey] = fences;
-            }
-
-            var newItem = new System.Text.Json.Nodes.JsonObject
-            {
-                ["id"] = Guid.NewGuid().ToString("N"),
-                ["label"] = payload.Label,
-                ["targetPath"] = payload.TargetPath,
-                ["arguments"] = payload.Arguments
-            };
-
-            if (string.IsNullOrWhiteSpace(payload.TargetFenceId))
-            {
-                double offset = (fences.Count % 6) * 28;
-                fences.Add(new System.Text.Json.Nodes.JsonObject
-                {
-                    ["id"] = Guid.NewGuid().ToString("N"),
-                    ["title"] = payload.NewFenceTitle ?? payload.Label,
-                    ["left"] = 72 + offset,
-                    ["top"] = 72 + offset,
-                    ["width"] = 316,
-                    ["height"] = 236,
-                    ["isRolledUp"] = true,
-                    ["accentHex"] = "#A88BFF",
-                    ["items"] = new System.Text.Json.Nodes.JsonArray { newItem }
-                });
-            }
-            else
-            {
-                var match = fences.OfType<System.Text.Json.Nodes.JsonObject>()
-                    .FirstOrDefault(f => string.Equals(
-                        (f["id"] ?? f["Id"])?.GetValue<string>(),
-                        payload.TargetFenceId,
-                        StringComparison.OrdinalIgnoreCase));
-                if (match is null) return false;
-                string itemsKey = match.ContainsKey("items") ? "items" : match.ContainsKey("Items") ? "Items" : "items";
-                if (match[itemsKey] is not System.Text.Json.Nodes.JsonArray items)
-                {
-                    items = new System.Text.Json.Nodes.JsonArray();
-                    match[itemsKey] = items;
-                }
-                if (!items.OfType<System.Text.Json.Nodes.JsonObject>()
-                    .Any(i => string.Equals(
-                        (i["targetPath"] ?? i["TargetPath"])?.GetValue<string>(),
-                        payload.TargetPath,
-                        StringComparison.OrdinalIgnoreCase)))
-                {
-                    items.Add(newItem);
-                }
-            }
-
-            root[root.ContainsKey("FencesVisible") ? "FencesVisible" : "fencesVisible"] = true;
-            string tmp = path + ".tmp";
-            File.WriteAllText(tmp, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-            File.Move(tmp, path, overwrite: true);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static void TryLaunchKinDeck()
-    {
-        string baseDir = AppContext.BaseDirectory;
-        string[] candidates =
-        [
-            Path.Combine(baseDir, "KinDeck.App.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinDeck", "KinBridge", "KinDeck.App.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "KinDeck", "Standalone", "KinDeck.App.exe")
-        ];
-        string? exe = candidates.FirstOrDefault(File.Exists);
-        if (exe is null) return;
-        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true }); } catch { }
+            KinDeckAccess.SendResult.Sent => targetFenceId == null
+                ? $"Sent {entry.DisplayName} to KinDeck for a new fence"
+                : $"Sent {entry.DisplayName} to {targetFenceTitle ?? "KinDeck"}",
+            KinDeckAccess.SendResult.Unsupported => "Update KinDeck to receive shortcuts.",
+            KinDeckAccess.SendResult.Unavailable => "Couldn't open KinDeck.",
+            _ => "Couldn't send the shortcut. Open KinDeck and try again."
+        });
     }
 
     private void PopulateAddToFolderMenu(ContextMenu menu, PinnedAppEntry entry)

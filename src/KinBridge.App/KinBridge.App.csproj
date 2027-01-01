@@ -5,10 +5,10 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Product>KinBridge</Product>
-    <Version>1.0.2-beta</Version>
-    <AssemblyVersion>1.0.2.0</AssemblyVersion>
-    <FileVersion>1.0.2.0</FileVersion>
-    <InformationalVersion>1.0.2 Beta</InformationalVersion>
+    <Version>1.0.3-beta</Version>
+    <AssemblyVersion>1.0.3.0</AssemblyVersion>
+    <FileVersion>1.0.3.0</FileVersion>
+    <InformationalVersion>1.0.3 Beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RootNamespace>KinBridge.Manager</RootNamespace>
     <ApplicationIcon>Assets\KinBridge.ico</ApplicationIcon>
@@ -22,6 +22,6 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Content Include="Web\**\*" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\*.png;..\KinBar.App\Assets\Dusk.png;..\KinBar.App\Assets\KinBar.ico;..\KinDeck.App\Assets\KinDeck.ico;..\KinPulse.App\Assets\KinPulse.ico" Link="Web\Assets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\*.svg;Assets\KinBridge.png;..\KinBar.App\Assets\Dusk.png" Link="Web\Assets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

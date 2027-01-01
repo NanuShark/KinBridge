@@ -99,6 +99,53 @@ public sealed class DesktopGestureService : IDisposable
         catch { }
     }
 
+    private bool _rawInputPaused;
+    public void SetPaused(bool paused)
+    {
+        if (_rawInputPaused == paused) return;
+        _rawInputPaused = paused;
+        if (_hwnd == IntPtr.Zero) return;
+        try
+        {
+            if (paused && _rawInputRegistered)
+            {
+                var devices = new RAWINPUTDEVICE[]
+                {
+                    new()
+                    {
+                        usUsagePage = HID_USAGE_PAGE_GENERIC,
+                        usUsage = HID_USAGE_GENERIC_MOUSE,
+                        dwFlags = 0x00000001, // RIDEV_REMOVE
+                        hwndTarget = IntPtr.Zero
+                    }
+                };
+                RegisterRawInputDevices(devices, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+                _rawInputRegistered = false;
+                _createDragArmed = false;
+                _createDragging = false;
+            }
+            else if (!paused && !_rawInputRegistered)
+            {
+                var devices = new RAWINPUTDEVICE[]
+                {
+                    new()
+                    {
+                        usUsagePage = HID_USAGE_PAGE_GENERIC,
+                        usUsage = HID_USAGE_GENERIC_MOUSE,
+                        dwFlags = RIDEV_INPUTSINK,
+                        hwndTarget = _hwnd
+                    }
+                };
+                _rawInputRegistered = RegisterRawInputDevices(devices, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+            }
+        }
+        catch { }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+    private const int VK_MBUTTON = 0x04;
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyIdPeek)
@@ -159,7 +206,7 @@ public sealed class DesktopGestureService : IDisposable
                     _createDragging = false;
                     if (wasDragging) DesktopCreateDragCancelled?.Invoke();
                 }
-                else if ((flags & RI_MOUSE_MIDDLE_BUTTON_UP) != 0)
+                else if ((flags & RI_MOUSE_MIDDLE_BUTTON_UP) != 0 || (GetAsyncKeyState(VK_MBUTTON) & 0x8000) == 0)
                 {
                     bool wasDragging = _createDragging;
                     POINT origin = _createOrigin;

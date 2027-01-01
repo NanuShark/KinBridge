@@ -16,13 +16,16 @@ public sealed class KinBarConfig
     public int GlassOpacity { get; set; } = 8;
     public bool WallpaperEdges { get; set; } = true;
     public bool ReactiveLight { get; set; } = true;
+    public bool AdaptiveMediaColors { get; set; } = true;
     public bool FollowWindows { get; set; }
     public string ColorMatchMode { get; set; } = "custom";
     public bool CircadianGlass { get; set; }
     public bool PanelTilt { get; set; }
     public bool DynamicGlass { get; set; } = true;
     public bool ShowVolumeHud { get; set; } = true;
+    public bool ShowFullscreenVolumeHud { get; set; } = true;
     public bool HideWindowsVolumeOsd { get; set; } = true;
+    public bool ShowWindowsNotifications { get; set; } = false;
     public int BarHeight { get; set; } = 52;
     public string GlassAccent { get; set; } = "#80E6FF";
     public string LaunchMotion { get; set; } = "Spin";
@@ -118,6 +121,7 @@ public sealed class KinBarConfig
         ["system"] = true,
         ["network"] = true,
         ["weather"] = false,
+        ["devices"] = false,
         ["clock"] = true
     };
 
@@ -129,7 +133,8 @@ public sealed class KinBarConfig
         }
 
         if (string.Equals(widgetId, "ai", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(widgetId, "weather", StringComparison.OrdinalIgnoreCase))
+            string.Equals(widgetId, "weather", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(widgetId, "devices", StringComparison.OrdinalIgnoreCase))
         {
             return EnabledWidgets.TryGetValue(widgetId, out bool optIn) && optIn;
         }

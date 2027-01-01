@@ -17,6 +17,10 @@ public sealed class AppBarService : IDisposable
 
     private Window? _anchorWindow;
     private IntPtr _anchorHwnd;
+    private HwndSource? _anchorSource;
+    private DockEdge _lastEdge;
+    private int _lastReserveHeightPx;
+    private string? _lastDisplay;
     private bool _isRegistered;
     private bool _disposed;
 
@@ -30,11 +34,19 @@ public sealed class AppBarService : IDisposable
             return;
         }
 
-        if (safePreviewMode)
+        if (safePreviewMode || reserveHeightPx <= 0)
         {
             Unregister();
             return;
         }
+
+        // Unregister prior reservation so WorkRect does not double-subtract our own AppBar.
+        if (_isRegistered)
+            Unregister();
+
+        _lastEdge = edge;
+        _lastReserveHeightPx = reserveHeightPx;
+        _lastDisplay = display;
 
         // Explorer can retain its work-area reservation while its window is hidden.
         // Only request the additional space KinBar needs.
@@ -43,7 +55,11 @@ public sealed class AppBarService : IDisposable
             ? monitor.WorkRect.Top - monitor.MonitorRect.Top
             : monitor.MonitorRect.Bottom - monitor.WorkRect.Bottom;
         reserveHeightPx -= Math.Max(0, occupied);
-        if (reserveHeightPx <= 0) return;
+        if (reserveHeightPx <= 0)
+        {
+            Unregister();
+            return;
+        }
         EnsureAnchorWindow();
         RegisterOrUpdate(edge, reserveHeightPx, monitor);
     }
@@ -69,6 +85,20 @@ public sealed class AppBarService : IDisposable
         };
         _anchorWindow.Show();
         _anchorHwnd = new WindowInteropHelper(_anchorWindow).Handle;
+        DwmGlassHelper.ConfigureToolWindow(_anchorHwnd, noActivate: true);
+        _anchorSource = HwndSource.FromHwnd(_anchorHwnd);
+        _anchorSource?.AddHook(AnchorWndProc);
+    }
+
+    private IntPtr AnchorWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == (int)CallbackMessage && wParam.ToInt64() == 1 /* ABN_POSCHANGED */ && _isRegistered && !_disposed)
+        {
+            handled = true;
+            var monitor = DwmGlassHelper.SelectDisplay(DwmGlassHelper.GetMonitors(), _lastDisplay);
+            RegisterOrUpdate(_lastEdge, _lastReserveHeightPx, monitor);
+        }
+        return IntPtr.Zero;
     }
 
     private void RegisterOrUpdate(DockEdge edge, int reserveHeightPx, MonitorBounds primary)

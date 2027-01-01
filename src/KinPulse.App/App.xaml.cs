@@ -55,6 +55,8 @@ public partial class App : Application
             _coordinator.SetReminderMinutes,
             _coordinator.ResetSession,
             _coordinator.SyncThemeFromBridge,
+            _coordinator.SetupOrRepairSensors,
+            _coordinator.RemoveSensorTask,
             WindowsStartup.IsEnabled,
             () =>
             {

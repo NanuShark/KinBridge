@@ -180,9 +180,13 @@ public partial class FenceWindow : Window
         return Path.Combine(destDir, $"{dirName}-{Guid.NewGuid():N}");
     }
 
-    private static bool TryMoveFileSystemEntry(string sourcePath, string destDir, out string newPath)
+    private static bool TryMoveFileSystemEntry(string sourcePath, string destDir, out string newPath) =>
+        TryMoveFileSystemEntry(sourcePath, destDir, out newPath, out _);
+
+    private static bool TryMoveFileSystemEntry(string sourcePath, string destDir, out string newPath, out bool accessDenied)
     {
         newPath = sourcePath;
+        accessDenied = false;
         try
         {
             if (string.IsNullOrWhiteSpace(sourcePath) || string.IsNullOrWhiteSpace(destDir))
@@ -202,20 +206,67 @@ public partial class FenceWindow : Window
             }
 
             Directory.CreateDirectory(fullDestDir);
+            int[] retryDelaysMs = [40, 80, 150];
+
             if (isFile)
             {
                 string dest = GetUniqueDestinationPath(fullDestDir, Path.GetFileName(fullSrc));
-                try
+                string? srcRoot = Path.GetPathRoot(fullSrc);
+                string? dstRoot = Path.GetPathRoot(fullDestDir);
+                bool sameVolume = string.Equals(srcRoot, dstRoot, StringComparison.OrdinalIgnoreCase);
+
+                if (sameVolume)
                 {
-                    File.Move(fullSrc, dest);
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try
+                        {
+                            File.Move(fullSrc, dest);
+                            newPath = dest;
+                            DesktopShellHelper.NotifyFileMoved(fullSrc, dest, isDirectory: false);
+                            return true;
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            accessDenied = true;
+                            return false;
+                        }
+                        catch (IOException) when (attempt < retryDelaysMs.Length)
+                        {
+                            Thread.Sleep(retryDelaysMs[attempt]);
+                        }
+                    }
                 }
-                catch (IOException)
+                else
                 {
                     File.Copy(fullSrc, dest, overwrite: false);
-                    File.Delete(fullSrc);
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try
+                        {
+                            File.Delete(fullSrc);
+                            newPath = dest;
+                            DesktopShellHelper.NotifyFileMoved(fullSrc, dest, isDirectory: false);
+                            return true;
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            try { if (File.Exists(dest)) File.Delete(dest); } catch { }
+                            accessDenied = true;
+                            return false;
+                        }
+                        catch (IOException) when (attempt < retryDelaysMs.Length)
+                        {
+                            Thread.Sleep(retryDelaysMs[attempt]);
+                        }
+                        catch (IOException)
+                        {
+                            // Roll back copy so we never leave an orphan duplicate on both Desktop and Fence.
+                            try { if (File.Exists(dest)) File.Delete(dest); } catch { }
+                            return false;
+                        }
+                    }
                 }
-                newPath = dest;
-                return true;
             }
             else
             {
@@ -224,10 +275,31 @@ public partial class FenceWindow : Window
                 if (!string.Equals(srcRoot, dstRoot, StringComparison.OrdinalIgnoreCase))
                     return false;
                 string dest = GetUniqueDirectoryPath(fullDestDir, Path.GetFileName(fullSrc.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
-                Directory.Move(fullSrc, dest);
-                newPath = dest;
-                return true;
+                for (int attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        Directory.Move(fullSrc, dest);
+                        newPath = dest;
+                        DesktopShellHelper.NotifyFileMoved(fullSrc, dest, isDirectory: true);
+                        return true;
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        accessDenied = true;
+                        return false;
+                    }
+                    catch (IOException) when (attempt < retryDelaysMs.Length)
+                    {
+                        Thread.Sleep(retryDelaysMs[attempt]);
+                    }
+                }
             }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            accessDenied = true;
+            return false;
         }
         catch
         {
@@ -235,12 +307,20 @@ public partial class FenceWindow : Window
         }
     }
 
-    private static void RestoreManagedItemToDesktop(string targetPath)
+    internal static bool RestoreManagedItemToDesktop(string targetPath, Func<string, bool>? isStillReferenced = null)
     {
-        if (!IsInManagedFencesRoot(targetPath)) return;
+        if (DesktopShellHelper.ExtractClsidFromShellPath(targetPath) is { } clsid)
+        {
+            if (isStillReferenced is not null && isStillReferenced(targetPath))
+                return true;
+            DesktopShellHelper.SetDesktopSystemIconHidden(clsid, hidden: false);
+            return true;
+        }
+        if (!IsInManagedFencesRoot(targetPath)) return true;
+        if (!File.Exists(targetPath) && !Directory.Exists(targetPath)) return true;
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        if (string.IsNullOrWhiteSpace(desktop) || !Directory.Exists(desktop)) return;
-        TryMoveFileSystemEntry(targetPath, desktop, out _);
+        if (string.IsNullOrWhiteSpace(desktop) || !Directory.Exists(desktop)) return false;
+        return TryMoveFileSystemEntry(targetPath, desktop, out _);
     }
 
     private void CleanupEmptyManagedFolder()
@@ -254,16 +334,28 @@ public partial class FenceWindow : Window
         catch { }
     }
 
-    private void RestoreAllManagedItemsToDesktop()
+    private bool RestoreAllManagedItemsToDesktop()
     {
-        foreach (var item in Config.Items)
-            RestoreManagedItemToDesktop(item.TargetPath);
-        foreach (var tab in Config.Tabs)
+        bool allRestored = true;
+        foreach (var item in Config.Items.ToList())
         {
-            foreach (var item in tab.Items)
-                RestoreManagedItemToDesktop(item.TargetPath);
+            if (RestoreManagedItemToDesktop(item.TargetPath))
+                Config.Items.Remove(item);
+            else
+                allRestored = false;
+        }
+        foreach (var tab in Config.Tabs.ToList())
+        {
+            foreach (var item in tab.Items.ToList())
+            {
+                if (RestoreManagedItemToDesktop(item.TargetPath))
+                    tab.Items.Remove(item);
+                else
+                    allRestored = false;
+            }
         }
         CleanupEmptyManagedFolder();
+        return allRestored;
     }
 
     public event Action<IntPtr, DesktopLayerHelper.SnapEdges>? SiblingSnapHighlightChanged;
@@ -389,6 +481,7 @@ public partial class FenceWindow : Window
         }
 
         ApplyAccentBrush();
+        ApplyTileLayout();
         TitleText.Text = config.Title;
         SideTitleText.Text = config.Title;
         TitleText.ToolTip = $"{config.Title} — Click to rename";
@@ -510,6 +603,7 @@ public partial class FenceWindow : Window
         _allowClose = true;
         _hoverExpandTimer.Stop();
         _hoverCollapseTimer.Stop();
+        _portalDebounce.Stop();
         CancelIconLoad();
         DisposeWatcher();
         DesktopLayerHelper.DetachFromDesktopLayer(_hwnd);
@@ -524,6 +618,9 @@ public partial class FenceWindow : Window
             Hide();
             return;
         }
+        _hoverExpandTimer.Stop();
+        _hoverCollapseTimer.Stop();
+        _portalDebounce.Stop();
         CancelIconLoad();
         DisposeWatcher();
         DesktopLayerHelper.DetachFromDesktopLayer(_hwnd);
@@ -535,9 +632,12 @@ public partial class FenceWindow : Window
         LockBadge.Visibility = Config.IsLocked ? Visibility.Visible : Visibility.Collapsed;
         bool isPortal = !string.IsNullOrWhiteSpace(ActivePortalFolderPath);
         PortalBadge.Visibility = isPortal ? Visibility.Visible : Visibility.Collapsed;
-        AddItemBtn.ToolTip = isPortal ? "Open portal folder" : "Add file or app";
+        AccentBar.Visibility = isPortal ? Visibility.Collapsed : Visibility.Visible;
+        PortalBadge.ToolTip = ActivePortalFolderPath;
+        UpdateAddButton();
 
         bool isExpanded = !Config.IsRolledUp || _isHoverExpanded || _isPeeking;
+        AddItemBtn.Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed;
         bool isSideDocked = Config.DockedSide is FenceDockSide.Left or FenceDockSide.Right;
         TabStripBorder.Visibility = isExpanded && Config.Tabs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         RefreshTabs();
@@ -557,9 +657,9 @@ public partial class FenceWindow : Window
 
         if (isSideDocked && !isExpanded)
         {
-            AccentBar.Visibility = Visibility.Collapsed;
             HeaderBorder.Visibility = Visibility.Collapsed;
             BodyHost.Visibility = Visibility.Collapsed;
+            RevealContent(SideTabHost);
             SideTabHost.Visibility = Visibility.Visible;
 
             SideTitleText.Text = Config.Title;
@@ -567,7 +667,8 @@ public partial class FenceWindow : Window
             SideAccentBar.HorizontalAlignment = Config.DockedSide == FenceDockSide.Left
                 ? HorizontalAlignment.Right
                 : HorizontalAlignment.Left;
-            SideExpandGlyph.Text = Config.DockedSide == FenceDockSide.Left ? "\u203A" : "\u2039";
+            SideExpandGlyph.Text = Config.DockedSide == FenceDockSide.Left ? "\uE76C" : "\uE76B";
+            SideTabHost.ToolTip = Config.Title;
 
             Width = SideTabWidth;
             Height = Math.Max(140, Config.Height);
@@ -577,7 +678,8 @@ public partial class FenceWindow : Window
         }
 
         SideTabHost.Visibility = Visibility.Collapsed;
-        AccentBar.Visibility = Visibility.Visible;
+        if (isExpanded) RevealContent(BodyHost);
+        else RevealContent(HeaderBorder);
         HeaderBorder.Visibility = Visibility.Visible;
 
         if (isSideDocked)
@@ -587,8 +689,8 @@ public partial class FenceWindow : Window
             Width = targetW;
             Height = Math.Max(MinExpandedHeight, Config.Height);
             Left = Config.DockedSide == FenceDockSide.Left ? wa.Left : (wa.Right - targetW);
-            RollUpGlyph.ClearValue(TextBlock.FontFamilyProperty);
-            RollUpGlyph.Text = Config.DockedSide == FenceDockSide.Left ? "\u2039" : "\u203A";
+            RollUpGlyph.Text = Config.IsRolledUp && _isHoverExpanded ? "\uE718" :
+                Config.DockedSide == FenceDockSide.Left ? "\uE76B" : "\uE76C";
             RollUpBtn.ToolTip = Config.IsRolledUp && _isHoverExpanded
                 ? "Pin fence open (currently auto-rolls up)"
                 : "Collapse to side edge";
@@ -599,8 +701,7 @@ public partial class FenceWindow : Window
             BodyHost.Visibility = Visibility.Collapsed;
             Width = Math.Max(MinExpandedWidth, Config.Width);
             Height = RolledUpHeight;
-            RollUpGlyph.ClearValue(TextBlock.FontFamilyProperty);
-            RollUpGlyph.Text = "\u2304";
+            RollUpGlyph.Text = "\uE70D";
             RollUpBtn.ToolTip = "Expand fence";
             SetResizeThumbsVisible(false);
         }
@@ -611,14 +712,12 @@ public partial class FenceWindow : Window
             Height = Math.Max(MinExpandedHeight, Config.Height);
             if (Config.IsRolledUp && _isHoverExpanded)
             {
-                RollUpGlyph.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
                 RollUpGlyph.Text = "\uE718";
                 RollUpBtn.ToolTip = "Pin fence open (currently auto-rolls up)";
             }
             else
             {
-                RollUpGlyph.ClearValue(TextBlock.FontFamilyProperty);
-                RollUpGlyph.Text = "\u2303";
+                RollUpGlyph.Text = "\uE70E";
                 RollUpBtn.ToolTip = "Roll up fence (enable auto-roll)";
             }
             SetResizeThumbsVisible(!Config.IsLocked);
@@ -1119,7 +1218,18 @@ public partial class FenceWindow : Window
 
         if (MessageBox.Show(this, message, "Delete Fence", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
         {
-            RestoreAllManagedItemsToDesktop();
+            if (!RestoreAllManagedItemsToDesktop())
+            {
+                RefreshItems();
+                _save();
+                MessageBox.Show(
+                    this,
+                    "One or more files could not be moved back to the Desktop because they are open or in use.\n\nClose them and try deleting this fence again so no files are lost.",
+                    "KinDeck",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             _deleteFence(this);
         }
     }
@@ -1232,6 +1342,12 @@ public partial class FenceWindow : Window
         string? portalPath = ActivePortalFolderPath;
         if (!string.IsNullOrWhiteSpace(portalPath))
         {
+            if (PortalNeedsRetry || !Directory.Exists(portalPath))
+            {
+                AttachPortalWatcher();
+                RefreshItems();
+                return;
+            }
             DesktopLayerHelper.LaunchTarget(portalPath!);
             return;
         }
@@ -1270,7 +1386,9 @@ public partial class FenceWindow : Window
         _lastDragOverTick = Environment.TickCount64;
         _hoverExpandTimer.Stop();
         if (Config.IsRolledUp && !_isHoverExpanded &&
-            (e.Data.GetDataPresent(FenceTileDragFormat) || e.Data.GetDataPresent(DataFormats.FileDrop)))
+            (e.Data.GetDataPresent(FenceTileDragFormat) ||
+             e.Data.GetDataPresent(DataFormats.FileDrop) ||
+             DesktopShellHelper.HasShellIdListData(e.Data)))
         {
             _isHoverExpanded = true;
             ApplyRollUpState();
@@ -1295,13 +1413,21 @@ public partial class FenceWindow : Window
 
         bool hasTile = e.Data.GetDataPresent(FenceTileDragFormat);
         bool hasFile = e.Data.GetDataPresent(DataFormats.FileDrop);
-        if (Config.IsRolledUp && !_isHoverExpanded && (hasTile || hasFile))
+        bool hasShell = DesktopShellHelper.HasShellIdListData(e.Data);
+        if (Config.IsRolledUp && !_isHoverExpanded && (hasTile || hasFile || hasShell))
         {
             _isHoverExpanded = true;
             ApplyRollUpState();
         }
         if (Config.IsRolledUp && _isHoverExpanded && !_hoverCollapseTimer.IsEnabled)
             _hoverCollapseTimer.Start();
+
+        if (PortalNeedsRetry)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
 
         if (e.Data.GetData(FenceTileDragFormat) is FenceTileDragData drag)
         {
@@ -1312,7 +1438,7 @@ public partial class FenceWindow : Window
             return;
         }
 
-        e.Effects = (!Config.IsLocked && hasFile)
+        e.Effects = (!Config.IsLocked && (hasFile || hasShell))
             ? DragDropEffects.Move
             : DragDropEffects.None;
         e.Handled = true;
@@ -1323,6 +1449,15 @@ public partial class FenceWindow : Window
         _lastDragOverTick = 0;
         try
         {
+            // An offline portal must never fall through to regular fence storage.
+            var folder = ActivePortalFolderPath;
+            if (!string.IsNullOrWhiteSpace(folder) && (PortalNeedsRetry || !Directory.Exists(folder)))
+            {
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                RefreshItems();
+                return;
+            }
             if (e.Data.GetData(FenceTileDragFormat) is FenceTileDragData drag)
             {
                 if (Config.IsLocked || ReferenceEquals(drag.SourceWindow, this))
@@ -1332,11 +1467,15 @@ public partial class FenceWindow : Window
                     return;
                 }
 
-                string? destPortal = ActivePortalFolderPath;
-                if (!string.IsNullOrWhiteSpace(destPortal) && Directory.Exists(destPortal))
+                string? destPortal = folder;
+                if (!string.IsNullOrWhiteSpace(destPortal))
                 {
                     bool movedOrCopied = false;
-                    if (File.Exists(drag.TargetPath) || Directory.Exists(drag.TargetPath))
+                    if (DesktopShellHelper.IsVirtualShellPath(drag.TargetPath))
+                    {
+                        movedOrCopied = DesktopShellHelper.TryCreateShellShortcut(drag.TargetPath, destPortal, drag.Label, out _);
+                    }
+                    else if (File.Exists(drag.TargetPath) || Directory.Exists(drag.TargetPath))
                     {
                         if (drag.IsPortalItem || IsInManagedFencesRoot(drag.TargetPath))
                         {
@@ -1352,6 +1491,7 @@ public partial class FenceWindow : Window
                                 try
                                 {
                                     File.Copy(drag.TargetPath, dest, overwrite: false);
+                                    DesktopShellHelper.NotifyFileCreated(dest, isDirectory: false);
                                     movedOrCopied = true;
                                 }
                                 catch { }
@@ -1370,7 +1510,8 @@ public partial class FenceWindow : Window
                 }
 
                 string effectivePath = drag.TargetPath;
-                if (drag.IsPortalItem || IsInManagedFencesRoot(drag.TargetPath))
+                if (!DesktopShellHelper.IsVirtualShellPath(drag.TargetPath) &&
+                    (drag.IsPortalItem || IsInManagedFencesRoot(drag.TargetPath)))
                 {
                     if (TryMoveFileSystemEntry(drag.TargetPath, GetManagedFenceFolder(), out string movedPath))
                         effectivePath = movedPath;
@@ -1385,34 +1526,181 @@ public partial class FenceWindow : Window
             }
 
             if (Config.IsLocked) return;
-            if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
 
-            string? portalDir = ActivePortalFolderPath;
-            if (!string.IsNullOrWhiteSpace(portalDir) && Directory.Exists(portalDir))
+            string[]? filePaths = e.Data.GetData(DataFormats.FileDrop) as string[];
+            var virtualShellItems = DesktopShellHelper.ExtractShellIdListItems(e.Data)
+                .Where(x => x.IsVirtualShellItem)
+                .ToList();
+
+            if ((filePaths is null || filePaths.Length == 0) && virtualShellItems.Count == 0)
+                return;
+
+            var sourceDirsToRefresh = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var publicDesktopBatch = new List<string>();
+            bool movedAny = false;
+
+            string? portalDir = folder;
+            if (!string.IsNullOrWhiteSpace(portalDir))
             {
-                bool movedAny = false;
-                foreach (string path in paths)
+                foreach (var shellItem in virtualShellItems)
                 {
-                    if (TryMoveFileSystemEntry(path, portalDir, out _)) movedAny = true;
+                    if (DesktopShellHelper.TryCreateShellShortcut(shellItem.ParsingName, portalDir, shellItem.DisplayName, out _))
+                    {
+                        movedAny = true;
+                        if (shellItem.DesktopClsid is { } clsid)
+                            DesktopShellHelper.SetDesktopSystemIconHidden(clsid, hidden: true);
+                    }
                 }
-                if (movedAny) RefreshItems();
-                e.Effects = movedAny ? DragDropEffects.Move : DragDropEffects.None;
+
+                if (filePaths is not null)
+                {
+                    foreach (string path in filePaths)
+                    {
+                        if (TryMoveFileSystemEntry(path, portalDir, out _, out bool denied))
+                        {
+                            movedAny = true;
+                            string? srcDir = Path.GetDirectoryName(Path.GetFullPath(path));
+                            if (!string.IsNullOrEmpty(srcDir)) sourceDirsToRefresh.Add(srcDir);
+                        }
+                        else if (denied && IsPathInCommonDesktopFolder(path))
+                        {
+                            publicDesktopBatch.Add(path);
+                        }
+                    }
+                }
+
+                if (publicDesktopBatch.Count > 0)
+                {
+                    var batchCopy = publicDesktopBatch.ToList();
+                    _ = Task.Run(() =>
+                    {
+                        DesktopShellHelper.TryElevatedMovePublicDesktopFiles(batchCopy, portalDir, out var movedMap);
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            if (_allowClose || movedMap.Count == 0) return;
+                            var dirs = movedMap.Keys
+                                .Select(k => Path.GetDirectoryName(Path.GetFullPath(k)))
+                                .Where(d => !string.IsNullOrEmpty(d))
+                                .Select(d => d!)
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
+                                .ToList();
+                            RefreshItems();
+                            DesktopShellHelper.SchedulePostDropDesktopRefresh(Dispatcher, dirs);
+                        });
+                    });
+                }
+
+                if (movedAny)
+                {
+                    RefreshItems();
+                    DesktopShellHelper.SchedulePostDropDesktopRefresh(Dispatcher, sourceDirsToRefresh);
+                }
+                e.Effects = (movedAny || publicDesktopBatch.Count > 0) ? DragDropEffects.Move : DragDropEffects.None;
+                e.Handled = true;
                 return;
             }
 
             bool changed = false;
-            foreach (string path in paths)
+            foreach (var shellItem in virtualShellItems)
             {
-                string effectivePath = path;
-                if (IsPathInUserDesktopFolder(path) && TryMoveFileSystemEntry(path, GetManagedFenceFolder(), out string movedPath))
-                    effectivePath = movedPath;
-                if (AddPath(effectivePath)) changed = true;
+                string normalizedPath = DesktopShellHelper.NormalizeShellPath(shellItem.ParsingName);
+                if (AddShortcutItem(shellItem.DisplayName, normalizedPath))
+                {
+                    changed = true;
+                    movedAny = true;
+                }
+                if (shellItem.DesktopClsid is { } clsid)
+                    DesktopShellHelper.SetDesktopSystemIconHidden(clsid, hidden: true);
             }
+
+            if (filePaths is not null)
+            {
+                string managedDir = GetManagedFenceFolder();
+                foreach (string path in filePaths)
+                {
+                    if (IsPathInUserDesktopFolder(path))
+                    {
+                        string effectivePath = path;
+                        if (TryMoveFileSystemEntry(path, managedDir, out string movedPath, out _))
+                        {
+                            effectivePath = movedPath;
+                            movedAny = true;
+                            string? srcDir = Path.GetDirectoryName(Path.GetFullPath(path));
+                            if (!string.IsNullOrEmpty(srcDir)) sourceDirsToRefresh.Add(srcDir);
+                        }
+                        if (AddPath(effectivePath)) changed = true;
+                    }
+                    else if (IsPathInCommonDesktopFolder(path))
+                    {
+                        if (TryMoveFileSystemEntry(path, managedDir, out string movedPath, out bool denied))
+                        {
+                            movedAny = true;
+                            string? srcDir = Path.GetDirectoryName(Path.GetFullPath(path));
+                            if (!string.IsNullOrEmpty(srcDir)) sourceDirsToRefresh.Add(srcDir);
+                            if (AddPath(movedPath)) changed = true;
+                        }
+                        else if (denied)
+                        {
+                            publicDesktopBatch.Add(path);
+                        }
+                        else
+                        {
+                            if (AddPath(path)) changed = true;
+                        }
+                    }
+                    else
+                    {
+                        if (AddPath(path)) changed = true;
+                    }
+                }
+
+                if (publicDesktopBatch.Count > 0)
+                {
+                    var batchCopy = publicDesktopBatch.ToList();
+                    _ = Task.Run(() =>
+                    {
+                        DesktopShellHelper.TryElevatedMovePublicDesktopFiles(batchCopy, managedDir, out var movedMap);
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            if (_allowClose) return;
+                            bool asyncChanged = false;
+                            var dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            foreach (string path in batchCopy)
+                            {
+                                string normalized = Path.GetFullPath(path);
+                                if (movedMap.TryGetValue(normalized, out string? movedPath))
+                                {
+                                    string? srcDir = Path.GetDirectoryName(normalized);
+                                    if (!string.IsNullOrEmpty(srcDir)) dirs.Add(srcDir);
+                                    if (AddPath(movedPath)) asyncChanged = true;
+                                }
+                                else
+                                {
+                                    if (AddPath(path)) asyncChanged = true;
+                                }
+                            }
+                            if (asyncChanged)
+                            {
+                                RefreshItems();
+                                _save();
+                            }
+                            if (dirs.Count > 0)
+                                DesktopShellHelper.SchedulePostDropDesktopRefresh(Dispatcher, dirs);
+                        });
+                    });
+                }
+            }
+
             if (changed)
             {
                 RefreshItems();
                 _save();
             }
+            if (sourceDirsToRefresh.Count > 0)
+                DesktopShellHelper.SchedulePostDropDesktopRefresh(Dispatcher, sourceDirsToRefresh);
+
+            e.Effects = movedAny ? DragDropEffects.Move : (changed ? DragDropEffects.Link : DragDropEffects.None);
+            e.Handled = true;
         }
         finally
         {
@@ -1503,7 +1791,27 @@ public partial class FenceWindow : Window
             if (string.IsNullOrEmpty(dir)) return false;
             string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            return string.Equals(dir, userDesktop, StringComparison.OrdinalIgnoreCase);
+            string profileDesktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop")
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(dir, userDesktop, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(dir, profileDesktop, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsPathInCommonDesktopFolder(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            string? dir = Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.IsNullOrEmpty(dir)) return false;
+            string commonDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(dir, commonDesktop, StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
@@ -1566,6 +1874,9 @@ public partial class FenceWindow : Window
         _hoverCollapseTimer.Stop();
 
         DragDropEffects result = DragDropEffects.None;
+        string? portalDesktopClsid = tile.IsPortalItem
+            ? DesktopShellHelper.TryExtractDesktopClsid(tile.TargetPath)
+            : null;
         try
         {
             var data = new DataObject();
@@ -1577,9 +1888,10 @@ public partial class FenceWindow : Window
                 tile.Arguments,
                 tile.IsPortalItem));
 
-            // Only attach FileDrop for non-Desktop portal items so Explorer never shows
-            // "source and destination are the same" when dragging a Desktop shortcut out of a fence.
+            // Only attach FileDrop for non-Desktop portal items (and never for system icon shortcuts
+            // like Recycle Bin) so Explorer never shows "source and destination are the same" or drops a duplicate .lnk.
             if (tile.IsPortalItem &&
+                portalDesktopClsid is null &&
                 !IsPathInDesktopFolder(tile.TargetPath) &&
                 (File.Exists(tile.TargetPath) || Directory.Exists(tile.TargetPath)))
             {
@@ -1599,7 +1911,23 @@ public partial class FenceWindow : Window
         if (tile.IsPortalItem)
         {
             if (result == DragDropEffects.Move)
+            {
                 RefreshItems();
+            }
+            else if (result == DragDropEffects.None && portalDesktopClsid is not null && DesktopLayerHelper.IsCursorOverDesktop())
+            {
+                try
+                {
+                    if (File.Exists(tile.TargetPath))
+                    {
+                        File.Delete(tile.TargetPath);
+                        DesktopShellHelper.NotifyFileDeleted(tile.TargetPath, isDirectory: false);
+                    }
+                }
+                catch { }
+                DesktopShellHelper.SetDesktopSystemIconHidden(portalDesktopClsid, hidden: false);
+                RefreshItems();
+            }
         }
         else if (result == DragDropEffects.Move)
         {
@@ -1610,10 +1938,23 @@ public partial class FenceWindow : Window
         }
         else if (result == DragDropEffects.None && DesktopLayerHelper.IsCursorOverDesktop())
         {
-            if (IsInManagedFencesRoot(tile.TargetPath))
-                RestoreManagedItemToDesktop(tile.TargetPath);
+            if (IsInManagedFencesRoot(tile.TargetPath) || DesktopShellHelper.IsVirtualShellPath(tile.TargetPath))
+            {
+                if (!RestoreManagedItemToDesktop(tile.TargetPath))
+                {
+                    MessageBox.Show(
+                        this,
+                        $"Could not move \"{tile.Label}\" back to the Desktop because it may be open or in use.",
+                        "KinDeck",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+            }
             else if (!IsPathInDesktopFolder(tile.TargetPath))
+            {
                 TryCopyShortcutToDesktop(tile.TargetPath);
+            }
             ActiveItems.RemoveAll(i => i.Id == tile.Id);
             CleanupEmptyManagedFolder();
             RefreshItems();
@@ -1664,7 +2005,16 @@ public partial class FenceWindow : Window
     {
         if (TryGetTileVmFromMenu(sender, out var vm) && vm is not null && !vm.IsPortalItem)
         {
-            RestoreManagedItemToDesktop(vm.TargetPath);
+            if (!RestoreManagedItemToDesktop(vm.TargetPath))
+            {
+                MessageBox.Show(
+                    this,
+                    $"Could not move \"{vm.Label}\" back to the Desktop because it may be open or in use.",
+                    "KinDeck",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
             ActiveItems.RemoveAll(i => i.Id == vm.Id);
             CleanupEmptyManagedFolder();
             RefreshItems();

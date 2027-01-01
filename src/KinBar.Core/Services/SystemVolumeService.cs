@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace KinBar.Core.Services;
 
-public readonly record struct VolumeSnapshot(int Percent, bool IsMuted);
+public readonly record struct VolumeSnapshot(int Percent, bool IsMuted, bool IsFromKinBar = false);
 
 public readonly record struct AudioOutputDevice(string Id, string Name, bool IsDefault)
 {
@@ -28,10 +28,18 @@ public static class SystemVolumeService
     private static readonly Guid IID_IAudioEndpointVolume = new("5CDF2C82-841E-4546-9722-0CF74078229A");
     private static readonly Guid IID_IAudioSessionManager2 = new("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F");
     private static readonly Guid CLSID_MMDeviceEnumerator = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    public static readonly Guid KinBarVolumeEventContext = new("7E9F6C31-9B14-4C0A-8F2D-5C8D3E4A1B09");
+
+    private static readonly Lazy<string> CachedOsDisplayName = new(QueryOsDisplayName);
 
     public static string ResolveUserDisplayName(string? customName)
     {
         if (!string.IsNullOrWhiteSpace(customName)) return customName.Trim();
+        return CachedOsDisplayName.Value;
+    }
+
+    private static string QueryOsDisplayName()
+    {
         try
         {
             var sb = new System.Text.StringBuilder(256);
@@ -57,68 +65,126 @@ public static class SystemVolumeService
     /// </summary>
     public sealed class VolumeMonitor : IDisposable
     {
+        private readonly object _lock = new();
         private object? _enumeratorObj;
+        private IMMDeviceEnumerator? _enumerator;
+        private DeviceNotificationClient? _deviceClient;
+        private IntPtr _deviceClientPtr;
         private IMMDevice? _device;
         private object? _endpointObj;
         private IAudioEndpointVolume? _volume;
         private Callback? _callback;
+        private IntPtr _callbackPtr;
         private bool _disposed;
 
         public event Action<VolumeSnapshot>? VolumeChanged;
 
         public void Start()
         {
-            if (_volume is not null || _disposed) return;
+            lock (_lock)
+            {
+                if (_enumerator is not null || _disposed) return;
+                try
+                {
+                    Type? type = Type.GetTypeFromCLSID(CLSID_MMDeviceEnumerator);
+                    if (type is null) return;
+                    _enumeratorObj = Activator.CreateInstance(type);
+                    if (_enumeratorObj is not IMMDeviceEnumerator enumerator) return;
+                    _enumerator = enumerator;
+
+                    _deviceClient = new DeviceNotificationClient(OnDefaultDeviceChanged);
+                    _deviceClientPtr = Marshal.GetComInterfaceForObject(_deviceClient, typeof(IMMNotificationClient));
+                    _enumerator.RegisterEndpointNotificationCallback(_deviceClientPtr);
+
+                    BindDefaultEndpointLocked();
+                }
+                catch
+                {
+                    DisposeLocked();
+                }
+            }
+        }
+
+        private void OnDefaultDeviceChanged(int flow, int role)
+        {
+            if (flow != eRender || role != eConsole) return;
+            lock (_lock)
+            {
+                if (_disposed || _enumerator is null) return;
+                UnbindEndpointLocked();
+                BindDefaultEndpointLocked();
+            }
+        }
+
+        private void BindDefaultEndpointLocked()
+        {
+            if (_enumerator is null) return;
             try
             {
-                Type? type = Type.GetTypeFromCLSID(CLSID_MMDeviceEnumerator);
-                if (type is null) return;
-                _enumeratorObj = Activator.CreateInstance(type);
-                if (_enumeratorObj is not IMMDeviceEnumerator enumerator) return;
-                if (enumerator.GetDefaultAudioEndpoint(eRender, eConsole, out _device) != 0 || _device is null) return;
+                if (_enumerator.GetDefaultAudioEndpoint(eRender, eConsole, out _device) != 0 || _device is null) return;
                 Guid iid = IID_IAudioEndpointVolume;
                 if (_device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out _endpointObj) != 0 || _endpointObj is not IAudioEndpointVolume vol) return;
 
                 _volume = vol;
                 _callback = new Callback(snap => VolumeChanged?.Invoke(snap));
-                IntPtr cbPtr = Marshal.GetComInterfaceForObject(_callback, typeof(IAudioEndpointVolumeCallback));
-                try
-                {
-                    _volume.RegisterControlChangeNotify(cbPtr);
-                }
-                finally
-                {
-                    Marshal.Release(cbPtr);
-                }
+                _callbackPtr = Marshal.GetComInterfaceForObject(_callback, typeof(IAudioEndpointVolumeCallback));
+                _volume.RegisterControlChangeNotify(_callbackPtr);
             }
             catch
             {
-                Dispose();
+                UnbindEndpointLocked();
             }
         }
 
-        public void Dispose()
+        private void UnbindEndpointLocked()
         {
-            if (_disposed) return;
-            _disposed = true;
             try
             {
-                if (_volume is not null && _callback is not null)
-                {
-                    IntPtr cbPtr = Marshal.GetComInterfaceForObject(_callback, typeof(IAudioEndpointVolumeCallback));
-                    try { _volume.UnregisterControlChangeNotify(cbPtr); }
-                    finally { Marshal.Release(cbPtr); }
-                }
+                if (_volume is not null && _callbackPtr != IntPtr.Zero)
+                    _volume.UnregisterControlChangeNotify(_callbackPtr);
             }
             catch { }
+            if (_callbackPtr != IntPtr.Zero)
+            {
+                try { Marshal.Release(_callbackPtr); } catch { }
+                _callbackPtr = IntPtr.Zero;
+            }
             ReleaseCom(_endpointObj);
             ReleaseCom(_device);
-            ReleaseCom(_enumeratorObj);
             _volume = null;
             _callback = null;
             _endpointObj = null;
             _device = null;
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                DisposeLocked();
+            }
+        }
+
+        private void DisposeLocked()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            UnbindEndpointLocked();
+            try
+            {
+                if (_enumerator is not null && _deviceClientPtr != IntPtr.Zero)
+                    _enumerator.UnregisterEndpointNotificationCallback(_deviceClientPtr);
+            }
+            catch { }
+            if (_deviceClientPtr != IntPtr.Zero)
+            {
+                try { Marshal.Release(_deviceClientPtr); } catch { }
+                _deviceClientPtr = IntPtr.Zero;
+            }
+            ReleaseCom(_enumeratorObj);
+            _enumerator = null;
             _enumeratorObj = null;
+            _deviceClient = null;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -140,6 +206,32 @@ public static class SystemVolumeService
             int OnNotify(IntPtr pNotify);
         }
 
+        [ComImport]
+        [Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMNotificationClient
+        {
+            [PreserveSig] int OnDeviceStateChanged([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId, int dwNewState);
+            [PreserveSig] int OnDeviceAdded([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId);
+            [PreserveSig] int OnDeviceRemoved([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId);
+            [PreserveSig] int OnDefaultDeviceChanged(int flow, int role, [MarshalAs(UnmanagedType.LPWStr)] string? pwstrDefaultDeviceId);
+            [PreserveSig] int OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId, PROPERTYKEY key);
+        }
+
+        [ComVisible(true)]
+        private sealed class DeviceNotificationClient(Action<int, int> onDefaultChanged) : IMMNotificationClient
+        {
+            public int OnDeviceStateChanged(string pwstrDeviceId, int dwNewState) => 0;
+            public int OnDeviceAdded(string pwstrDeviceId) => 0;
+            public int OnDeviceRemoved(string pwstrDeviceId) => 0;
+            public int OnDefaultDeviceChanged(int flow, int role, string? pwstrDefaultDeviceId)
+            {
+                try { onDefaultChanged(flow, role); } catch { }
+                return 0;
+            }
+            public int OnPropertyValueChanged(string pwstrDeviceId, PROPERTYKEY key) => 0;
+        }
+
         [ComVisible(true)]
         private sealed class Callback(Action<VolumeSnapshot> onChanged) : IAudioEndpointVolumeCallback
         {
@@ -151,7 +243,8 @@ public static class SystemVolumeService
                     {
                         var data = Marshal.PtrToStructure<AUDIO_VOLUME_NOTIFICATION_DATA>(pNotify);
                         int pct = (int)Math.Round(Math.Clamp(data.fMasterVolume, 0f, 1f) * 100f);
-                        onChanged(new VolumeSnapshot(pct, data.bMuted));
+                        bool fromKinBar = data.guidEventContext == KinBarVolumeEventContext;
+                        onChanged(new VolumeSnapshot(pct, data.bMuted, fromKinBar));
                     }
                 }
                 catch { }
@@ -171,7 +264,7 @@ public static class SystemVolumeService
     {
         vol.GetMasterVolumeLevelScalar(out float current);
         float next = Math.Clamp(current + deltaScalar, 0f, 1f);
-        Guid ctx = Guid.Empty;
+        Guid ctx = KinBarVolumeEventContext;
         vol.SetMasterVolumeLevelScalar(next, ref ctx);
         if (deltaScalar > 0f)
         {
@@ -179,23 +272,40 @@ public static class SystemVolumeService
             if (wasMuted) vol.SetMute(false, ref ctx);
         }
         vol.GetMute(out bool muted);
-        return new VolumeSnapshot((int)Math.Round(next * 100f), muted);
+        return new VolumeSnapshot((int)Math.Round(next * 100f), muted, IsFromKinBar: true);
+    });
+
+    public static VolumeSnapshot? AdjustVolumeStep(int deltaPercent) => WithEndpoint(vol =>
+    {
+        vol.GetMasterVolumeLevelScalar(out float current);
+        int curPct = (int)Math.Round(Math.Clamp(current, 0f, 1f) * 100f);
+        int nextPct = Math.Clamp(curPct + deltaPercent, 0, 100);
+        float next = nextPct / 100f;
+        Guid ctx = KinBarVolumeEventContext;
+        vol.SetMasterVolumeLevelScalar(next, ref ctx);
+        if (deltaPercent > 0)
+        {
+            vol.GetMute(out bool wasMuted);
+            if (wasMuted) vol.SetMute(false, ref ctx);
+        }
+        vol.GetMute(out bool muted);
+        return new VolumeSnapshot(nextPct, muted, IsFromKinBar: true);
     });
 
     public static VolumeSnapshot? ToggleMute() => WithEndpoint(vol =>
     {
         vol.GetMute(out bool muted);
         bool nextMuted = !muted;
-        Guid ctx = Guid.Empty;
+        Guid ctx = KinBarVolumeEventContext;
         vol.SetMute(nextMuted, ref ctx);
         vol.GetMasterVolumeLevelScalar(out float scalar);
-        return new VolumeSnapshot((int)Math.Round(Math.Clamp(scalar, 0f, 1f) * 100f), nextMuted);
+        return new VolumeSnapshot((int)Math.Round(Math.Clamp(scalar, 0f, 1f) * 100f), nextMuted, IsFromKinBar: true);
     });
 
     public static VolumeSnapshot? SetVolumeScalar(float scalar) => WithEndpoint(vol =>
     {
         float clamped = Math.Clamp(scalar, 0f, 1f);
-        Guid ctx = Guid.Empty;
+        Guid ctx = KinBarVolumeEventContext;
         vol.SetMasterVolumeLevelScalar(clamped, ref ctx);
         if (clamped > 0f)
         {
@@ -203,7 +313,7 @@ public static class SystemVolumeService
             if (muted) vol.SetMute(false, ref ctx);
         }
         vol.GetMute(out bool isMuted);
-        return new VolumeSnapshot((int)Math.Round(clamped * 100f), isMuted);
+        return new VolumeSnapshot((int)Math.Round(clamped * 100f), isMuted, IsFromKinBar: true);
     });
 
     public static IReadOnlyList<AppAudioSession> GetActiveAudioSessions()
@@ -401,7 +511,8 @@ public static class SystemVolumeService
         {
             try
             {
-                Marshal.FinalReleaseComObject(obj);
+                // ReleaseComObject (not FinalReleaseComObject) so shared COM singletons like VolumeMonitor's RCW stay alive.
+                Marshal.ReleaseComObject(obj);
             }
             catch
             {
@@ -414,8 +525,11 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
-        int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
-        int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice? endpoint);
+        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice? endpoint);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string pwstrId, out IMMDevice? ppDevice);
+        [PreserveSig] int RegisterEndpointNotificationCallback(IntPtr pClient);
+        [PreserveSig] int UnregisterEndpointNotificationCallback(IntPtr pClient);
     }
 
     public static IReadOnlyList<AudioOutputDevice> GetOutputDevices()
@@ -548,8 +662,8 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceCollection
     {
-        int GetCount(out uint pcDevices);
-        int Item(uint nDevice, out IMMDevice? ppDevice);
+        [PreserveSig] int GetCount(out uint pcDevices);
+        [PreserveSig] int Item(uint nDevice, out IMMDevice? ppDevice);
     }
 
     [ComImport]
@@ -557,11 +671,11 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IPropertyStore
     {
-        int GetCount(out uint cProps);
-        int GetAt(uint iProp, out PROPERTYKEY pkey);
-        int GetValue(ref PROPERTYKEY key, out PROPVARIANT pv);
-        int SetValue(ref PROPERTYKEY key, ref PROPVARIANT propvar);
-        int Commit();
+        [PreserveSig] int GetCount(out uint cProps);
+        [PreserveSig] int GetAt(uint iProp, out PROPERTYKEY pkey);
+        [PreserveSig] int GetValue(ref PROPERTYKEY key, out PROPVARIANT pv);
+        [PreserveSig] int SetValue(ref PROPERTYKEY key, ref PROPVARIANT propvar);
+        [PreserveSig] int Commit();
     }
 
     [ComImport]
@@ -588,10 +702,10 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDevice
     {
-        int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object? interfacePointer);
-        int OpenPropertyStore(int stgmAccess, out IPropertyStore? ppProperties);
-        int GetId([MarshalAs(UnmanagedType.LPWStr)] out string? ppstrId);
-        int GetState(out int pdwState);
+        [PreserveSig] int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object? interfacePointer);
+        [PreserveSig] int OpenPropertyStore(int stgmAccess, out IPropertyStore? ppProperties);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string? ppstrId);
+        [PreserveSig] int GetState(out int pdwState);
     }
 
     [ComImport]
@@ -599,19 +713,19 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioEndpointVolume
     {
-        int RegisterControlChangeNotify(IntPtr pNotify);
-        int UnregisterControlChangeNotify(IntPtr pNotify);
-        int GetChannelCount(out int pnChannelCount);
-        int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
-        int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
-        int GetMasterVolumeLevel(out float pfLevelDB);
-        int GetMasterVolumeLevelScalar(out float pfLevel);
-        int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);
-        int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);
-        int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
-        int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
-        int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
-        int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+        [PreserveSig] int RegisterControlChangeNotify(IntPtr pNotify);
+        [PreserveSig] int UnregisterControlChangeNotify(IntPtr pNotify);
+        [PreserveSig] int GetChannelCount(out int pnChannelCount);
+        [PreserveSig] int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
+        [PreserveSig] int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
+        [PreserveSig] int GetMasterVolumeLevel(out float pfLevelDB);
+        [PreserveSig] int GetMasterVolumeLevelScalar(out float pfLevel);
+        [PreserveSig] int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);
+        [PreserveSig] int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);
+        [PreserveSig] int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+        [PreserveSig] int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
     }
 
     [ComImport]
@@ -619,9 +733,9 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionManager2
     {
-        int GetAudioSessionControl(IntPtr audioSessionGuid, uint streamFlags, out IntPtr sessionControl);
-        int GetSimpleAudioVolume(IntPtr audioSessionGuid, uint streamFlags, out IntPtr audioVolume);
-        int GetSessionEnumerator(out IAudioSessionEnumerator? sessionEnum);
+        [PreserveSig] int GetAudioSessionControl(IntPtr audioSessionGuid, uint streamFlags, out IntPtr sessionControl);
+        [PreserveSig] int GetSimpleAudioVolume(IntPtr audioSessionGuid, uint streamFlags, out IntPtr audioVolume);
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator? sessionEnum);
     }
 
     [ComImport]
@@ -629,8 +743,8 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionEnumerator
     {
-        int GetCount(out int sessionCount);
-        int GetSession(int sessionCount, out IAudioSessionControl? session);
+        [PreserveSig] int GetCount(out int sessionCount);
+        [PreserveSig] int GetSession(int sessionCount, out IAudioSessionControl? session);
     }
 
     [ComImport]
@@ -638,15 +752,15 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionControl
     {
-        int GetState(out int pRetVal);
-        int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
-        int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
-        int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        int GetGroupingParam(out Guid pRetVal);
-        int SetGroupingParam(ref Guid @override, ref Guid eventContext);
-        int RegisterAudioSessionNotification(IntPtr newNotifications);
-        int UnregisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int GetState(out int pRetVal);
+        [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
+        [PreserveSig] int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
+        [PreserveSig] int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetGroupingParam(out Guid pRetVal);
+        [PreserveSig] int SetGroupingParam(ref Guid @override, ref Guid eventContext);
+        [PreserveSig] int RegisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr newNotifications);
     }
 
     [ComImport]
@@ -654,20 +768,20 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionControl2
     {
-        int GetState(out int pRetVal);
-        int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
-        int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
-        int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
-        int GetGroupingParam(out Guid pRetVal);
-        int SetGroupingParam(ref Guid @override, ref Guid eventContext);
-        int RegisterAudioSessionNotification(IntPtr newNotifications);
-        int UnregisterAudioSessionNotification(IntPtr newNotifications);
-        int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
-        int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
-        int GetProcessId(out uint pRetVal);
-        int IsSystemSoundsSession();
-        int SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool optOut);
+        [PreserveSig] int GetState(out int pRetVal);
+        [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
+        [PreserveSig] int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
+        [PreserveSig] int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string value, ref Guid eventContext);
+        [PreserveSig] int GetGroupingParam(out Guid pRetVal);
+        [PreserveSig] int SetGroupingParam(ref Guid @override, ref Guid eventContext);
+        [PreserveSig] int RegisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr newNotifications);
+        [PreserveSig] int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
+        [PreserveSig] int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string? pRetVal);
+        [PreserveSig] int GetProcessId(out uint pRetVal);
+        [PreserveSig] int IsSystemSoundsSession();
+        [PreserveSig] int SetDuckingPreference([MarshalAs(UnmanagedType.Bool)] bool optOut);
     }
 
     [ComImport]
@@ -675,9 +789,9 @@ public static class SystemVolumeService
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISimpleAudioVolume
     {
-        int SetMasterVolume(float fLevel, ref Guid eventContext);
-        int GetMasterVolume(out float pfLevel);
-        int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid eventContext);
-        int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+        [PreserveSig] int SetMasterVolume(float fLevel, ref Guid eventContext);
+        [PreserveSig] int GetMasterVolume(out float pfLevel);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid eventContext);
+        [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
     }
 }

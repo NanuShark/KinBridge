@@ -103,13 +103,16 @@ public partial class TrayOverflowCard : UserControl
         if (sender is not Button { Tag: TrayTileModel model } btn) return;
         e.Handled = true;
 
-        // Live hosted icon: dispatch authentic right-click context menu directly to the app!
+        // Live hosted icon: dispatch authentic right-click context menu directly to the app.
+        // If UIPI blocks PostMessage (e.g. elevated/SYSTEM apps like AnyDesk), fall through to KinBar's menu.
         if (model.Entry.HostedIcon is not null)
         {
             Point? cursor = GetCursorScreenPoint();
-            _closeDeck();
-            _ = Task.Run(() => WindowsTrayService.HandleTrayClick(model.Entry, TrayMouseAction.RightClick, cursor));
-            return;
+            if (WindowsTrayService.HandleTrayClick(model.Entry, TrayMouseAction.RightClick, cursor))
+            {
+                _closeDeck();
+                return;
+            }
         }
 
         // Fallback menu for apps not yet registered via Shell_NotifyIcon.
@@ -170,7 +173,7 @@ public partial class TrayOverflowCard : UserControl
                 _ = Task.Run(async () =>
                 {
                     WindowsTrayService.QuitTrayItem(model.Entry, force: true);
-                    await Task.Delay(350).ConfigureAwait(false);
+                    await Task.Delay(500).ConfigureAwait(false);
                     _ = Dispatcher.InvokeAsync(() => _ = RefreshAsync());
                 });
             };

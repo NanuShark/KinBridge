@@ -105,29 +105,29 @@ public partial class SettingsFlyoutWindow : Window
         SyncUi();
         Show();
         UpdateLayout();
-        PositionAtAnchor();
-        PanelPerspective.AnimateEntrance(FlyoutBorder, edge, PanelMotion.Settings);
+        double originX = PositionAtAnchor();
+        PanelPerspective.AnimateEntrance(FlyoutBorder, edge, PanelMotion.Settings, originX);
         Activate();
     }
 
-    private void PositionAtAnchor()
+    private double PositionAtAnchor()
     {
         var anchorRect = _anchor;
         var edge = _edge;
-        DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        var work = DwmGlassHelper.ForAnchor(anchorRect).WorkRect;
+        MonitorBounds primary = DwmGlassHelper.ForAnchor(anchorRect);
+        var (dpiScaleX, dpiScaleY) = PanelPerspective.GetMonitorDpi(primary, this);
+        var work = primary.WorkRect;
         double room = edge == DockEdge.Bottom ? anchorRect.Top - work.Top : work.Bottom - anchorRect.Bottom;
         double chrome = ActualHeight - SettingsScroll.ActualHeight;
-        SettingsScroll.MaxHeight = Math.Clamp(room / dpi.DpiScaleY - chrome - 18, 90, 520);
-        double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpi.DpiScaleX;
-        double hPx = (ActualHeight > 0 ? ActualHeight : 540) * dpi.DpiScaleY;
+        SettingsScroll.MaxHeight = Math.Clamp(room / dpiScaleY - chrome - 18, 90, 520);
+        double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpiScaleX;
+        double hPx = (ActualHeight > 0 ? ActualHeight : 540) * dpiScaleY;
 
         double targetX = anchorRect.Right - wPx;
         double targetY = edge == DockEdge.Bottom
-            ? anchorRect.Top - hPx - 8 * dpi.DpiScaleY
-            : anchorRect.Bottom + 8 * dpi.DpiScaleY;
+            ? anchorRect.Top - hPx - 8 * dpiScaleY
+            : anchorRect.Bottom + 8 * dpiScaleY;
 
-        MonitorBounds primary = DwmGlassHelper.ForAnchor(anchorRect);
         (double cx, double cy) = LayoutPersistenceService.ClampToAvailableMonitors(targetX, targetY, wPx, hPx, [primary]);
 
         IntPtr hwnd = new WindowInteropHelper(this).Handle;
@@ -135,6 +135,8 @@ public partial class SettingsFlyoutWindow : Window
         {
             NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, (int)Math.Round(cx), (int)Math.Round(cy), 0, 0, NativeMethods.SWP_NOSIZE);
         }
+        int anchorCx = (anchorRect.Left + anchorRect.Right) / 2;
+        return wPx > 1 ? Math.Clamp((anchorCx - cx) / wPx, 0.1, 0.9) : 0.9;
     }
 
     public void ForceClose()
@@ -226,7 +228,9 @@ public partial class SettingsFlyoutWindow : Window
         _syncingGap = false;
         bool premium = ThemeManager.IsLivingGlass(_config.ActiveTheme);
         GlassOptions.Visibility = premium ? Visibility.Visible : Visibility.Collapsed;
-        SetPillState(ThemePremiumBtn, premium, activeFill, activeBorder, idleFill, idleBorder);
+        SetPillState(ThemePremiumBtn, premium && !ThemeManager.IsSignatureFinish(_config.ActiveTheme), activeFill, activeBorder, idleFill, idleBorder);
+        foreach (var finishBtn in new[] { FinishBlackPearlBtn, FinishChampagneBtn, FinishGlacierBtn, FinishGraphiteBtn, FinishPorcelainBtn, FinishMidnightBtn })
+            SetPillState(finishBtn, string.Equals(_config.ActiveTheme.ToString(), finishBtn.Tag as string, StringComparison.OrdinalIgnoreCase), activeFill, activeBorder, idleFill, idleBorder);
         SetPillState(HeightCompactBtn, _config.BarHeight <= 51, activeFill, activeBorder, idleFill, idleBorder);
         SetPillState(HeightSpaciousBtn, _config.BarHeight > 51, activeFill, activeBorder, idleFill, idleBorder);
         foreach (var choice in new[] { SpinBtn, PulseBtn, OffBtn })
@@ -245,6 +249,7 @@ public partial class SettingsFlyoutWindow : Window
         AiMonitorOptionsCard.Visibility = _config.IsWidgetEnabled("ai") ? Visibility.Visible : Visibility.Collapsed;
         WidgetNetworkCheck.IsChecked = _config.IsWidgetEnabled("network");
         WidgetWeatherCheck.IsChecked = _config.IsWidgetEnabled("weather");
+        WidgetDevicesCheck.IsChecked = _config.IsWidgetEnabled("devices");
         WidgetClockCheck.IsChecked = _config.IsWidgetEnabled("clock");
 
         _syncingUtility = true;
@@ -329,6 +334,15 @@ public partial class SettingsFlyoutWindow : Window
     }
 
     private void OnThemePremiumClick(object sender, RoutedEventArgs e) => SaveGlass(sender, e);
+    private void OnFinishClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag } && Enum.TryParse<ThemePreset>(tag, ignoreCase: true, out var preset))
+        {
+            _config.GlassAccent = ThemeManager.DefaultAccentHex(preset);
+            _setTheme(preset);
+            SyncUi();
+        }
+    }
     private void OnBarCompact(object sender, RoutedEventArgs e) { _config.BarHeight = 50; _layoutChanged(); SyncUi(); }
     private void OnBarSpacious(object sender, RoutedEventArgs e) { _config.BarHeight = 54; _layoutChanged(); SyncUi(); }
 
@@ -340,10 +354,22 @@ public partial class SettingsFlyoutWindow : Window
             Filter = "KinBar Theme (*.json)|*.json",
             FileName = "kinbar-theme.json"
         };
-        if (dlg.ShowDialog() == true)
+        _switchingLayout = true;
+        try
         {
-            _config.ApplyGlassOptions(_themeManager);
-            System.IO.File.WriteAllText(dlg.FileName, _themeManager.ExportThemeJson(_config.ActiveTheme));
+            if (dlg.ShowDialog() == true)
+            {
+                _config.ApplyGlassOptions(_themeManager);
+                System.IO.File.WriteAllText(dlg.FileName, _themeManager.ExportThemeJson(_config.ActiveTheme));
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not export theme.\n\n{ex.Message}", "KinBar", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _switchingLayout = false;
         }
     }
 
@@ -354,17 +380,29 @@ public partial class SettingsFlyoutWindow : Window
             Title = "Import KinBar Theme JSON",
             Filter = "KinBar Theme (*.json)|*.json"
         };
-        if (dlg.ShowDialog() == true &&
-            ThemeManager.TryParseThemeJson(System.IO.File.ReadAllText(dlg.FileName), out var dto) &&
-            dto is not null)
+        _switchingLayout = true;
+        try
         {
-            _config.GlassOpacity = Math.Clamp(dto.GlassOpacity, 0, 100);
-            _config.GlassAccent = dto.GlassAccent;
-            _config.WallpaperEdges = dto.WallpaperEdges;
-            _config.ReactiveLight = dto.ReactiveLight;
-            _config.CircadianGlass = dto.CircadianGlass;
-            _setTheme(dto.BasePreset);
-            SyncUi();
+            if (dlg.ShowDialog() == true &&
+                ThemeManager.TryParseThemeJson(System.IO.File.ReadAllText(dlg.FileName), out var dto) &&
+                dto is not null)
+            {
+                _config.GlassOpacity = Math.Clamp(dto.GlassOpacity, 0, 100);
+                _config.GlassAccent = dto.GlassAccent;
+                _config.WallpaperEdges = dto.WallpaperEdges;
+                _config.ReactiveLight = dto.ReactiveLight;
+                _config.CircadianGlass = dto.CircadianGlass;
+                _setTheme(dto.BasePreset);
+                SyncUi();
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not import theme.\n\n{ex.Message}", "KinBar", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _switchingLayout = false;
         }
     }
     private void SaveGlass(object sender, RoutedEventArgs e)

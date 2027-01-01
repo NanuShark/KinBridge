@@ -23,8 +23,16 @@ public partial class HoverDeckWindow : Window
     private DockEdge _edge;
     private double _lastOriginX = 0.5;
     private int _hideToken;
+    private bool _isProjected;
+    private bool _isDismissing;
+    private PanelMotion _lastMotion = PanelMotion.Popover;
+    private double _seedWidth = 68.0;
+    private double _seedHeight = 18.0;
     private readonly Func<bool> _usePanelTilt;
     private readonly bool _layeredMode;
+
+    internal bool IsDismissing => _isDismissing;
+    private FrameworkElement AnimatedTarget => _isProjected && Content is Viewport3D scene ? scene : CardBorder;
 
     public HoverDeckWindow(bool nativePreview = false, Func<bool>? usePanelTilt = null, bool layered = false)
     {
@@ -80,12 +88,20 @@ public partial class HoverDeckWindow : Window
     public void ShowCard(UIElement content, NativeMethods.RECT anchorRect, DockEdge edge)
     {
         _hideToken++;
+        _isDismissing = false;
         _anchor = anchorRect;
         _edge = edge;
+        PanelPerspective.Cancel(AnimatedTarget);
+        PanelPerspective.Cancel(CardBorder);
+        PanelPerspective.Reset(this, CardBorder);
+        _isProjected = false;
         CardBorder.BeginAnimation(OpacityProperty, null);
         CardBorder.Opacity = 1;
         CardBorder.RenderTransform = Transform.Identity;
-        PanelPerspective.Reset(this, CardBorder);
+        CardBorder.Clip = null;
+        CardContent.BeginAnimation(OpacityProperty, null);
+        CardContent.Opacity = 1;
+        CardContent.RenderTransform = Transform.Identity;
         bool label = content is HoverCards.AppPreviewCard && AllowsTransparency;
         bool compactTray = content is HoverCards.TrayOverflowCard;
         bool compactCard = content is HoverCards.HardwareMonitorCard
@@ -103,13 +119,14 @@ public partial class HoverDeckWindow : Window
         if (AllowsTransparency && !label)
         {
             double r = TryFindResource("Kin.CapsuleCornerRadius") is CornerRadius cr ? Math.Min(cr.TopLeft, 16) : 14;
-            CardBorder.CornerRadius = new CornerRadius(r);
+            CardBorder.CornerRadius = new CornerRadius(content is HoverCards.CenterDeckCard ? 25 : r);
         }
         Lip.Visibility = label ? Visibility.Collapsed : Visibility.Visible;
         CardContent.Content = content;
         bool tilt = _layeredMode && _usePanelTilt();
-        if (AllowsTransparency && !label && content is not HoverCards.CenterDeckCard && tilt)
-            PanelPerspective.Project(this, CardBorder, anchorRect, enabled: true, onResized: () =>
+        bool wantProject = AllowsTransparency && !label && content is not HoverCards.CenterDeckCard && tilt;
+        if (wantProject)
+            _isProjected = PanelPerspective.Project(this, CardBorder, anchorRect, enabled: true, onResized: () =>
             {
                 if (IsVisible && _hwnd != IntPtr.Zero) PositionCard(_anchor, _edge);
             });
@@ -122,38 +139,46 @@ public partial class HoverDeckWindow : Window
         {
             if (IsVisible && _hwnd != IntPtr.Zero) PositionCard(_anchor, _edge);
         }, System.Windows.Threading.DispatcherPriority.Loaded);
-        if (!label && !tilt)
-        {
-            PanelMotion motion = content is HoverCards.CenterDeckCard ? PanelMotion.CommandCenter : PanelMotion.Popover;
-            PanelPerspective.AnimateEntrance(CardBorder, edge, motion, _lastOriginX);
-        }
+
+        PanelMotion motion = !AllowsTransparency
+            ? PanelMotion.NativePreview
+            : label
+                ? PanelMotion.Label
+                : content is HoverCards.CenterDeckCard
+                    ? PanelMotion.CommandCenter
+                    : PanelMotion.Popover;
+        _lastMotion = motion;
+        bool useClip = AllowsTransparency && !_isProjected && motion is not (PanelMotion.NativePreview or PanelMotion.Label);
+        PanelPerspective.AnimateEntrance(
+            AnimatedTarget,
+            edge,
+            motion,
+            _lastOriginX,
+            useClip,
+            useClip ? CardContent : null,
+            _seedWidth,
+            _seedHeight);
+        if (!label)
+            CardBorder.PlayPrismSweep();
     }
 
     private void PositionCard(NativeMethods.RECT anchorRect, DockEdge edge)
     {
-        var monitors = DwmGlassHelper.GetMonitors();
-        MonitorBounds target = DwmGlassHelper.GetPrimaryMonitor();
+        MonitorBounds target = DwmGlassHelper.ForAnchor(anchorRect);
         int anchorCx = (anchorRect.Left + anchorRect.Right) / 2;
-        int anchorCy = (anchorRect.Top + anchorRect.Bottom) / 2;
-        foreach (var m in monitors)
-        {
-            if (anchorCx >= m.MonitorRect.Left && anchorCx < m.MonitorRect.Right &&
-                anchorCy >= m.MonitorRect.Top && anchorCy < m.MonitorRect.Bottom)
-            {
-                target = m;
-                break;
-            }
-        }
 
-        // Convert desired size to physical pixels for accurate positioning
-        DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        double widthPx = (ActualWidth > 0 ? ActualWidth : 300) * dpi.DpiScaleX;
-        double heightPx = (ActualHeight > 0 ? ActualHeight : 200) * dpi.DpiScaleY;
+        // Query target monitor DPI rather than the window's prior monitor DPI.
+        var (dpiScaleX, dpiScaleY) = PanelPerspective.GetMonitorDpi(target, this);
+        _seedWidth = Math.Clamp((anchorRect.Right - anchorRect.Left) / dpiScaleX, 24.0, 180.0);
+        _seedHeight = Math.Clamp((anchorRect.Bottom - anchorRect.Top) / dpiScaleY, 18.0, 96.0);
+        bool commandCenter = CardContent.Content is HoverCards.CenterDeckCard;
+        double widthPx = (ActualWidth > 0 ? ActualWidth : 300) * dpiScaleX;
+        double heightPx = (ActualHeight > 0 ? ActualHeight : 200) * dpiScaleY;
 
         double targetX = anchorCx - widthPx / 2.0;
         double targetY = edge == DockEdge.Bottom
-            ? anchorRect.Top - heightPx - 8 * dpi.DpiScaleY
-            : anchorRect.Bottom + 8 * dpi.DpiScaleY;
+            ? anchorRect.Top - heightPx - (commandCenter ? 0 : 8 * dpiScaleY)
+            : anchorRect.Bottom + (commandCenter ? 0 : 8 * dpiScaleY);
 
         (double cx, double cy) = LayoutPersistenceService.ClampToAvailableMonitors(
             targetX, targetY, widthPx, heightPx, [target]);
@@ -172,6 +197,14 @@ public partial class HoverDeckWindow : Window
         }
     }
 
+    internal bool CancelDismissAndReverse()
+    {
+        if (!_isDismissing || !IsVisible) return false;
+        _hideToken++;
+        _isDismissing = false;
+        return PanelPerspective.ReverseDismiss(AnimatedTarget);
+    }
+
     public void HideCardAnimated()
     {
         if (!IsVisible)
@@ -179,25 +212,40 @@ public partial class HoverDeckWindow : Window
             HideCard();
             return;
         }
+        if (_isDismissing) return;
+        _isDismissing = true;
         int token = ++_hideToken;
-        PanelPerspective.AnimateDismiss(CardBorder, _edge, () =>
+        bool useClip = AllowsTransparency && !_isProjected && _lastMotion is not (PanelMotion.NativePreview or PanelMotion.Label);
+        FrameworkElement? interior = useClip ? CardContent : null;
+        if (_lastMotion is not (PanelMotion.NativePreview or PanelMotion.Label))
+            CardBorder.PlayPrismVortex(_lastOriginX <= 0.5, _edge);
+        PanelPerspective.AnimateDismiss(AnimatedTarget, _edge, () =>
         {
             if (token != _hideToken) return;
+            _isDismissing = false;
             HideCard();
-        }, _lastOriginX);
+        }, _lastOriginX, _lastMotion, useClip, interior);
     }
 
     public void HideCard()
     {
         _hideToken++;
+        _isDismissing = false;
+        PanelPerspective.Cancel(AnimatedTarget);
+        PanelPerspective.Cancel(CardBorder);
         CardBorder.BeginAnimation(OpacityProperty, null);
         CardBorder.Opacity = 1;
         CardBorder.RenderTransform = Transform.Identity;
+        CardBorder.Clip = null;
+        CardContent.BeginAnimation(OpacityProperty, null);
+        CardContent.Opacity = 1;
+        CardContent.RenderTransform = Transform.Identity;
         if (IsVisible)
         {
             Hide();
         }
         PanelPerspective.Reset(this, CardBorder);
+        _isProjected = false;
         CardContent.Content = null;
     }
 

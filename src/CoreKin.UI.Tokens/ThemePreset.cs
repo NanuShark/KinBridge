@@ -13,5 +13,13 @@ public enum ThemePreset
     EmeraldCanopy = 5,
     RoseQuartz = 6,
     SolarDaylight = 7,
-    ClearGlass = 8
+    ClearGlass = 8,
+    BlackPearl = 9,
+    Champagne = 10,
+    Glacier = 11,
+    Graphite = 12,
+    Porcelain = 13,
+    Midnight = 14,
+    FolioPorcelain = 15,
+    FolioSmokedGlass = 16
 }

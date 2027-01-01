@@ -1,0 +1,196 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CoreKin · Obsidian Signal</title><style>html{background:#101114}body{max-width:880px;margin:clamp(10px,5vw,50px) auto;padding:0 10px}button{cursor:pointer}</style></head><body>
+<div id="kin-signal" aria-label="Obsidian Signal icon study">
+<style>
+#kin-signal{container-type:inline-size;font:14px/1.4 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#f2f2ef}
+#kin-signal *{box-sizing:border-box}
+#kin-signal .panel{border-radius:18px;background:#15161a;border:1px solid #ffffff1a;padding:22px 4%;color-scheme:dark}
+#kin-signal .head,#kin-signal .options,#kin-signal .line,#kin-signal .row,#kin-signal .tray,#kin-signal .bar,#kin-signal .sample{display:flex;align-items:center}
+#kin-signal .head{justify-content:space-between;gap:12px;flex-wrap:wrap}
+#kin-signal h2{font:550 18px/1.3 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.5px;color:inherit;margin:0}
+#kin-signal .options{background:#ffffff08;border:1px solid #ffffff16;border-radius:11px;padding:3px}
+#kin-signal button{display:inline-flex;align-items:center;justify-content:center;background:none;color:#bcbcc4;font:inherit;font-size:12px;font-weight:500;border:0;min-height:33px;border-radius:8px;padding:0 11px}
+#kin-signal button:hover{background:#ffffff0d;color:#fff}
+#kin-signal button[aria-pressed=true]{color:#fff;font-weight:600;background:#ffffff15}
+#kin-signal button:focus-visible{outline:2px solid #8bcbff;outline-offset:2px}
+#kin-signal .icons{display:grid;grid-template-columns:repeat(5,1fr);gap:1%;margin:22px 0}
+#kin-signal .icons button{min-width:0;position:relative;flex-direction:column;gap:12px;padding:11px 0 13px;color:#dfdfe3;letter-spacing:-.25px;font-size:14px;border-radius:14px}
+#kin-signal .icons [aria-pressed=true]{background:#ffffff09;box-shadow:inset 0 0 0 1px #fff2}
+#kin-signal img{display:block;flex:none}
+#kin-signal .icons img{width:min(86%,99px);aspect-ratio:1;filter:drop-shadow(0 6px 6px #0005)}
+#kin-signal .sample{border-top:1px solid #fff2;border-bottom:1px solid #fff2;padding:15px 3px;gap:13px}
+#kin-signal .sample strong{font-size:17px;font-weight:550;letter-spacing:-.35px}
+#kin-signal .sample small{display:block;color:#bdbec6;font-size:12px;margin-top:2px}
+#kin-signal .sample .swatch{margin-left:auto;display:flex;align-items:center;gap:9px;font:12px Consolas,monospace;color:#dbdce0}
+#kin-signal .swatch i{height:16px;width:16px;border-radius:50%}
+#kin-signal .line{justify-content:space-between;margin:20px 0 12px;gap:6px;flex-wrap:wrap}
+#kin-signal .label{font-size:12px;color:#bfc0c7}
+#kin-signal .bar{border-radius:10px;padding:0 16px;min-height:59px;gap:8px;justify-content:space-between;background:linear-gradient(120deg,#202732,#292930);border:1px solid #ffffff16;margin-top:8px}
+#kin-signal .bar.light{background:linear-gradient(115deg,#e2ecfc,#f0ebef);color:#191c23}
+#kin-signal .row{justify-content:center;gap:clamp(9px,2.2cqw,19px)}
+#kin-signal .tray{gap:10px}
+#kin-signal .tray time{font-size:12px;margin-left:5px;letter-spacing:.1px}
+#kin-signal .bar .open{position:relative}
+#kin-signal .bar .open:after{content:"";position:absolute;bottom:-9px;width:12px;height:3px;border-radius:3px;left:6px;background:#75c8fa}
+#kin-signal .bar.light .open:after{background:#1263aa}
+#kin-signal .bar svg{flex:none;display:block}
+#kin-signal .row .start{width:21px;height:21px;margin-right:2px}
+#kin-signal .row img{width:24px;height:24px}
+#kin-signal .tray img{width:16px;height:16px}
+#kin-signal .tray .system{border-left:1px solid currentColor;padding-left:8px;opacity:.85}
+@container(max-width:735px){
+#kin-signal .tray .system,#kin-signal .tray time{display:none}
+#kin-signal .icons button{font-size:12px}
+#kin-signal .row{gap:10px}
+#kin-signal .tray{gap:7px}
+#kin-signal .head{justify-content:center}
+}
+@container(max-width:540px){
+#kin-signal .panel{padding:16px 9px}
+#kin-signal .icons button{font-size:11px;letter-spacing:-.4px;padding:7px 0;gap:8px}
+#kin-signal .icons{margin:14px 0;gap:1px}
+#kin-signal .head .options{width:100%;justify-content:space-evenly}
+#kin-signal button{padding:0 5px;font-size:11px}
+#kin-signal .bar{display:grid;justify-content:center;gap:22px;padding:14px 3px}
+#kin-signal .tray{justify-content:center;gap:9px}
+#kin-signal .tray .system,#kin-signal .tray time{display:block}
+#kin-signal .row{gap:clamp(5px,2.4cqw,10px)}
+#kin-signal .row .extra{display:none}
+#kin-signal .line{margin:12px 0 8px}
+#kin-signal .line .label{font-size:11px}
+#kin-signal .sample{padding:10px 4px;gap:8px}
+#kin-signal .sample .swatch{font-size:11px;gap:5px}
+#kin-signal .sample strong{font-size:15px}
+}
+@media(pointer:coarse){#kin-signal button{min-height:44px}}
+</style>
+<div class="panel">
+ <div class="head"><h2>Obsidian Signal</h2><div class="options picks" role="group" aria-label="Icon finish"></div></div>
+ <div class="icons" role="group" aria-label="Select an app"></div>
+ <div class="sample" aria-live="polite"></div>
+ <div class="line"><span class="label">Taskbar 24 px · Tray 16 px</span><div class="options" role="group" aria-label="Apps shown on taskbar"><button type="button" class="cursor-interaction" data-count="all">All five</button><button type="button" class="cursor-interaction" data-count="one">Selected only</button></div></div>
+ <div class="bar" aria-label="Dark taskbar"></div>
+ <div class="bar light" aria-label="Light taskbar"></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById("kin-signal"),q=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)];
+const APPS=[
+ {k:"bridge",n:"KinBridge",r:"Hub & app manager"},
+ {k:"bar",n:"KinBar",r:"Taskbar & dock"},
+ {k:"deck",n:"KinDeck",r:"Fences & desktop"},
+ {k:"pulse",n:"KinPulse",r:"Performance"},
+ {k:"studio",n:"KinStudio",r:"Appearance"}
+];
+const SQ="M50 0C88 0 100 12 100 50C100 88 88 100 50 100C12 100 0 88 0 50C0 12 12 0 50 0Z";
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hx(a),B=hx(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join("")};
+
+/* ---------- Glyph set used by Signal & Keystone ---------- */
+const G={
+ bridge:(I,C)=>`<g fill="none" stroke="${I}" stroke-linecap="round"><path d="M22 66Q50 14 78 66" stroke-width="7"/><path d="M14 66H86" stroke-width="7"/><path d="M36 61V50M50 61V44.5M64 61V50" stroke-width="4.5"/></g>`,
+ bar:(I,C)=>`<rect x="14" y="35" width="72" height="30" rx="15" fill="none" stroke="${I}" stroke-width="5.5"/><g fill="${I}"><rect x="25.5" y="43" width="14" height="14" rx="4.5"/><rect x="43" y="43" width="14" height="14" rx="4.5"/><rect x="60.5" y="43" width="14" height="14" rx="4.5"/></g>`,
+ deck:(I,C)=>`<path d="M33 35Q33 29 40 29H74Q81 29 81 36V56Q81 62 75 62" fill="none" stroke="${I}" stroke-width="6" stroke-linecap="round"/><rect x="19" y="41" width="50" height="33" rx="8" fill="${I}"/><rect x="26" y="48" width="17" height="4.5" rx="2.25" fill="${C}"/>`,
+ pulse:(I,C)=>`<path d="M14 54H31L39 36L51 72L60 44L66 54H86" fill="none" stroke="${I}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,
+ studio:(I,C)=>`<circle cx="50" cy="51" r="22" fill="none" stroke="${I}" stroke-width="6.5"/><path d="M50 37A14 14 0 0 0 50 65Z" fill="${I}"/>`
+};
+function common(s){
+ return `<clipPath id="k${s}"><path d="${SQ}"/></clipPath>
+ <linearGradient id="l${s}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+ <linearGradient id="r${s}" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".5"/><stop offset=".3" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient>
+ <filter id="d${s}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#000" flood-opacity=".32"/></filter>`;
+}
+const svg=(inner,w,h,vw=100,vh=100)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${vw} ${vh}">${inner}</svg>`;
+const uri=x=>"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(x);
+const WIN={
+ Explorer:`<path d="M4 13a4 4 0 0 1 4-4h11l4 5h17a4 4 0 0 1 4 4v3H4z" fill="#D99A14"/><rect x="4" y="17" width="40" height="24" rx="4" fill="#FFC83D"/><rect x="4" y="17" width="40" height="4" fill="#FFE08A" opacity=".6"/>`,
+ Edge:`<defs><linearGradient id="e" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#38C6F4"/><stop offset=".6" stop-color="#1B6FD1"/><stop offset="1" stop-color="#0F4C8F"/></linearGradient></defs><circle cx="24" cy="24" r="20" fill="url(#e)"/><path d="M9 31a16 16 0 0 0 28 4" fill="none" stroke="#4FD27E" stroke-width="7" stroke-linecap="round"/><circle cx="27" cy="23" r="7" fill="#0C3F78" opacity=".55"/>`,
+ Store:`<path d="M17 17v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#9AA0A8" stroke-width="3"/><rect x="7" y="16" width="34" height="27" rx="4" fill="#F2F2F2"/><rect x="17" y="22" width="6.5" height="6.5" fill="#F25022"/><rect x="24.5" y="22" width="6.5" height="6.5" fill="#7FBA00"/><rect x="17" y="29.5" width="6.5" height="6.5" fill="#00A4EF"/><rect x="24.5" y="29.5" width="6.5" height="6.5" fill="#FFB900"/>`,
+ Settings:`<circle cx="24" cy="24" r="15" fill="none" stroke="#80868F" stroke-width="8" stroke-dasharray="5.9 5.9"/><circle cx="24" cy="24" r="13" fill="#A2A8B0"/><circle cx="24" cy="24" r="5.5" fill="#2E86DE"/>`,
+ Terminal:`<rect x="5" y="8" width="38" height="32" rx="6" fill="#2C2C2C" stroke="#555" stroke-width="1.5"/><path d="M13 18l7 6-7 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 31h11" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
+ Outlook:`<rect x="16" y="9" width="28" height="30" rx="4" fill="#28A8EA"/><rect x="4" y="14" width="22" height="22" rx="3" fill="#0F6CBD"/><ellipse cx="15" cy="25" rx="5" ry="6" fill="none" stroke="#fff" stroke-width="2.8"/>`,
+ Spotify:`<circle cx="24" cy="24" r="20" fill="#1ED760"/><g fill="none" stroke="#0b0b0b" stroke-linecap="round"><path d="M13 18c8-3 16-2 23 2" stroke-width="3.6"/><path d="M14 25c7-2 13-1 19 2" stroke-width="3"/><path d="M15 31c5-1.5 10-1 14 1.5" stroke-width="2.5"/></g>`,
+ Photos:`<rect x="5" y="8" width="38" height="32" rx="6" fill="#3A7BD5"/><circle cx="33" cy="18" r="4" fill="#FFD45C"/><path d="M5 34l11-12 9 10 5-5 13 11v2a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6z" fill="#7FD0FF"/>`
+};
+const win=(k,px)=>uri(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 48 48">${WIN[k]}</svg>`);
+
+
+const palette=[
+ {name:"Your original",acc:["#4FD1C5","#6AA8FF","#7EE08F","#FF6B7A","#FFB65C"]},
+ {name:"Tinted glass",acc:["#4FD1C5","#6AA8FF","#7EE08F","#FF6B7A","#FFB65C"]},
+ {name:"Warm accents",acc:["#F1C681","#9EC5CE","#A3CEAD","#E99C76","#DFA4AF"]}
+];
+let mode=2,selected=0,solo=false;
+function parts(i,s,bare,mono,keep,small){
+ const pal=palette[mode],a=APPS[i].k;
+ const acc=pal.acc[i],tl=["#2A2C32","#16171B","#0C0C0F"],C=tl[1],I=mono||`url(#i${s})`;
+  const node=mono&&!keep?`<circle cx="79" cy="79" r="5.6" fill="${mono}"/>`:(keep||small)?`<circle cx="79" cy="79" r="${keep?9:8}" fill="${acc}"/>`:`<circle cx="79" cy="79" r="13" fill="url(#h${s})"/><circle cx="79" cy="79" r="5.4" fill="${acc}"/><circle cx="77.5" cy="77.4" r="1.7" fill="#fff" opacity=".75"/>`;
+  return {defs:`<linearGradient id="f${s}" x1="10" y1="0" x2="90" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="${tl[0]}"/><stop offset=".55" stop-color="${tl[1]}"/><stop offset="1" stop-color="${tl[2]}"/></linearGradient>
+   <linearGradient id="i${s}" x1="0" y1="26" x2="0" y2="78" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9BDC6"/></linearGradient>
+   <radialGradient id="h${s}" cx="79" cy="79" r="13" gradientUnits="userSpaceOnUse"><stop stop-color="${acc}" stop-opacity=".65"/><stop offset="1" stop-color="${acc}" stop-opacity="0"/></radialGradient>`,
+   fill:`url(#f${s})`,glyph:G[a](I,bare?"none":C),link:node,isoLink:node};
+}
+function tile(i,s,bare,mono,small){
+ const q=parts(i,s,bare,mono,bare,small);
+ const g=q.glyph+q.link;
+ if(bare) return `<defs>${q.defs}<clipPath id="k${s}"><rect width="100" height="100"/></clipPath></defs><g clip-path="url(#k${s})">${g}</g>`;
+ return `<defs>${common(s)}${q.defs}<radialGradient id="wash" cx=".78" cy=".83" r=".87"><stop stop-color="${palette[mode].acc[i]}" stop-opacity="${small?.43:.3}"/><stop offset=".55" stop-color="${palette[mode].acc[i]}" stop-opacity="${small?.18:.105}"/><stop offset="1" stop-color="${palette[mode].acc[i]}" stop-opacity="0"/></radialGradient></defs>
+ <path d="${SQ}" fill="${q.fill}"/><path d="${SQ}" fill="url(#l${s})"/>
+ ${mode===0?"":'<path d="'+SQ+'" fill="url(#wash)" />'}
+ <g clip-path="url(#k${s})"><g filter="url(#d${s})">${g}</g></g>
+ <path d="${SQ}" fill="none" stroke="url(#r${s})" stroke-width="${small&&mode?3:1.6}" clip-path="url(#k${s})"/>`;
+}
+
+
+const image=(src,alt)=>'<img draggable="false" src="'+src+'" alt="'+alt+'">';
+function art(i,px,bare=false,light=false){
+ const ink=bare?(light?"#222327":"#FAFAFB"):null;
+ if(bare&&mode!==0){
+  const paths=[
+   "M1.5 11H12.5M2 11Q7-3 12 11M7 5V10",
+   "M4 4H10A3.5 3.5 0 0 1 10 11H4A3.5 3.5 0 0 1 4 4ZM4 7.5h.1M7 7.5h.1M10 7.5h.1",
+   "M5 3H14V9M2 6H10V12H2ZM4 8.5H6",
+   "M1 8H4L6 3L8 12L10.5 5L12 8H15",
+   "M12 7A5 5 0 1 1 2 7A5 5 0 1 1 12 7ZM7 5A2 2 0 0 0 7 9Z"
+  ];
+  const dot=light?mix(palette[mode].acc[i],"#231913",.29):palette[mode].acc[i];
+  return uri(svg('<path d="'+paths[i]+'" stroke="'+ink+'" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55" fill="none"/><circle cx="13.4" cy="13" r="1.8" fill="'+dot+'"/>',16,16,16,16))
+ }
+ return uri(svg(tile(i,"tile",bare,ink,px<=32),px,px))
+}
+function bar(light){
+ const apps=APPS.map((a,i)=>i).filter(i=>!solo||i===selected);
+ const start='<svg class="start" viewBox="0 0 22 22" aria-label="Start" role="img" fill="'+(light?'#0071CA':'#42B2FA')+'"><path d="M0 0h10.4v10.4H0zM11.6 0H22v10.4H11.6zM0 11.6h10.4V22H0zM11.6 11.6H22V22H11.6z"/></svg>';
+ const nb=(name,extra=false)=>'<span class="'+(extra?'extra':'')+'">'+image(win(name,24),name)+'</span>';
+ const system='<span class="system"><svg viewBox="0 0 40 16" width="40" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 6q6-6 12 0M4 8.8q4-4 8 0M6 11.4q2-2 4 0M22 6h3l4-3v10l-4-3h-3zM32 5q3 3 0 6M35 3q5 5 0 10"/></svg></span><time>09:30</time>';
+ return '<div class="row">'+start+nb("Explorer")+nb("Edge",true)+nb("Outlook",true)+apps.map(i=>'<span class="'+(i===selected?"open":"")+'">'+image(art(i,24),APPS[i].n)+'</span>').join("")+nb("Spotify")+nb("Terminal",true)+'</div><div class="tray">'+apps.map(i=>image(art(i,16,true,light),APPS[i].n)).join("")+system+'</div>'
+}
+q(".picks").innerHTML=palette.map((p,i)=>'<button class="cursor-interaction" type="button" data-mode="'+i+'">'+p.name+'</button>').join("");
+q(".icons").innerHTML=APPS.map((app,i)=>'<button class="cursor-interaction" type="button" data-app="'+i+'"><img alt="" draggable="false">'+app.n+'</button>').join("");
+function draw(){
+ all("[data-mode]").forEach((b,i)=>b.setAttribute("aria-pressed",i===mode));
+ all("[data-count]").forEach((b,i)=>b.setAttribute("aria-pressed",!!i===solo));
+ all("[data-app]").forEach((b,i)=>{b.setAttribute("aria-pressed",i===selected);b.querySelector("img").src=art(i,180)});
+ const a=APPS[selected],color=palette[mode].acc[selected];
+ q(".sample").innerHTML=image(art(selected,40),"")+'<div><strong>'+a.n+'</strong><small>'+a.r+'</small></div><span class="swatch"><i style="background:'+color+'"></i>'+color+'</span>';
+ all(".bar").forEach((b,i)=>b.innerHTML=bar(!!i));
+}
+function restore(state){
+ const s=state?.modelContent;if(!s)return;
+ mode=palette.findIndex(p=>p.name===s.finish);if(mode<0)mode=1;
+ selected=Math.max(0,APPS.findIndex(a=>a.n===s.app));solo=state.privateContent?.solo===true;
+ draw()
+}
+root.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.mode!=null)mode=Number(b.dataset.mode);
+ if(b.dataset.app!=null)selected=Number(b.dataset.app);
+ if(b.dataset.count)solo=b.dataset.count==="one";
+ draw();
+ window.openai?.setWidgetState?.({modelContent:{finish:palette[mode].name,app:APPS[selected].n},privateContent:{solo}})?.catch(()=>{})
+});
+draw();restore(window.openai?.widgetState);
+window.addEventListener("openai:set_globals",e=>restore(e.detail?.globals?.widgetState));
+})();
+</script>
+</div>
+</body></html>

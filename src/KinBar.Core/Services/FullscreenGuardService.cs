@@ -53,7 +53,7 @@ public sealed class FullscreenGuardService : IDisposable
             uint flags = NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS;
             TryHook(NativeMethods.EVENT_SYSTEM_FOREGROUND, NativeMethods.EVENT_SYSTEM_FOREGROUND, flags);
             TryHook(NativeMethods.EVENT_SYSTEM_MOVESIZEEND, NativeMethods.EVENT_SYSTEM_MOVESIZEEND, flags);
-            TryHook(NativeMethods.EVENT_OBJECT_LOCATIONCHANGE, NativeMethods.EVENT_OBJECT_LOCATIONCHANGE, flags);
+            TryHook(0x0016 /* EVENT_SYSTEM_MINIMIZESTART */, 0x0017 /* EVENT_SYSTEM_MINIMIZEEND */, flags);
         }
 
         Evaluate();

@@ -64,9 +64,16 @@ public static class ScreenBrightnessService
             Guid setting = VideoBrightness;
 
             uint value;
-            uint status = PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out value);
+            bool onBattery = GetSystemPowerStatus(out var pwr) && pwr.ACLineStatus == 0;
+            uint status = onBattery
+                ? PowerReadDCValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out value)
+                : PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out value);
             if (status != 0)
-                status = PowerReadDCValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out value);
+            {
+                status = onBattery
+                    ? PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out value)
+                    : PowerReadDCValueIndex(IntPtr.Zero, ref scheme, ref subgroup, ref setting, out value);
+            }
 
             if (status != 0) return null;
             return (int)Math.Clamp(value, 0u, 100u);
@@ -107,4 +114,18 @@ public static class ScreenBrightnessService
             if (schemePtr != IntPtr.Zero) LocalFree(schemePtr);
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEM_POWER_STATUS
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
 }

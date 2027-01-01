@@ -50,7 +50,11 @@ public sealed class FenceConfig
     public string? PortalFolderPath { get; set; }
     public int? RadiusOverride { get; set; }
     public bool? CardTabsOverride { get; set; }
-    public string AccentHex { get; set; } = "#A88BFF";
+    public bool ShowLabels { get; set; } = true;
+    public bool CompactIcons { get; set; }
+    public const string DefaultAccent = "#A4D6B5";
+    public const string PortalAccent = "#E7C591";
+    public string AccentHex { get; set; } = DefaultAccent;
     public List<FenceItemEntry> Items { get; set; } = [];
     public List<FenceTabConfig> Tabs { get; set; } = [];
     public int ActiveTabIndex { get; set; }

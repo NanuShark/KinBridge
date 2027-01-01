@@ -33,6 +33,7 @@ public sealed class HoverFlyoutController : IDisposable
     private Func<UIElement>? _pendingFactory;
     private FrameworkElement? _pendingAnchor;
     private string? _activeKey;
+    private string? _dismissingKey;
     private GlassFrame? _selected;
     private void SelectAnchor(FrameworkElement? anchor)
     {
@@ -46,6 +47,7 @@ public sealed class HoverFlyoutController : IDisposable
 
     internal bool IsPinnedOpen => _isPinnedOpen;
     internal string? ActiveKey => _activeKey;
+    internal HoverDeckWindow ActiveDeck => _deckWindow;
 
     public HoverFlyoutController(
         Dispatcher dispatcher,
@@ -115,11 +117,18 @@ public sealed class HoverFlyoutController : IDisposable
     {
         deck.PointerEntered += () =>
         {
+            if (!ReferenceEquals(deck, _deckWindow) || !deck.IsVisible) return;
             _isPointerInDeck = true;
             _closeTimer.Stop();
+            if (deck.IsDismissing && deck.CancelDismissAndReverse())
+            {
+                _activeKey = _dismissingKey;
+                _dismissingKey = null;
+            }
         };
         deck.PointerLeft += () =>
         {
+            if (!ReferenceEquals(deck, _deckWindow)) return;
             _isPointerInDeck = false;
             ScheduleClose();
         };
@@ -134,7 +143,18 @@ public sealed class HoverFlyoutController : IDisposable
 
         _closeTimer.Stop();
 
-        if (string.Equals(_activeKey, key, StringComparison.OrdinalIgnoreCase) && _deckWindow.IsVisible)
+        if (_deckWindow.IsDismissing && string.Equals(_dismissingKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            _openTimer.Stop();
+            if (_deckWindow.CancelDismissAndReverse())
+            {
+                _activeKey = key;
+                _dismissingKey = null;
+                return;
+            }
+        }
+
+        if (string.Equals(_activeKey, key, StringComparison.OrdinalIgnoreCase) && _deckWindow.IsVisible && !_deckWindow.IsDismissing)
         {
             return;
         }
@@ -168,9 +188,21 @@ public sealed class HoverFlyoutController : IDisposable
     {
         if (_disposed) return;
 
-        if (string.Equals(_activeKey, key, StringComparison.OrdinalIgnoreCase) && _deckWindow.IsVisible && _isPinnedOpen)
+        if (string.Equals(_activeKey, key, StringComparison.OrdinalIgnoreCase) && _deckWindow.IsVisible && _isPinnedOpen && !_deckWindow.IsDismissing)
         {
-            HideNow();
+            HideAnimated();
+            return;
+        }
+
+        if (_deckWindow.IsDismissing && string.Equals(_dismissingKey, key, StringComparison.OrdinalIgnoreCase) && _deckWindow.CancelDismissAndReverse())
+        {
+            _openTimer.Stop();
+            _closeTimer.Stop();
+            _activeKey = key;
+            _dismissingKey = null;
+            _isPinnedOpen = true;
+            SelectAnchor(anchor);
+            StartOutsideWatcher();
             return;
         }
 
@@ -207,8 +239,16 @@ public sealed class HoverFlyoutController : IDisposable
 
         if ((GetAsyncKeyState(0x1B) & 0x8001) != 0) // VK_ESCAPE
         {
-            HideNow();
-            return;
+            IntPtr fg = NativeMethods.GetForegroundWindow();
+            if (fg != IntPtr.Zero)
+            {
+                NativeMethods.GetWindowThreadProcessId(fg, out uint fgPid);
+                if (fgPid == _ownPid)
+                {
+                    HideAnimated();
+                    return;
+                }
+            }
         }
 
         short ls = GetAsyncKeyState(0x01);
@@ -226,14 +266,14 @@ public sealed class HoverFlyoutController : IDisposable
         IntPtr hit = WindowFromPoint(pt);
         if (hit == IntPtr.Zero)
         {
-            HideNow();
+            HideAnimated();
             return;
         }
 
         NativeMethods.GetWindowThreadProcessId(hit, out uint hitPid);
         if (hitPid != _ownPid)
         {
-            HideNow();
+            HideAnimated();
         }
     }
 
@@ -242,6 +282,8 @@ public sealed class HoverFlyoutController : IDisposable
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr WindowFromPoint(NativeMethods.POINT pt);
+
+    public void DismissAnimated() => HideAnimated();
 
     private void HideAnimated()
     {
@@ -252,6 +294,7 @@ public sealed class HoverFlyoutController : IDisposable
         _pendingAnchor = null;
         _pendingFactory = null;
         SelectAnchor(null);
+        _dismissingKey = _activeKey;
         _activeKey = null;
         _isPinnedOpen = false;
         _isPointerInDeck = false;
@@ -267,6 +310,7 @@ public sealed class HoverFlyoutController : IDisposable
         _pendingAnchor = null;
         _pendingFactory = null;
         SelectAnchor(null);
+        _dismissingKey = null;
         _activeKey = null;
         _isPinnedOpen = false;
         _isPointerInDeck = false;
@@ -316,10 +360,18 @@ public sealed class HoverFlyoutController : IDisposable
                 : _acrylic;
             if (next != _deckWindow)
             {
+                _isPointerInDeck = false;
+                _dismissingKey = null;
                 _deckWindow.HideCard();
                 _deckWindow = next;
             }
             _deckWindow.ShowCard(content, rect, _getEdge());
+            // Only an explicit opening can take keyboard focus. Hover previews stay passive.
+            if (_isPinnedOpen && _deckWindow.Activate())
+            {
+                if (content is HoverCards.CenterDeckCard center) center.FocusShortcut();
+                else if (content is HoverCards.ClockDetailCard clock) clock.FocusCalendar();
+            }
         }
         catch (Exception ex)
         {

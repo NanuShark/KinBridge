@@ -55,6 +55,12 @@ public sealed class AutoSortRulesService : IDisposable
         return sourceFolder;
     }
 
+    public void Pause()
+    {
+        _debounceTimer.Stop();
+        DisposeWatchers();
+    }
+
     public void ReloadWatchers()
     {
         DisposeWatchers();

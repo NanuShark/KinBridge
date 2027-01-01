@@ -163,7 +163,8 @@ internal sealed class Packages(string source, string root, string programs)
     {
         try
         {
-            using (var client = new NamedPipeClientStream(".", "CoreKin.KinPulse.SensorV1", PipeDirection.InOut))
+            string pipeName = KinBridgePaths.SensorPipeName();
+            using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
             {
                 client.Connect(120);
                 using var writer = new StreamWriter(client, new UTF8Encoding(false), 64, leaveOpen: true) { AutoFlush = true };
@@ -175,7 +176,7 @@ internal sealed class Packages(string source, string root, string programs)
                 Thread.Sleep(100);
                 try
                 {
-                    using var probe = new NamedPipeClientStream(".", "CoreKin.KinPulse.SensorV1", PipeDirection.InOut);
+                    using var probe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                     probe.Connect(40);
                 }
                 catch
@@ -243,7 +244,7 @@ internal sealed class Packages(string source, string root, string programs)
     internal void Launch(string name)
     {
         string folder = InstalledFolder(name) ?? throw new IOException("Install " + name + " first.");
-        Process.Start(new ProcessStartInfo(Path.Combine(folder, Exe(name)))
+        using var _ = Process.Start(new ProcessStartInfo(Path.Combine(folder, Exe(name)))
         {
             WorkingDirectory = folder, UseShellExecute = false
         });
@@ -290,27 +291,34 @@ internal sealed class Packages(string source, string root, string programs)
         return installed != null && available != null && available > installed;
     }
 
-    internal void UpdateManaged(string name, bool manual = false)
+    private void ExecuteVerifiedBundledInstaller(string name, Version expected)
     {
-        if (!(manual ? CanUpdateManaged(name) : CanAutoUpdate(name))) return;
-        string? folder = InstalledFolder(name);
-        if (folder != null && HasInstallMarker(folder)) CheckOwned(folder, name);
-        var expected = PackageVersion(name)!;
         string installerPath = Installer(name);
         string sigPath = installerPath + ".sig";
         string? sig = File.Exists(sigPath) ? File.ReadAllText(sigPath) : null;
         using var file = File.Open(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         GitHubUpdates.CheckIdentity(installerPath, name, expected);
         GitHubUpdates.VerifyReleaseTrust(installerPath, name, expected, sig);
-        Install(name);
+        RunVerifiedSetup(installerPath, name);
+    }
+
+    internal void UpdateManaged(string name, bool manual = false)
+    {
+        if (!(manual ? CanUpdateManaged(name) : CanAutoUpdate(name))) return;
+        string? folder = InstalledFolder(name);
+        if (folder != null && HasInstallMarker(folder)) CheckOwned(folder, name);
+        var expected = PackageVersion(name)!;
+        ExecuteVerifiedBundledInstaller(name, expected);
+        string? installed = InstalledFolder(name);
+        if (installed == null || VersionAt(installed, name) != expected ||
+            !File.Exists(Path.Combine(installed, "unins000.exe")) || !File.Exists(Link(name)))
+            throw new IOException($"Windows could not confirm the {name} installation.");
     }
 
     internal void Install(string name)
     {
         var expected = PackageVersion(name) ?? throw new IOException($"No installer found for {name}.");
-        if (name.Equals("KinPulse", StringComparison.OrdinalIgnoreCase))
-            StopKinPulseSensorDaemon();
-        RunSetup(Installer(name), name, false);
+        ExecuteVerifiedBundledInstaller(name, expected);
         string? installed = InstalledFolder(name);
         if (installed == null || VersionAt(installed, name) != expected ||
             !File.Exists(Path.Combine(installed, "unins000.exe")) || !File.Exists(Link(name)))

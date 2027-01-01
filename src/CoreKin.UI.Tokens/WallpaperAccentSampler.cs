@@ -292,11 +292,19 @@ public static class WallpaperAccentSampler
         return HslToRgb(h, clampedS, clampedL);
     }
 
+    public static Color TuneAccentForLightGlass(Color raw)
+    {
+        (double h, double s, double l) = RgbToHsl(raw.R, raw.G, raw.B);
+        double clampedS = Math.Clamp(s, 0.42, 0.80);
+        double clampedL = Math.Clamp(l, 0.26, 0.38);
+        return HslToRgb(h, clampedS, clampedL);
+    }
+
     /// <summary>
     /// Samples a saturation-weighted dominant accent from any BitmapSource (e.g., SMTC album art thumbnail)
-    /// and tunes it for legible dark-glass rim lights and waveforms.
+    /// and tunes it for legible dark-glass or light-glass rim lights and washes.
     /// </summary>
-    public static Color? SampleBitmapAccent(BitmapSource? source)
+    public static Color? SampleBitmapAccent(BitmapSource? source, bool forLightSurface = false)
     {
         if (source is null || source.PixelWidth <= 0 || source.PixelHeight <= 0)
         {
@@ -347,18 +355,20 @@ public static class WallpaperAccentSampler
 
             if (weightSum > 0.001)
             {
-                return TuneAccentForDarkGlass(Color.FromRgb(
+                var raw = Color.FromRgb(
                     (byte)Math.Clamp(Math.Round(sumR / weightSum), 0, 255),
                     (byte)Math.Clamp(Math.Round(sumG / weightSum), 0, 255),
-                    (byte)Math.Clamp(Math.Round(sumB / weightSum), 0, 255)));
+                    (byte)Math.Clamp(Math.Round(sumB / weightSum), 0, 255));
+                return forLightSurface ? TuneAccentForLightGlass(raw) : TuneAccentForDarkGlass(raw);
             }
 
             if (count > 0)
             {
-                return TuneAccentForDarkGlass(Color.FromRgb(
+                var raw = Color.FromRgb(
                     (byte)Math.Clamp(Math.Round(allR / count), 0, 255),
                     (byte)Math.Clamp(Math.Round(allG / count), 0, 255),
-                    (byte)Math.Clamp(Math.Round(allB / count), 0, 255)));
+                    (byte)Math.Clamp(Math.Round(allB / count), 0, 255));
+                return forLightSurface ? TuneAccentForLightGlass(raw) : TuneAccentForDarkGlass(raw);
             }
         }
         catch

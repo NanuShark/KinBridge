@@ -183,6 +183,14 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock x:Name="EmptyAppsText"
+                                       Text="No pinned apps yet."
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource Kin.TextMutedBrush}"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Visibility="Collapsed"
+                                       Margin="8,20" />
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -227,7 +235,7 @@
 
                     <ScrollViewer x:Name="WindowScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="420" ScrollChanged="OnWindowScrollChanged">
                         <Grid>
-                            <TextBlock x:Name="NoWindowsText" Text="No open windows yet." FontSize="12" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Center" Margin="0,28" Visibility="Collapsed" />
+                            <TextBlock x:Name="NoWindowsText" Text="No open windows yet." FontSize="12" Foreground="{DynamicResource Kin.TextMutedBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="12,28" Visibility="Collapsed" />
                             <ItemsControl x:Name="WindowsList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

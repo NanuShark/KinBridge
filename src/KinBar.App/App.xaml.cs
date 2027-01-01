@@ -43,6 +43,11 @@ public partial class App : Application
             Shutdown(TaskbarGuardian.Run(e.Args));
             return;
         }
+        if (e.Args.FirstOrDefault() == "--quit-elevated")
+        {
+            Shutdown(WindowsTrayService.RunElevatedQuit(e.Args));
+            return;
+        }
         base.OnStartup(e);
         bool previewOnly = e.Args.Contains("--setup-preview");
         bool showSetup = previewOnly || e.Args.Contains("--setup");
@@ -53,6 +58,24 @@ public partial class App : Application
             "KinBar");
         Directory.CreateDirectory(dataDir);
         _logPath = Path.Combine(dataDir, "kinbar.log");
+
+        // Allow restarts to wait cleanly for the previous instance to exit before claiming the mutex.
+        foreach (string arg in e.Args)
+        {
+            const string waitPrefix = "--wait-pid=";
+            if (arg.StartsWith(waitPrefix, StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(arg[waitPrefix.Length..], out int waitPid) &&
+                waitPid > 0 && waitPid != Environment.ProcessId)
+            {
+                try
+                {
+                    using var prev = System.Diagnostics.Process.GetProcessById(waitPid);
+                    prev.WaitForExit(5000);
+                }
+                catch { }
+                break;
+            }
+        }
 
         _singleInstanceMutex = new Mutex(true, MutexName, out bool isOwner);
         if (!isOwner)
@@ -68,7 +91,6 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             Log($"UNHANDLED DISPATCHER EXCEPTION: {args.Exception}");
-            _coordinator?.RestoreTaskbar();
             args.Handled = true;
         };
 
@@ -122,7 +144,7 @@ public partial class App : Application
             _kinBridge = new KinBridgeNode(
                 KinBridgeAppIds.KinBar,
                 "KinBar",
-                typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.5.3",
+                typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.5.5",
                 ["theme.publish", "theme.receive", "fences.control"]);
             _trayHost = new TrayHostService(_iconCache);
 
@@ -155,11 +177,42 @@ public partial class App : Application
                 _trayHost,
                 _kinBridge);
 
-            _kinBridge.Start();
-            _coordinator.Initialize();
-            _coordinator.ApplyStartupTaskbarMode(
-                UserInstall.IsWindowsInstall,
-                e.Args.Any(arg => arg.StartsWith("--exit-after-ms=", StringComparison.OrdinalIgnoreCase)));
+            TaskbarGuardian? earlyGuardian = null;
+            bool isSmokeRun = e.Args.Any(arg => arg.StartsWith("--exit-after-ms=", StringComparison.OrdinalIgnoreCase));
+            try
+            {
+                if (!isSmokeRun && !pending &&
+                    config.ShouldReplaceTaskbarOnStartup(UserInstall.IsWindowsInstall) &&
+                    config.IsWidgetEnabled(WidgetPackRegistry.CapsuleApps))
+                {
+                    var candidate = new TaskbarGuardian();
+                    try
+                    {
+                        candidate.Start();
+                        earlyGuardian = candidate;
+                        config.SafePreviewMode = false;
+                    }
+                    catch (Exception ex)
+                    {
+                        candidate.Dispose();
+                        Log($"Early Replacement Mode unavailable (falling back to Preview Mode): {ex.Message}");
+                    }
+                }
+
+                _kinBridge.Start();
+                if (earlyGuardian is not null)
+                {
+                    _coordinator.AttachEarlyGuardian(earlyGuardian);
+                    earlyGuardian = null;
+                }
+                _coordinator.Initialize();
+                _coordinator.ApplyStartupTaskbarMode(UserInstall.IsWindowsInstall, isSmokeRun);
+            }
+            catch
+            {
+                earlyGuardian?.Dispose();
+                throw;
+            }
             if (!firstRun && setup == null) _coordinator.PlayStartupAnimation();
             if (pending)
             {
@@ -185,14 +238,26 @@ public partial class App : Application
                 {
                     try
                     {
+                        _singleInstanceMutex?.ReleaseMutex();
+                        _singleInstanceMutex?.Dispose();
+                        _singleInstanceMutex = null;
+                    }
+                    catch { }
+                    try
+                    {
                         string? exe = Environment.ProcessPath;
                         if (!string.IsNullOrWhiteSpace(exe))
-                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true });
+                        {
+                            var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true };
+                            psi.ArgumentList.Add($"--wait-pid={Environment.ProcessId}");
+                            System.Diagnostics.Process.Start(psi)?.Dispose();
+                        }
                     }
                     catch { }
                     Shutdown(0);
                 },
-                toggleKinDeck: () => _coordinator.ToggleKinDeckFences());
+                toggleKinDeck: () => _coordinator.ToggleKinDeckFences(),
+                kinDeckAvailable: () => KinDeckAccess.Running(_kinBridge) != null || KinDeckAccess.FindExecutable() != null);
 
             Log($"WinEventHook active={_windowTracker.IsHookActive} | FullscreenGuard active={_fullscreenGuard.IsHookActive} | ClipboardListener active={_clipboard.IsListenerActive} | ConfigPath={_persistence.ConfigFilePath}");
 

@@ -630,6 +630,45 @@ public static class DesktopLayerHelper
 
     public static (double Left, double Top) ClampToVisibleDesktop(double left, double top, double width, double height)
     {
+        var workAreas = new List<Rect>();
+        try
+        {
+            foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+            {
+                var wa = screen.WorkingArea;
+                workAreas.Add(new Rect(wa.Left, wa.Top, wa.Width, wa.Height));
+            }
+        }
+        catch { }
+
+        if (workAreas.Count > 0)
+        {
+            double cx = left + width / 2;
+            double cy = top + height / 2;
+            Rect target = workAreas[0];
+            double bestDist = double.MaxValue;
+            foreach (var area in workAreas)
+            {
+                if (area.Contains(cx, cy))
+                {
+                    target = area;
+                    break;
+                }
+                double px = Math.Clamp(cx, area.Left, area.Right);
+                double py = Math.Clamp(cy, area.Top, area.Bottom);
+                double d = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    target = area;
+                }
+            }
+
+            double maxL = Math.Max(target.Left, target.Right - Math.Min(width, target.Width));
+            double maxT = Math.Max(target.Top, target.Bottom - Math.Min(height, target.Height));
+            return (Math.Clamp(left, target.Left, maxL), Math.Clamp(top, target.Top, maxT));
+        }
+
         double vLeft = SystemParameters.VirtualScreenLeft;
         double vTop = SystemParameters.VirtualScreenTop;
         double vRight = vLeft + SystemParameters.VirtualScreenWidth;
@@ -637,11 +676,7 @@ public static class DesktopLayerHelper
 
         double maxLeft = Math.Max(vLeft, vRight - Math.Min(width, vRight - vLeft));
         double maxTop = Math.Max(vTop, vBottom - Math.Min(height, vBottom - vTop));
-
-        left = Math.Clamp(left, vLeft, maxLeft);
-        top = Math.Clamp(top, vTop, maxTop);
-
-        return (left, top);
+        return (Math.Clamp(left, vLeft, maxLeft), Math.Clamp(top, vTop, maxTop));
     }
 
     public static bool TryGetCachedIcon(string path, out BitmapSource? icon)
@@ -664,6 +699,21 @@ public static class DesktopLayerHelper
     public static BitmapSource? ExtractIcon(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
+        if (DesktopShellHelper.IsVirtualShellPath(path))
+        {
+            string? clsid = DesktopShellHelper.ExtractClsidFromShellPath(path);
+            bool isRecycleBin = string.Equals(clsid, DesktopShellHelper.RecycleBinClsid, StringComparison.OrdinalIgnoreCase);
+            if (!isRecycleBin && IconCache.TryGetValue(path, out var virtualCached))
+                return virtualCached;
+            var virtualIcon = DesktopShellHelper.ExtractShellItemIcon(path);
+            if (!isRecycleBin && virtualIcon is not null)
+            {
+                if (IconCache.Count >= MaxIconCacheEntries)
+                    IconCache.Clear();
+                IconCache[path] = virtualIcon;
+            }
+            return virtualIcon;
+        }
         if (IconCache.TryGetValue(path, out var cached)) return cached;
 
         BitmapSource? result = null;
@@ -707,6 +757,15 @@ public static class DesktopLayerHelper
     public static bool LaunchTarget(string path, string? args = null, bool asAdmin = false)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
+        if (DesktopShellHelper.IsVirtualShellPath(path))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+                return true;
+            }
+            catch { return false; }
+        }
         try
         {
             string? workingDir = Directory.Exists(path)
@@ -779,8 +838,14 @@ public static class DesktopLayerHelper
                 return parent != IntPtr.Zero &&
                        string.Equals(GetWindowClassName(parent), "SHELLDLL_DefView", StringComparison.Ordinal);
             }
-            return string.Equals(cls, "SHELLDLL_DefView", StringComparison.Ordinal) ||
-                   string.Equals(cls, "Progman", StringComparison.Ordinal);
+            if (string.Equals(cls, "SHELLDLL_DefView", StringComparison.Ordinal) ||
+                string.Equals(cls, "Progman", StringComparison.Ordinal))
+                return true;
+
+            if (string.Equals(cls, "WorkerW", StringComparison.Ordinal))
+                return FindWindowEx(hit, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero;
+
+            return false;
         }
         catch
         {
@@ -893,7 +958,7 @@ public static class DesktopLayerHelper
 
     public static void RevealInExplorer(string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return;
+        if (string.IsNullOrWhiteSpace(path) || DesktopShellHelper.IsVirtualShellPath(path)) return;
         try
         {
             if (File.Exists(path) || Directory.Exists(path))

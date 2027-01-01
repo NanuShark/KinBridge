@@ -118,7 +118,8 @@ public sealed class FenceCoordinator : IDisposable
         if (gaming != _gamingModeForced)
         {
             _gamingModeForced = gaming;
-            if (_gamingModeForced) _rulesService.Dispose();
+            _gestures.SetPaused(_gamingModeForced);
+            if (_gamingModeForced) _rulesService.Pause();
             else _rulesService.ReloadWatchers();
         }
         EvaluateOcclusion();
@@ -292,7 +293,7 @@ public sealed class FenceCoordinator : IDisposable
             Width = width,
             Height = height,
             IsRolledUp = true,
-            AccentHex = string.IsNullOrWhiteSpace(portalFolderPath) ? "#A88BFF" : "#80E6FF",
+            AccentHex = string.IsNullOrWhiteSpace(portalFolderPath) ? FenceConfig.DefaultAccent : FenceConfig.PortalAccent,
             PortalFolderPath = portalFolderPath
         };
         _config.Fences.Add(fence);
@@ -397,7 +398,9 @@ public sealed class FenceCoordinator : IDisposable
             Top = source.Top + 32,
             Width = Math.Max(220, source.Width),
             Height = Math.Max(160, source.Height),
-            AccentHex = string.IsNullOrWhiteSpace(tab.PortalFolderPath) ? source.Config.AccentHex : "#80E6FF",
+            AccentHex = string.IsNullOrWhiteSpace(tab.PortalFolderPath) ? source.Config.AccentHex : FenceConfig.PortalAccent,
+            ShowLabels = source.Config.ShowLabels,
+            CompactIcons = source.Config.CompactIcons,
             PortalFolderPath = tab.PortalFolderPath,
             Items = tab.Items.ToList()
         };
@@ -446,7 +449,7 @@ public sealed class FenceCoordinator : IDisposable
         }
 
         _themeManager.GlassOpacity = 38;
-        _themeManager.GlassAccent = "#A88BFF";
+        _themeManager.GlassAccent = FenceConfig.DefaultAccent;
         _themeManager.ApplyTheme(ThemePreset.PremiumGlass, Application.Current.Resources);
         _currentTint = 0x0A101B2Bu;
         UpdateWindowTints(_currentTint);
@@ -461,7 +464,7 @@ public sealed class FenceCoordinator : IDisposable
         _cardTabs = state.CardTabs;
         _themeManager.StudioRadius = state.CornerRadius is int r ? Math.Clamp(r, 0, 30) : null;
         _themeManager.GlassOpacity = Math.Clamp(state.GlassOpacity, 4, 95);
-        _themeManager.GlassAccent = string.IsNullOrWhiteSpace(state.GlassAccent) ? "#A88BFF" : state.GlassAccent;
+        _themeManager.GlassAccent = string.IsNullOrWhiteSpace(state.GlassAccent) ? FenceConfig.DefaultAccent : state.GlassAccent;
         _themeManager.WallpaperEdges = state.WallpaperEdges;
         _themeManager.ReactiveLight = state.ReactiveLight;
         _themeManager.CircadianGlass = state.CircadianGlass;
@@ -577,7 +580,7 @@ public sealed class FenceCoordinator : IDisposable
                 Width = 316,
                 Height = 236,
                 IsRolledUp = true,
-                AccentHex = "#A88BFF",
+                AccentHex = FenceConfig.DefaultAccent,
                 Items =
                 [
                     new FenceItemEntry
@@ -619,11 +622,84 @@ public sealed class FenceCoordinator : IDisposable
 
     public IReadOnlyList<FenceSnapshotInfo> GetLayoutSnapshots() => _persistence.ListSnapshots();
 
+    public static IReadOnlyList<string> DiffRemovedManagedPaths(KinDeckConfig before, KinDeckConfig after)
+    {
+        static HashSet<string> CollectAllPaths(KinDeckConfig cfg)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in cfg.Fences)
+            {
+                foreach (var i in f.Items)
+                    if (!string.IsNullOrWhiteSpace(i.TargetPath)) set.Add(i.TargetPath);
+                foreach (var t in f.Tabs)
+                    foreach (var i in t.Items)
+                        if (!string.IsNullOrWhiteSpace(i.TargetPath)) set.Add(i.TargetPath);
+            }
+            return set;
+        }
+
+        var oldPaths = CollectAllPaths(before);
+        var newPaths = CollectAllPaths(after);
+        return oldPaths.Where(p => !newPaths.Contains(p)).ToList();
+    }
+
+    public int RecoverOrphanedManagedFiles()
+    {
+        if (_disposed) return 0;
+        string root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CoreKin", "KinDeck", "Fences");
+        if (!Directory.Exists(root)) return 0;
+
+        var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var fence in _config.Fences)
+        {
+            foreach (var item in fence.Items)
+                if (!string.IsNullOrWhiteSpace(item.TargetPath))
+                    referenced.Add(NormalizePathSafe(item.TargetPath));
+            foreach (var tab in fence.Tabs)
+                foreach (var item in tab.Items)
+                    if (!string.IsNullOrWhiteSpace(item.TargetPath))
+                        referenced.Add(NormalizePathSafe(item.TargetPath));
+        }
+
+        int recovered = 0;
+        foreach (string fenceDir in Directory.EnumerateDirectories(root))
+        {
+            foreach (string entry in Directory.EnumerateFileSystemEntries(fenceDir).ToList())
+            {
+                if (referenced.Contains(NormalizePathSafe(entry))) continue;
+                if (FenceWindow.RestoreManagedItemToDesktop(entry))
+                    recovered++;
+            }
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(fenceDir).Any())
+                    Directory.Delete(fenceDir, recursive: false);
+            }
+            catch { }
+        }
+        return recovered;
+    }
+
+    private static string NormalizePathSafe(string path)
+    {
+        try { return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+        catch { return path; }
+    }
+
     public bool RestoreLayoutSnapshot(int snapshotIndex = 1)
     {
         if (_disposed) return false;
+        var previous = _config;
         var restored = _persistence.RestoreSnapshot(snapshotIndex);
         if (restored is null) return false;
+
+        // Restore any managed Desktop files or hidden system CLSIDs that disappear in the reverted snapshot.
+        foreach (string removedPath in DiffRemovedManagedPaths(previous, restored))
+        {
+            FenceWindow.RestoreManagedItemToDesktop(removedPath);
+        }
 
         if (_isPeeking) EndPeek();
         foreach (var win in _windows.ToList())

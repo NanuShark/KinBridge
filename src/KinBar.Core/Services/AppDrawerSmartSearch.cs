@@ -151,11 +151,15 @@ public static class AppDrawerSmartSearch
 
     private sealed class MathParser(string text)
     {
+        private const int MaxInputLength = 256;
+        private const int MaxDepth = 64;
         private int _pos;
+        private int _depth;
 
         public bool TryParse(out double value)
         {
             value = 0;
+            if (text.Length > MaxInputLength) return false;
             try
             {
                 value = ParseExpression();
@@ -167,6 +171,14 @@ public static class AppDrawerSmartSearch
                 return false;
             }
         }
+
+        private void EnterDepth()
+        {
+            if (++_depth > MaxDepth)
+                throw new FormatException("Expression nested too deeply");
+        }
+
+        private void ExitDepth() => _depth--;
 
         private double ParseExpression()
         {
@@ -207,22 +219,32 @@ public static class AppDrawerSmartSearch
 
         private double ParsePower()
         {
-            double baseVal = ParseUnary();
-            SkipSpaces();
-            if (Match('^'))
+            EnterDepth();
+            try
             {
-                double exp = ParsePower();
-                return Math.Pow(baseVal, exp);
+                double baseVal = ParseUnary();
+                SkipSpaces();
+                if (Match('^'))
+                {
+                    double exp = ParsePower();
+                    return Math.Pow(baseVal, exp);
+                }
+                return baseVal;
             }
-            return baseVal;
+            finally { ExitDepth(); }
         }
 
         private double ParseUnary()
         {
             SkipSpaces();
-            if (Match('+')) return ParseUnary();
-            if (Match('-')) return -ParseUnary();
-            return ParsePrimary();
+            EnterDepth();
+            try
+            {
+                if (Match('+')) return ParseUnary();
+                if (Match('-')) return -ParseUnary();
+                return ParsePrimary();
+            }
+            finally { ExitDepth(); }
         }
 
         private double ParsePrimary()
@@ -230,10 +252,15 @@ public static class AppDrawerSmartSearch
             SkipSpaces();
             if (Match('('))
             {
-                double inner = ParseExpression();
-                SkipSpaces();
-                if (!Match(')')) throw new FormatException("Unclosed parenthesis");
-                return inner;
+                EnterDepth();
+                try
+                {
+                    double inner = ParseExpression();
+                    SkipSpaces();
+                    if (!Match(')')) throw new FormatException("Unclosed parenthesis");
+                    return inner;
+                }
+                finally { ExitDepth(); }
             }
 
             int start = _pos;

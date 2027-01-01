@@ -1,0 +1,151 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CoreKin · Family marks</title><style>html{background:#d6d3cb}body{max-width:880px;margin:clamp(10px,5vw,50px) auto;padding:0 10px}#kin-span{--cursor-interactive:pointer}</style></head><body>
+<div id="kin-span" aria-label="CoreKin family marks">
+<style>
+#kin-span{container-type:inline-size;--paper:#f3f0e9;--type:#242420;--soft:#65615a;--rule:#2924192b;--night:#201f1d;font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--type)}
+#kin-span *{box-sizing:border-box}
+#kin-span .sheet{position:relative;color-scheme:light;background:var(--paper);border:1px solid var(--rule);border-radius:17px;overflow:hidden}
+#kin-span .head,#kin-span .toggles,#kin-span .deck,#kin-span .sign,#kin-span .row,#kin-span .tray{display:flex;align-items:center}
+#kin-span .head{padding:22px 4.4% 19px;gap:10px;justify-content:space-between;flex-wrap:wrap}
+#kin-span .head h2{font:600 19px/1.2 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.7px;margin:0;color:var(--type)}
+#kin-span .toggles{gap:2px;background:#201c150a;border:1px solid #201c1510;border-radius:11px;padding:3px}
+#kin-span button{display:inline-flex;justify-content:center;align-items:center;border:0;font:inherit;font-size:12px;font-weight:500;color:var(--soft);background:transparent;border-radius:8px;min-height:33px;padding:0 12px;gap:7px;transition:background .16s,color .16s;cursor:var(--cursor-interactive,auto)}
+#kin-span button:focus-visible{outline:2px solid #a27131;outline-offset:2px}
+#kin-span .toggles button[aria-pressed=true]{background:#fffefa;color:#242420;box-shadow:0 1px 3px #2f24151c;font-weight:600}
+#kin-span button:hover{background:#201c1509;color:var(--type)}
+#kin-span .family{margin:0 3.5%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1.6%;padding:18px 0 22px;border-top:1px solid var(--rule)}
+#kin-span .family button{color:var(--type);position:relative;display:flex;flex-direction:column;min-width:0;gap:14px;border-radius:12px;font-size:14px;font-weight:550;letter-spacing:-.35px;padding:13px 0 18px}
+#kin-span .family button[aria-pressed=true]:after{content:"";position:absolute;bottom:5px;left:calc(50% - 11px);height:2px;width:22px;background:#9b6c31;border-radius:4px}
+#kin-span .family img{width:min(82%,108px);aspect-ratio:1;transition:transform .2s;filter:drop-shadow(0 5px 4px #2f211323)}
+#kin-span .family button:hover img{transform:translateY(-2px)}
+#kin-span img{display:block;flex:none}
+#kin-span .signature{background:radial-gradient(ellipse at 12% 0%,#33312c,transparent 80%),var(--night);padding:20px 5% 23px;color:#f8f4e9}
+#kin-span .deck{justify-content:space-between;gap:12px;flex-wrap:wrap}
+#kin-span .deck b{font-size:11px;font-weight:550;letter-spacing:1.6px;text-transform:uppercase;color:#ccc7ba}
+#kin-span .deck .toggles{background:#0002;border-color:#ffffff16}
+#kin-span .deck button{color:#d3cfc4;gap:7px;min-height:30px}
+#kin-span .deck button:hover{background:#fff1}
+#kin-span .deck button[aria-pressed=true]{color:#fff9ed;background:#ffffff1f;box-shadow:0 1px 2px #0002}
+#kin-span .sign{justify-content:center;gap:2%;min-height:clamp(126px,20cqw,172px);padding:6px 0 14px}
+#kin-span .sign img{width:clamp(64px,14cqw,120px)}
+#kin-span .word{font:500 clamp(29px,6.8cqw,60px)/1 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.055em}
+#kin-span .word strong{font-weight:650}
+#kin-span .row{justify-content:center;gap:6%;border-top:1px solid #ffffff22;padding-top:20px}
+#kin-span .row img{width:clamp(30px,6cqw,56px)}
+#kin-span .row .mutedmark{opacity:.35}
+#kin-span .tasks{display:grid;grid-template-columns:1fr 1fr}
+#kin-span .tray{padding:20px 12px;gap:14px;justify-content:center;background:#e9e6de}
+#kin-span .tray.dark{background:#121210;color:#fff9ed}
+#kin-span .tray span{font-size:12px;margin-right:5px}
+#kin-span .tray img{width:16px;height:16px}
+@container(max-width:650px){
+#kin-span .head{padding:16px 4%}
+#kin-span .family button{font-size:12px;gap:10px;letter-spacing:-.4px}
+#kin-span button{padding-inline:8px}
+#kin-span .tray{gap:9px}
+#kin-span .family{gap:3px;padding:12px 0}
+}
+@container(max-width:510px){
+#kin-span .head{display:grid;grid-template-columns:1fr}
+#kin-span .head .toggles{display:grid;grid-template-columns:1fr 1fr 1fr}
+#kin-span .head button{font-size:11px;padding:0 3px;white-space:nowrap}
+#kin-span .family{margin-inline:2%;gap:0}
+#kin-span .family img{width:88%}
+#kin-span .family button{font-size:11px;letter-spacing:-.5px}
+#kin-span .signature{padding:16px 4%}
+#kin-span .deck{gap:7px}
+#kin-span .deck b{font-size:10px;letter-spacing:1px}
+#kin-span .deck button{font-size:11px;padding-inline:7px}
+#kin-span .row{padding-top:15px;gap:7%}
+#kin-span .tray{gap:12px;justify-content:center;padding:13px 7px}
+#kin-span .tasks{grid-template-columns:1fr}
+#kin-span .tray span{min-width:84px}
+}
+@media(pointer:coarse){#kin-span .toggles button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){#kin-span *{transition:none!important}}
+</style>
+<div class="sheet">
+ <div class="head"><h2>CoreKin</h2><div class="toggles" role="group" aria-label="Family palette"></div></div>
+ <div class="family" role="group" aria-label="Inspect an app"></div>
+ <div class="signature">
+  <div class="deck"><b>Family detail</b><div class="toggles" role="group" aria-label="Compare shared curve">
+    <button type="button" class="cursor-interaction" data-detail="0">Full mark</button>
+    <button type="button" class="cursor-interaction" data-detail="1">Isolate curve</button>
+  </div></div>
+  <div class="sign" aria-live="polite"></div>
+  <div class="row" aria-label="Marks without tiles"></div>
+ </div>
+ <div class="tasks"><div class="tray dark"></div><div class="tray"></div></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById("kin-span"),q=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)];
+const labels=["KinBridge","KinBar","KinDeck","KinPulse","KinStudio"];
+const palette=[
+ {name:"Pearl & gold",arc:"#E4B876",inks:["#F6F0E3","#F6F0E3","#F6F0E3","#F6F0E3","#F6F0E3"],paper:"#282825"},
+ {name:"Earth tones",arc:"#E4B876",inks:["#F6F0E3","#B7CABB","#DCBD94","#E49D7F","#DDB1AA"],paper:"#282825"},
+ {name:"Monochrome",arc:"#F6F0E3",inks:["#F6F0E3","#F6F0E3","#F6F0E3","#F6F0E3","#F6F0E3"],paper:"#282825"}
+];
+function mark(app,mode=0,size=256,bare=false,light=false,dim=false){
+ const p=palette[mode],tiny=size===16;
+ const ink=light&&bare?(mode===1?["#292926","#435D50","#805D32","#9D4D30","#865455"][app]:"#292926"):p.inks[app];
+ const accent=light&&bare?(mode===2?ink:"#99672C"):p.arc;
+ const d=tiny?16:100;
+ const tile=tiny?'<rect width="16" height="16" rx="4" fill="#242421"/>':
+ '<defs><linearGradient id="ground" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#383733"/><stop offset=".55" stop-color="#242421"/><stop offset="1" stop-color="#191917"/></linearGradient><linearGradient id="edge" x1=".13" y1="0" x2=".8" y2="1"><stop stop-color="#777269"/><stop offset=".53" stop-color="#383833"/><stop offset="1" stop-color="#514F47"/></linearGradient></defs><rect x="1" y="1" width="98" height="98" rx="23" fill="url(#ground)" stroke="url(#edge)" stroke-width="1"/>';
+ const shapes=[
+  '<path d="M15 54Q25 45 26 27Q26.3 22.5 30 22.5Q33.4 22.5 34 26.6C37.5 48 62.5 48 66 26.6Q66.6 22.5 70 22.5Q73.7 22.5 74 27Q75 45 85 54V62Q78 58 74 51V59L66 57.5V43Q50 57 34 43V57.5L26 59V51Q22 58 15 62Z"/>',
+  '<rect x="17" y="35" width="15" height="22" rx="6"/><rect x="37" y="25" width="26" height="30" rx="7"/><rect x="68" y="35" width="15" height="22" rx="6"/>',
+  '<path d="M18 32L48 19Q50 18 52 19L82 32Q84 33 82 34L52 46Q50 47 48 46L18 34Q16 33 18 32Z"/><path d="M19 40L50 52L81 40V46L52 58Q50 59 48 58L19 46Z"/>',
+  '<path d="M18 42H31L40 22L52 53L63 29L70 42H82" stroke="'+ink+'" stroke-width="7.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  '<g transform="rotate(33 50 40)"><path d="M39 21H61V26H39Z"/><path d="M39 30H61L67 43L52 62V48A5 5 0 1 0 48 48V62L33 43Z"/></g>'
+ ];
+ const pixels=[
+  '<path d="M2 8.8Q4 7.4 4.7 4Q8 9.7 11.3 4Q12 7.4 14 8.8M4.7 3V9M11.3 3V9" stroke="'+ink+'" stroke-linejoin="round" stroke-width="1.5" fill="none"/>',
+  '<path d="M2.5 5H5V9H2.5ZM6.3 3.5H9.7V8.5H6.3ZM11 5H13.5V9H11Z"/>',
+  '<path d="M2 5L8 2.3L14 5L8 7.4ZM3 6.7L8 8.4L13 6.7V8L8 9.8L3 8Z"/>',
+  '<path d="M2 7H5L6.4 3.7L8.3 8.5L10.2 5L11.4 7H14" stroke="'+ink+'" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  '<path d="M8 2L13 5L10 9L6 9.3L8 7A1 1 0 1 0 7 6.5L5 9L5.2 5Z"/>'
+ ];
+ const arc=tiny?"M2 11.7Q8 9.2 14 11.7V13.4Q8 11 2 13.4Z":"M15 68Q50 55 85 68V76Q50 63 15 76Z";
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 '+d+' '+d+'" role="img" aria-label="'+labels[app]+'">'+(bare?'':tile)+'<g opacity="'+(dim ? .12 : 1)+'" fill="'+ink+'">'+(tiny?pixels:shapes)[app]+'</g><path fill="'+accent+'" d="'+arc+'"/></svg>'
+}
+let selected=0,mode=0,detail=0;
+const asImage=(svg,name)=>'<img alt="'+name+'" draggable="false" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)+'">';
+q(".head .toggles").innerHTML=palette.map((p,i)=>'<button type="button" class="cursor-interaction" data-palette="'+i+'">'+p.name+'</button>').join("");
+q(".family").innerHTML=labels.map((s,i)=>'<button type="button" class="cursor-interaction" data-app="'+i+'"><img alt="" draggable="false"><span>'+s+'</span></button>').join("");
+function draw(){
+ all("[data-palette]").forEach((b,i)=>b.setAttribute("aria-pressed",i===mode));
+ all("[data-detail]").forEach((b,i)=>b.setAttribute("aria-pressed",i===detail));
+ all("[data-app]").forEach((b,i)=>{
+  b.setAttribute("aria-pressed",i===selected);
+  b.querySelector("img").src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(mark(i,mode))
+ });
+ const name=labels[selected];
+ const logo=i=>asImage(mark(i,mode,256,true,false,detail),labels[i]+" symbol");
+ q(".sign").innerHTML=logo(selected)+'<span class="word"><strong>Kin</strong>'+name.slice(3)+'</span>';
+ q(".row").innerHTML=labels.map((_,i)=>logo(i)).join("");
+ all(".tray").forEach((el,index)=>el.innerHTML="<span>"+(index?"Light":"Dark")+" tray · 16 px</span>"+labels.map((label,i)=>asImage(mark(i,mode,16),label)).join(""));
+}
+function restore(state){
+ const s=state?.modelContent;if(!s)return;
+ mode=Math.max(0,palette.findIndex(p=>p.name===s.palette));selected=Math.max(0,labels.indexOf(s.selected));
+ detail=state.privateContent?.detail===1?1:0;draw()
+}
+root.addEventListener("click",event=>{
+ const b=event.target.closest("button");if(!b)return;
+ if(b.dataset.app!=null)selected=Number(b.dataset.app);
+ if(b.dataset.palette!=null)mode=Number(b.dataset.palette);
+ if(b.dataset.detail!=null)detail=Number(b.dataset.detail);
+ draw();
+ window.openai?.setWidgetState?.({modelContent:{palette:palette[mode].name,selected:labels[selected]},privateContent:{detail}})?.catch(()=>{})
+});
+draw();restore(window.openai?.widgetState);
+window.addEventListener("openai:set_globals",e=>restore(e.detail?.globals?.widgetState));
+if(globalThis.Tweak){
+ const tweak=new Tweak({container:root,onChange:draw});
+ tweak.addColorPicker(palette[0],"arc",{label:"Pearl & gold curve"});
+}
+})();
+</script>
+</div>
+</body></html>

@@ -19,7 +19,20 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.FirstOrDefault() == "--elevated-move")
+        {
+            Shutdown(DesktopShellHelper.RunElevatedMove(e.Args));
+            return;
+        }
         base.OnStartup(e);
+#if DEBUG
+        // Run before the single-instance handler so tests cannot toggle real fences.
+        if (e.Args.FirstOrDefault() == "--verify-ui")
+        {
+            Shutdown(KinDeck.App.Windows.FenceWindow.VerifyLayout(e.Args.Contains("--render")));
+            return;
+        }
+#endif
 
         _singleInstanceMutex = new Mutex(true, MutexName, out bool isOwner);
         if (!isOwner)
@@ -44,7 +57,7 @@ public partial class App : Application
         _coordinator = new FenceCoordinator(persistence, themeManager, _bridge);
         _coordinator.Initialize();
 
-        _tray = new KinDeckTrayService(
+        var trayMenu = new KinDeckTrayMenu(
             () => _coordinator.CreateNewFence(),
             () => _coordinator.CreateNewPortalFence(),
             () => _coordinator.TogglePeek(),
@@ -71,7 +84,19 @@ public partial class App : Application
                 }
             },
             () => _coordinator.GetLayoutSnapshots(),
-            idx => _coordinator.RestoreLayoutSnapshot(idx));
+            idx => _coordinator.RestoreLayoutSnapshot(idx),
+            () =>
+            {
+                int count = _coordinator.RecoverOrphanedManagedFiles();
+                MessageBox.Show(
+                    count > 0
+                        ? $"Restored {count} orphaned item(s) back to your Desktop."
+                        : "No orphaned managed files were found.",
+                    "KinDeck",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            });
+        _tray = new KinDeckTrayService(trayMenu);
     }
 
     protected override void OnExit(ExitEventArgs e)

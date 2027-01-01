@@ -8,7 +8,7 @@
             Padding="3,2">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <!-- CPU Ring -->
-            <Grid x:Name="CpuBlock" Width="38" Height="38" Margin="2,0" Cursor="Hand" Background="Transparent">
+            <Grid x:Name="CpuBlock" Width="32" Height="32" Margin="1,0" Cursor="Hand" Background="Transparent">
                 <Ellipse Stroke="#22FFFFFF" StrokeThickness="2.4" />
                 <Ellipse x:Name="CpuArc" Stroke="#60E5BB" StrokeThickness="2.4" StrokeDashCap="Round"
                          StrokeDashArray="0 60" RenderTransformOrigin="0.5,0.5">
@@ -20,10 +20,10 @@
                 </StackPanel>
             </Grid>
 
-            <Border x:Name="Div1" Width="1" Height="20" Margin="4,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
+            <Border x:Name="Div1" Width="1" Height="18" Margin="3,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
 
             <!-- RAM Ring -->
-            <Grid x:Name="RamBlock" Width="38" Height="38" Margin="2,0" Cursor="Hand" Background="Transparent">
+            <Grid x:Name="RamBlock" Width="32" Height="32" Margin="1,0" Cursor="Hand" Background="Transparent">
                 <Ellipse Stroke="#22FFFFFF" StrokeThickness="2.4" />
                 <Ellipse x:Name="RamArc" Stroke="{DynamicResource Kin.AccentBrush}" StrokeThickness="2.4" StrokeDashCap="Round"
                          StrokeDashArray="0 60" RenderTransformOrigin="0.5,0.5">
@@ -35,10 +35,10 @@
                 </StackPanel>
             </Grid>
 
-            <Border x:Name="Div2" Width="1" Height="20" Margin="4,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
+            <Border x:Name="Div2" Width="1" Height="18" Margin="3,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
 
             <!-- GPU Ring -->
-            <Grid x:Name="GpuBlock" Width="38" Height="38" Margin="2,0" Cursor="Hand" Background="Transparent">
+            <Grid x:Name="GpuBlock" Width="32" Height="32" Margin="1,0" Cursor="Hand" Background="Transparent">
                 <Ellipse Stroke="#22FFFFFF" StrokeThickness="2.4" />
                 <Ellipse x:Name="GpuArc" Stroke="#BDABFF" StrokeThickness="2.4" StrokeDashCap="Round"
                          StrokeDashArray="0 60" RenderTransformOrigin="0.5,0.5">
@@ -50,11 +50,11 @@
                 </StackPanel>
             </Grid>
 
-            <Border x:Name="Div3" Width="1" Height="20" Margin="4,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
+            <Border x:Name="Div3" Width="1" Height="18" Margin="3,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
 
             <!-- Installed Drives Line Bars -->
-            <Grid x:Name="DriveBlock" Margin="3,0,2,0" Cursor="Hand" Background="Transparent" VerticalAlignment="Center">
-                <StackPanel x:Name="DrivesStack" VerticalAlignment="Center" MinWidth="78" />
+            <Grid x:Name="DriveBlock" Margin="2,0,1,0" Cursor="Hand" Background="Transparent" VerticalAlignment="Center">
+                <StackPanel x:Name="DrivesStack" VerticalAlignment="Center" MinWidth="58" />
             </Grid>
 
             <TextBlock x:Name="SummaryText" Visibility="Collapsed" Margin="6,0" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="11" Foreground="{DynamicResource Kin.TextPrimaryBrush}" VerticalAlignment="Center" Cursor="Hand" />

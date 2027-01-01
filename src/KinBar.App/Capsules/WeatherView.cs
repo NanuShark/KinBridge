@@ -182,16 +182,42 @@ public sealed class WeatherView : Button
 
             if (snap is null)
             {
+                var emptyStack = new StackPanel
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(8, 22, 8, 22)
+                };
                 var empty = new TextBlock
                 {
                     Text = weather.LastError ?? "Loading current forecast…",
                     FontSize = 11,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     TextAlignment = TextAlignment.Center,
-                    Margin = new Thickness(8, 22, 8, 22)
+                    TextWrapping = TextWrapping.Wrap
                 };
                 empty.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
-                contentHost.Children.Add(empty);
+                emptyStack.Children.Add(empty);
+                if (interactive)
+                {
+                    var retryBtn = new Button
+                    {
+                        Content = "Retry",
+                        Style = (Style)Application.Current.FindResource("KinPillButtonStyle"),
+                        Padding = new Thickness(12, 4, 12, 4),
+                        FontSize = 10.5,
+                        Margin = new Thickness(0, 10, 0, 0),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    };
+                    retryBtn.Click += async (_, _) =>
+                    {
+                        statusText.Text = "Refreshing weather…";
+                        statusText.Visibility = Visibility.Visible;
+                        await weather.RefreshAsync(force: true);
+                        statusText.Visibility = Visibility.Collapsed;
+                    };
+                    emptyStack.Children.Add(retryBtn);
+                }
+                contentHost.Children.Add(emptyStack);
                 return;
             }
 

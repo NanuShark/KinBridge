@@ -18,15 +18,80 @@ public sealed class ThemeManager
         ThemePreset.EmeraldCanopy,
         ThemePreset.RoseQuartz,
         ThemePreset.SolarDaylight,
-        ThemePreset.ClearGlass
+        ThemePreset.ClearGlass,
+        ThemePreset.BlackPearl,
+        ThemePreset.Champagne,
+        ThemePreset.Glacier,
+        ThemePreset.Graphite,
+        ThemePreset.Porcelain,
+        ThemePreset.Midnight,
+        ThemePreset.FolioPorcelain,
+        ThemePreset.FolioSmokedGlass
     ];
+
+    public static readonly IReadOnlyList<ThemePreset> SignatureFinishes =
+    [
+        ThemePreset.BlackPearl,
+        ThemePreset.Champagne,
+        ThemePreset.Glacier,
+        ThemePreset.Graphite,
+        ThemePreset.Porcelain,
+        ThemePreset.Midnight,
+        ThemePreset.FolioPorcelain,
+        ThemePreset.FolioSmokedGlass
+    ];
+
+    public static bool IsSignatureFinish(ThemePreset preset) => preset is
+        ThemePreset.BlackPearl or
+        ThemePreset.Champagne or
+        ThemePreset.Glacier or
+        ThemePreset.Graphite or
+        ThemePreset.Porcelain or
+        ThemePreset.Midnight or
+        ThemePreset.FolioPorcelain or
+        ThemePreset.FolioSmokedGlass;
 
     public static bool IsLivingGlass(ThemePreset preset) => preset is
         ThemePreset.PremiumGlass or
         ThemePreset.MidnightEmber or
         ThemePreset.EmeraldCanopy or
         ThemePreset.RoseQuartz or
-        ThemePreset.SolarDaylight or ThemePreset.ClearGlass;
+        ThemePreset.SolarDaylight or
+        ThemePreset.ClearGlass or
+        ThemePreset.BlackPearl or
+        ThemePreset.Champagne or
+        ThemePreset.Glacier or
+        ThemePreset.Graphite or
+        ThemePreset.Porcelain or
+        ThemePreset.Midnight or
+        ThemePreset.FolioPorcelain or
+        ThemePreset.FolioSmokedGlass;
+
+    public static string DefaultAccentHex(ThemePreset preset) => preset switch
+    {
+        ThemePreset.BlackPearl => "#FFCF99",
+        ThemePreset.Champagne => "#FFDAA6",
+        ThemePreset.Glacier => "#A6ECFF",
+        ThemePreset.Graphite => "#ECEDEF",
+        ThemePreset.Porcelain => "#944026",
+        ThemePreset.Midnight => "#CCC3FF",
+        ThemePreset.FolioPorcelain => "#79566F",
+        ThemePreset.FolioSmokedGlass => "#D9EC8C",
+        _ => "#80E6FF"
+    };
+
+    public static double ContrastRatio(Color foreground, Color background)
+    {
+        static double Channel(byte c)
+        {
+            double s = c / 255.0;
+            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        static double Luminance(Color c) => 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        double l1 = Luminance(foreground);
+        double l2 = Luminance(background);
+        return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+    }
 
     public ThemePreset CurrentPreset { get; private set; } = ThemePreset.FrostedObsidian;
     public ThemeTokens CurrentTokens { get; private set; } = BuildFrostedObsidian();
@@ -153,6 +218,86 @@ public sealed class ThemeManager
             rimStart: Color.FromArgb(204, 255, 255, 255),
             rimEnd: Color.FromArgb(88, 125, 195, 240),
             forceLight: true),
+        ThemePreset.BlackPearl => BuildSignatureFinish(
+            ThemePreset.BlackPearl, "Black Pearl", "Pearl", "Warm obsidian glass with champagne highlights.",
+            baseSurface: Color.FromRgb(0x17, 0x19, 0x1E),
+            ink: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            secondary: Color.FromRgb(0xDD, 0xDC, 0xE0),
+            muted: Color.FromRgb(0xB5, 0xB4, 0xBC),
+            defaultAccent: Color.FromRgb(0xFF, 0xCF, 0x99),
+            rimStart: Color.FromArgb(0xB8, 0xFF, 0xF5, 0xDC),
+            rimEnd: Color.FromArgb(0x40, 0xFF, 0xCF, 0x99),
+            wash: Color.FromRgb(0xED, 0x90, 0x59),
+            primaryAction: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            primaryForeground: Color.FromRgb(0x17, 0x19, 0x1E),
+            isLight: false),
+        ThemePreset.Champagne => BuildSignatureFinish(
+            ThemePreset.Champagne, "Champagne", "Champagne", "Smoked bronze glass softened with warm gold edges.",
+            baseSurface: Color.FromRgb(0x34, 0x28, 0x1F),
+            ink: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            secondary: Color.FromRgb(0xF0, 0xDA, 0xC8),
+            muted: Color.FromRgb(0xCB, 0xB3, 0xA0),
+            defaultAccent: Color.FromRgb(0xFF, 0xDA, 0xA6),
+            rimStart: Color.FromArgb(0xCC, 0xFF, 0xED, 0xC9),
+            rimEnd: Color.FromArgb(0x48, 0xFF, 0xDA, 0xA6),
+            wash: Color.FromRgb(0xFF, 0xD5, 0x95),
+            primaryAction: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            primaryForeground: Color.FromRgb(0x34, 0x28, 0x1F),
+            isLight: false),
+        ThemePreset.Glacier => BuildSignatureFinish(
+            ThemePreset.Glacier, "Glacier", "Glacier", "Cool slate-blue glass with crisp frost reflections.",
+            baseSurface: Color.FromRgb(0x1E, 0x33, 0x47),
+            ink: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            secondary: Color.FromRgb(0xD2, 0xE6, 0xF3),
+            muted: Color.FromRgb(0xA6, 0xC3, 0xD8),
+            defaultAccent: Color.FromRgb(0xA6, 0xEC, 0xFF),
+            rimStart: Color.FromArgb(0xBC, 0xCA, 0xF1, 0xFF),
+            rimEnd: Color.FromArgb(0x48, 0xA6, 0xEC, 0xFF),
+            wash: Color.FromRgb(0x77, 0xBF, 0xF4),
+            primaryAction: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            primaryForeground: Color.FromRgb(0x1E, 0x33, 0x47),
+            isLight: false),
+        ThemePreset.Graphite => BuildSignatureFinish(
+            ThemePreset.Graphite, "Graphite", "Graphite", "Neutral satin charcoal glass with minimal silver rim.",
+            baseSurface: Color.FromRgb(0x29, 0x2A, 0x2E),
+            ink: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            secondary: Color.FromRgb(0xD0, 0xD3, 0xD8),
+            muted: Color.FromRgb(0xA8, 0xAC, 0xB4),
+            defaultAccent: Color.FromRgb(0xEC, 0xED, 0xEF),
+            rimStart: Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF),
+            rimEnd: Color.FromArgb(0x38, 0xEC, 0xED, 0xEF),
+            wash: Color.FromRgb(0x92, 0x94, 0xA2),
+            primaryAction: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            primaryForeground: Color.FromRgb(0x29, 0x2A, 0x2E),
+            isLight: false),
+        ThemePreset.Porcelain => BuildSignatureFinish(
+            ThemePreset.Porcelain, "Porcelain", "Porcelain", "Warm frosted ivory glass with terracotta accent and dark ink.",
+            baseSurface: Color.FromRgb(0xF7, 0xF5, 0xF1),
+            ink: Color.FromRgb(0x17, 0x1B, 0x27),
+            secondary: Color.FromRgb(0x3D, 0x41, 0x4F),
+            muted: Color.FromRgb(0x54, 0x56, 0x63),
+            defaultAccent: Color.FromRgb(0x94, 0x40, 0x26),
+            rimStart: Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF),
+            rimEnd: Color.FromArgb(0x52, 0xC8, 0x9E, 0x84),
+            wash: Color.FromRgb(0xFF, 0xCD, 0xA2),
+            primaryAction: Color.FromRgb(0x17, 0x1B, 0x27),
+            primaryForeground: Color.FromRgb(0xFA, 0xF8, 0xF4),
+            isLight: true),
+        ThemePreset.Midnight => BuildSignatureFinish(
+            ThemePreset.Midnight, "Midnight", "Midnight", "Deep indigo glass with soft violet-lavender glow.",
+            baseSurface: Color.FromRgb(0x15, 0x17, 0x30),
+            ink: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            secondary: Color.FromRgb(0xD2, 0xD2, 0xEA),
+            muted: Color.FromRgb(0xA4, 0xA4, 0xC8),
+            defaultAccent: Color.FromRgb(0xCC, 0xC3, 0xFF),
+            rimStart: Color.FromArgb(0xB8, 0xD4, 0xCA, 0xFF),
+            rimEnd: Color.FromArgb(0x48, 0xCC, 0xC3, 0xFF),
+            wash: Color.FromRgb(0x99, 0x85, 0xFF),
+            primaryAction: Color.FromRgb(0xFA, 0xF9, 0xF6),
+            primaryForeground: Color.FromRgb(0x15, 0x17, 0x30),
+            isLight: false),
+        ThemePreset.FolioPorcelain => BuildFolioFinish(isLight: true),
+        ThemePreset.FolioSmokedGlass => BuildFolioFinish(isLight: false),
         ThemePreset.StudioMissionControl => BuildStudioMissionControl(),
         ThemePreset.AdaptiveGlass => BuildAdaptiveGlass(out _),
         _ => BuildFrostedObsidian()
@@ -269,7 +414,25 @@ public sealed class ThemeManager
         rimBrush.GradientStops.Add(new GradientStop(tokens.RimLightTopEnd, 1.0));
         target["Kin.RimLightBrush"] = Freeze(rimBrush);
 
-        bool light = tokens.TextPrimaryColor.R < 100;
+        bool light = tokens.IsLightTheme || tokens.TextPrimaryColor.R < 100;
+        target["Kin.IsLightTheme"] = light;
+        target["Kin.PrimaryActionBrush"] = Freeze(new SolidColorBrush(tokens.PrimaryActionColor));
+        target["Kin.PrimaryActionForegroundBrush"] = Freeze(new SolidColorBrush(tokens.PrimaryActionForegroundColor));
+        target["Kin.AmbientWashColor"] = tokens.AmbientWashColor;
+        target["Kin.MediaArtFrameBrush"] = Freeze(new SolidColorBrush(
+            light ? Color.FromArgb(0x16, 0x17, 0x1B, 0x27) : Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)));
+        target["Kin.MediaArtBorderBrush"] = Freeze(new SolidColorBrush(
+            light ? Color.FromArgb(0x28, 0x17, 0x1B, 0x27) : Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
+        target["Kin.DndBannerBgBrush"] = Freeze(new SolidColorBrush(
+            light ? Color.FromArgb(0x1A, tokens.AccentColor.R, tokens.AccentColor.G, tokens.AccentColor.B)
+                  : Color.FromArgb(0x26, tokens.AccentColor.R, tokens.AccentColor.G, tokens.AccentColor.B)));
+        target["Kin.DndBannerBorderBrush"] = Freeze(new SolidColorBrush(
+            light ? Color.FromArgb(0x66, tokens.AccentColor.R, tokens.AccentColor.G, tokens.AccentColor.B)
+                  : Color.FromArgb(0x78, tokens.AccentColor.R, tokens.AccentColor.G, tokens.AccentColor.B)));
+        target["Kin.DndIconBrush"] = Freeze(new SolidColorBrush(tokens.AccentColor));
+        target["Kin.ToggleThumbOffBrush"] = Freeze(new SolidColorBrush(
+            light ? Color.FromRgb(0x4B, 0x52, 0x62) : Color.FromRgb(0xDC, 0xE6, 0xF2)));
+        target["Kin.ToggleThumbOnBrush"] = Freeze(new SolidColorBrush(tokens.PrimaryActionForegroundColor));
         var dirRim = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
         if (light)
         {
@@ -456,7 +619,158 @@ public sealed class ThemeManager
             AccentColor = accent, AccentGlowColor = Color.FromArgb(100, ice.R, ice.G, ice.B),
             TextPrimaryColor = light ? Color.FromRgb(10, 29, 52) : Color.FromRgb(247, 252, 255),
             TextSecondaryColor = light ? Color.FromRgb(29, 55, 79) : Color.FromRgb(218, 236, 251),
-            TextMutedColor = light ? Color.FromRgb(49, 78, 103) : Color.FromRgb(175, 204, 229)
+            TextMutedColor = light ? Color.FromRgb(49, 78, 103) : Color.FromRgb(175, 204, 229),
+            IsLightTheme = light,
+            PrimaryActionColor = light ? Color.FromRgb(0x17, 0x1B, 0x27) : Color.FromRgb(0xFA, 0xF9, 0xF6),
+            PrimaryActionForegroundColor = light ? Color.FromRgb(0xFA, 0xF8, 0xF4) : Color.FromRgb(0x17, 0x19, 0x1E),
+            AmbientWashColor = accent
+        };
+    }
+
+    private ThemeTokens BuildSignatureFinish(
+        ThemePreset preset,
+        string displayName,
+        string shortLabel,
+        string description,
+        Color baseSurface,
+        Color ink,
+        Color secondary,
+        Color muted,
+        Color defaultAccent,
+        Color rimStart,
+        Color rimEnd,
+        Color wash,
+        Color primaryAction,
+        Color primaryForeground,
+        bool isLight)
+    {
+        Color accent = defaultAccent;
+        if (GlassAccent is { Length: 7 } && GlassAccent[0] == '#' &&
+            !string.Equals(GlassAccent, "#80E6FF", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(GlassAccent.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int rgb))
+        {
+            accent = Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        }
+
+        bool matchWindows = string.Equals(ColorMatchMode, "windows", StringComparison.OrdinalIgnoreCase);
+        bool matchWallpaper = string.Equals(ColorMatchMode, "wallpaper", StringComparison.OrdinalIgnoreCase);
+        bool light = isLight;
+        Color effectiveBase = baseSurface;
+        Color tint = accent;
+
+        if (matchWindows)
+        {
+            light = WallpaperAccentSampler.IsWindowsLightTheme();
+            if (WallpaperAccentSampler.TryGetWindowsAccentColor(out var winAccent))
+            {
+                accent = light
+                    ? WallpaperAccentSampler.TuneAccentForLightGlass(winAccent)
+                    : WallpaperAccentSampler.TuneAccentForDarkGlass(winAccent);
+            }
+            effectiveBase = light
+                ? Color.FromRgb(0xF7, 0xF5, 0xF1)
+                : WallpaperAccentSampler.MixColors(Color.FromRgb(0x17, 0x19, 0x1E), accent, 0.16);
+            tint = WallpaperEdges ? WallpaperAccentSampler.Sample().AccentColor : accent;
+        }
+        else if (matchWallpaper)
+        {
+            var sampled = WallpaperAccentSampler.Sample();
+            light = false;
+            accent = sampled.AccentColor;
+            tint = sampled.AccentColor;
+            effectiveBase = sampled.TintedSurfaceBase;
+        }
+        else if (WallpaperEdges)
+        {
+            tint = WallpaperAccentSampler.Sample().AccentColor;
+        }
+
+        if (CircadianGlass)
+        {
+            var (circAccent, circSurface, _) = ComputeCircadianPalette(DateTime.Now);
+            accent = WallpaperAccentSampler.MixColors(accent, circAccent, 0.30);
+            tint = WallpaperAccentSampler.MixColors(tint, circAccent, 0.30);
+            if (!light)
+            {
+                effectiveBase = WallpaperAccentSampler.MixColors(effectiveBase, circSurface, 0.45);
+            }
+        }
+
+        Color surface = WallpaperAccentSampler.MixColors(effectiveBase, tint, light ? 0.03 : 0.06);
+        int effectiveOpacity = Math.Clamp(GlassOpacity + DynamicOpacityOffset, 0, 100);
+        byte alpha = effectiveOpacity == 0 ? (byte)1 : (byte)Math.Round(effectiveOpacity * 2.55);
+        byte elevatedAlpha = (byte)Math.Clamp(alpha + (light ? 16 : 10), 10, 128);
+
+        Color effInk = light && !isLight ? Color.FromRgb(0x17, 0x1B, 0x27)
+            : !light && isLight ? Color.FromRgb(0xFA, 0xF9, 0xF6) : ink;
+        Color effSecondary = light && !isLight ? Color.FromRgb(0x3D, 0x41, 0x4F)
+            : !light && isLight ? Color.FromRgb(0xDD, 0xDC, 0xE0) : secondary;
+        Color effMuted = light && !isLight ? Color.FromRgb(0x54, 0x56, 0x63)
+            : !light && isLight ? Color.FromRgb(0xB5, 0xB4, 0xBC) : muted;
+        Color effPrimary = light ? (isLight ? primaryAction : Color.FromRgb(0x17, 0x1B, 0x27))
+            : (!isLight ? primaryAction : Color.FromRgb(0xFA, 0xF9, 0xF6));
+        Color effPrimaryFg = light ? (isLight ? primaryForeground : Color.FromRgb(0xFA, 0xF8, 0xF4))
+            : (!isLight ? primaryForeground : Color.FromRgb(0x17, 0x19, 0x1E));
+
+        return BuildFrostedObsidian() with
+        {
+            DockCornerRadius = 24,
+            Preset = preset,
+            DisplayName = displayName,
+            ShortLabel = shortLabel,
+            Description = description,
+            SurfaceColor = Color.FromArgb(alpha, surface.R, surface.G, surface.B),
+            SurfaceFallbackColor = surface,
+            SurfaceElevatedColor = Color.FromArgb(elevatedAlpha, surface.R, surface.G, surface.B),
+            SurfaceActiveColor = Color.FromArgb(light ? (byte)0x26 : (byte)0x32, accent.R, accent.G, accent.B),
+            SurfaceHoverColor = light ? Color.FromArgb(0x16, 0x27, 0x17, 0x28) : Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF),
+            BorderColor = light ? Color.FromArgb(0x2E, 0x27, 0x17, 0x28) : Color.FromArgb(0x2C, 0xFF, 0xFF, 0xFF),
+            DividerColor = light ? Color.FromArgb(0x22, 0x27, 0x17, 0x28) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF),
+            RimLightTopStart = rimStart,
+            RimLightTopEnd = rimEnd,
+            AccentColor = accent,
+            AccentGlowColor = Color.FromArgb(0x66, accent.R, accent.G, accent.B),
+            TextPrimaryColor = effInk,
+            TextSecondaryColor = effSecondary,
+            TextMutedColor = effMuted,
+            IsLightTheme = light,
+            PrimaryActionColor = effPrimary,
+            PrimaryActionForegroundColor = effPrimaryFg,
+            AmbientWashColor = wash
+        };
+    }
+
+    private ThemeTokens BuildFolioFinish(bool isLight)
+    {
+        Color surface = isLight ? Color.FromRgb(0xF8, 0xF1, 0xE7) : Color.FromRgb(0x26, 0x1D, 0x2B);
+        Color ink = isLight ? Color.FromRgb(0x40, 0x34, 0x3E) : Color.FromRgb(0xF3, 0xEC, 0xE4);
+        var tokens = BuildSignatureFinish(
+            isLight ? ThemePreset.FolioPorcelain : ThemePreset.FolioSmokedGlass,
+            isLight ? "Folio Porcelain" : "Folio Smoked Glass",
+            isLight ? "Folio Light" : "Folio Smoke",
+            isLight ? "Warm ivory surfaces with plum ink, inspired by the Folio desktop."
+                : "Smoked plum glass with cream typography and a soft lime accent.",
+            baseSurface: surface,
+            ink: ink,
+            secondary: isLight ? Color.FromRgb(0x75, 0x65, 0x70) : Color.FromRgb(0xD0, 0xC0, 0xCC),
+            muted: isLight ? Color.FromRgb(0x88, 0x77, 0x80) : Color.FromRgb(0xBA, 0xAB, 0xB8),
+            defaultAccent: isLight ? Color.FromRgb(0x79, 0x56, 0x6F) : Color.FromRgb(0xD9, 0xEC, 0x8C),
+            rimStart: isLight ? Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x66, 0xF3, 0xEC, 0xE4),
+            rimEnd: isLight ? Color.FromArgb(0x40, 0xD3, 0xB8, 0xC8) : Color.FromArgb(0x24, 0xD9, 0xEC, 0x8C),
+            wash: isLight ? Color.FromRgb(0xC8, 0x93, 0x80) : Color.FromRgb(0x98, 0x72, 0x9B),
+            primaryAction: ink,
+            primaryForeground: surface,
+            isLight: isLight);
+
+        if (IsColorMatchOverride() || WallpaperEdges || CircadianGlass)
+            surface = tokens.SurfaceFallbackColor;
+
+        return tokens with
+        {
+            DockCornerRadius = 26,
+            SurfaceFallbackColor = surface,
+            SurfaceColor = Color.FromArgb(tokens.SurfaceColor.A, surface.R, surface.G, surface.B),
+            SurfaceElevatedColor = Color.FromArgb(tokens.SurfaceColor.A, surface.R, surface.G, surface.B)
         };
     }
 

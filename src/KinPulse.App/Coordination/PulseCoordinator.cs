@@ -21,6 +21,7 @@ public sealed class PulseCoordinator : IDisposable
     private KinPowerModeState? _powerMode;
     private HudOverlayWindow? _hud;
     private DateTime _sessionStartUtc = DateTime.UtcNow;
+    private DateTime? _lastFullscreenExitUtc;
     private bool _disposed;
 
     public PulseConfig Config => _config;
@@ -59,6 +60,7 @@ public sealed class PulseCoordinator : IDisposable
         }
 
         _telemetry.Start();
+        _gameDetector.SetIgnoredProcesses(_config.IgnoredFullscreenProcesses);
         if (!_config.HasAttemptedSensorSetup && PawnIoSensorBridge.NeedsSensorSetup())
         {
             _config.HasAttemptedSensorSetup = true;
@@ -100,14 +102,22 @@ public sealed class PulseCoordinator : IDisposable
         if (_disposed || !_config.AutoShowInGames) return;
         if (isFullscreen)
         {
-            _sessionStartUtc = DateTime.UtcNow;
-            SetVisible(true, persist: false);
+            // Only reset the session timer after a sustained gap (>5 min) so brief Alt-Tabs don't reset playtime reminders.
+            if (_lastFullscreenExitUtc is { } exited && DateTime.UtcNow - exited > TimeSpan.FromMinutes(5))
+                _sessionStartUtc = DateTime.UtcNow;
+            _lastFullscreenExitUtc = null;
+            SetVisible(true, persist: false, targetMonitor: _gameDetector.FullscreenMonitorHandle);
+            _hud?.EnsureTopmost();
+        }
+        else
+        {
+            _lastFullscreenExitUtc = DateTime.UtcNow;
         }
     }
 
     public void ToggleVisibility() => SetVisible(!_config.IsVisible, persist: true);
 
-    private void SetVisible(bool visible, bool persist)
+    private void SetVisible(bool visible, bool persist, IntPtr? targetMonitor = null)
     {
         _config.IsVisible = visible;
         if (_hud is not null)
@@ -115,7 +125,8 @@ public sealed class PulseCoordinator : IDisposable
             if (visible)
             {
                 _hud.Show();
-                _hud.PositionAtAnchor(_config.Anchor);
+                _hud.PositionAtAnchor(_config.Anchor, targetMonitor);
+                _hud.EnsureTopmost();
                 _telemetry.SetPaused(false);
             }
             else
@@ -162,12 +173,36 @@ public sealed class PulseCoordinator : IDisposable
         Save();
     }
 
-    private (int GlassOpacity, uint DarkTint, uint LightTint) GetTransparencyProfile() => _config.Transparency switch
+    private int GetTransparencyOpacity() => _config.Transparency switch
     {
-        PulseTransparency.Light => (52, 0x340A1424u, 0x40E6F2FFu),
-        PulseTransparency.Frosted => (72, 0x680A1424u, 0x70E6F2FFu),
-        _ => (34, 0x140A1424u, 0x20E6F2FFu)
+        PulseTransparency.Light => 52,
+        PulseTransparency.Frosted => 72,
+        _ => 34
     };
+
+    public void SetupOrRepairSensors()
+    {
+        _ = Task.Run(() =>
+        {
+            if (!PawnIoSensorBridge.LaunchElevatedSetup(out string err) && !string.IsNullOrWhiteSpace(err))
+            {
+                Application.Current?.Dispatcher.InvokeAsync(() =>
+                    MessageBox.Show(err, "KinPulse Sensor Bridge", MessageBoxButton.OK, MessageBoxImage.Warning));
+            }
+        });
+    }
+
+    public void RemoveSensorTask()
+    {
+        _ = Task.Run(() =>
+        {
+            if (!PawnIoSensorBridge.LaunchElevatedRemoveTask(out string err) && !string.IsNullOrWhiteSpace(err))
+            {
+                Application.Current?.Dispatcher.InvokeAsync(() =>
+                    MessageBox.Show(err, "KinPulse Sensor Bridge", MessageBoxButton.OK, MessageBoxImage.Warning));
+            }
+        });
+    }
 
     public void SetReminderMinutes(int minutes)
     {
@@ -194,11 +229,10 @@ public sealed class PulseCoordinator : IDisposable
             ApplySharedTheme(shared);
             return;
         }
-        var (opacity, darkTint, _) = GetTransparencyProfile();
+        var opacity = GetTransparencyOpacity();
         _themeManager.GlassOpacity = opacity;
         _themeManager.GlassAccent = "#80E6FF";
         _themeManager.ApplyTheme(ThemePreset.PremiumGlass, Application.Current.Resources);
-        _hud?.ApplyGlassTint(darkTint);
     }
 
     private void ApplySharedTheme(KinSharedThemeState state)
@@ -206,7 +240,7 @@ public sealed class PulseCoordinator : IDisposable
         if (!Enum.TryParse<ThemePreset>(state.ActiveTheme, ignoreCase: true, out var preset))
             preset = ThemePreset.PremiumGlass;
 
-        var (opacity, darkTint, lightTint) = GetTransparencyProfile();
+        var opacity = GetTransparencyOpacity();
         _themeManager.StudioRadius = state.CornerRadius is int r ? Math.Clamp(r, 0, 30) : null;
         _themeManager.GlassOpacity = opacity;
         _themeManager.GlassAccent = string.IsNullOrWhiteSpace(state.GlassAccent) ? "#80E6FF" : state.GlassAccent;
@@ -220,9 +254,6 @@ public sealed class PulseCoordinator : IDisposable
             _ => "custom"
         };
         _themeManager.ApplyTheme(preset, Application.Current.Resources);
-
-        uint tint = _themeManager.CurrentTokens.TextPrimaryColor.R < 100 ? lightTint : darkTint;
-        _hud?.ApplyGlassTint(tint);
     }
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
@@ -234,9 +265,6 @@ public sealed class PulseCoordinator : IDisposable
             {
                 if (_disposed) return;
                 _themeManager.RefreshAdaptiveTheme(invalidateWallpaperCache: true);
-                var (_, darkTint, lightTint) = GetTransparencyProfile();
-                uint tint = _themeManager.CurrentTokens.TextPrimaryColor.R < 100 ? lightTint : darkTint;
-                _hud?.ApplyGlassTint(tint);
             });
         }
     }

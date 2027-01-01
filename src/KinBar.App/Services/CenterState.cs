@@ -53,6 +53,8 @@ public sealed class CenterState(KinBarConfig config) : IDisposable
                 Changed?.Invoke();
             }));
         }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Quota refresh failed: {ex.Message}"); }
         finally { _checking = false; }
     }
     public AiActivity[] Activity { get; private set; } = [];
@@ -65,10 +67,29 @@ public sealed class CenterState(KinBarConfig config) : IDisposable
     public int FocusMinutes { get; private set; } = 25;
     private readonly List<BarAlert> _alerts = [];
     private readonly HashSet<string> _warnings = [];
+    private readonly WindowsNotificationService _windowsNotifications = new();
     public IReadOnlyList<BarAlert> Alerts => _alerts;
+    public IReadOnlyList<WindowsNotificationItem> WindowsNotifications => _windowsNotifications.Items;
+    public WindowsNotificationAccessState WindowsAccessState => _windowsNotifications.AccessState;
     public int Unread { get; private set; }
     public event Action? AlertsChanged;
     public event Action<BarAlert>? PreviewAlert;
+
+    public void SetWindowsNotificationsEnabled(bool enabled)
+    {
+        config.ShowWindowsNotifications = enabled;
+        _windowsNotifications.Changed -= OnWindowsNotificationsChanged;
+        _windowsNotifications.Changed += OnWindowsNotificationsChanged;
+        _windowsNotifications.SetEnabled(enabled);
+        AlertsChanged?.Invoke();
+    }
+
+    internal void SetWindowsSnapshotForTesting(IEnumerable<WindowsNotificationItem> items, WindowsNotificationAccessState state) =>
+        _windowsNotifications.ApplySnapshotForTesting(items, state);
+
+    public void DismissWindowsNotification(string id) => _windowsNotifications.Dismiss(id);
+
+    public Task RefreshWindowsNotificationsAsync() => _windowsNotifications.RefreshAsync();
 
     public void Notify(string source, string text)
     {
@@ -184,9 +205,30 @@ public sealed class CenterState(KinBarConfig config) : IDisposable
 
     public void Start()
     {
+        _windowsNotifications.Changed -= OnWindowsNotificationsChanged;
+        _windowsNotifications.Changed += OnWindowsNotificationsChanged;
+        if (config.ShowWindowsNotifications)
+            _windowsNotifications.SetEnabled(true);
         _timer.Tick += Refresh;
         _timer.Start();
         Refresh();
+    }
+
+    private void OnWindowsNotificationsChanged()
+    {
+        if (_disposed) return;
+        var disp = System.Windows.Application.Current?.Dispatcher;
+        if (disp is not null && !disp.CheckAccess())
+        {
+            disp.InvokeAsync(() =>
+            {
+                if (!_disposed) AlertsChanged?.Invoke();
+            });
+        }
+        else
+        {
+            AlertsChanged?.Invoke();
+        }
     }
 
     public async void Refresh(object? sender = null, EventArgs? args = null)
@@ -218,6 +260,7 @@ public sealed class CenterState(KinBarConfig config) : IDisposable
             CheckLimits();
             Estimate = _forecast.Estimate(Usage, DateTimeOffset.Now);
         }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Center refresh failed: {ex.Message}"); }
         finally { _reading = false; }
         if (!_disposed) Changed?.Invoke();
     }
@@ -225,6 +268,8 @@ public sealed class CenterState(KinBarConfig config) : IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _windowsNotifications.Changed -= OnWindowsNotificationsChanged;
+        _windowsNotifications.Dispose();
         _shutdown.Cancel();
         _timer.Stop();
         _timer.Tick -= Refresh;

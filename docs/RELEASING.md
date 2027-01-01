@@ -1,5 +1,18 @@
 # Signing and publishing KinBridge for Windows
 
+## Next beta versions
+
+| Product | Version | Pre-release tag |
+| --- | --- | --- |
+| KinBridge / KinStudio | 1.0.3 Beta | `v1.0.3-beta` |
+| KinBar | 0.5.5 Beta | `kinbar-v0.5.5-beta` |
+| KinDeck | 0.1.11 Beta | `kindeck-v0.1.11-beta` |
+| KinPulse | 0.1.1 Beta | `kinpulse-v0.1.1-beta` |
+
+Keep all releases marked **Pre-release**. The Folio themes are implemented, but the
+Folio layout mockups and KinPulse FPS feed are not native release features yet.
+Update the download pages to `v1.0.3-beta` in the release commit so links resolve as soon as the GitHub pre-release assets are uploaded.
+
 ## Signing identity
 
 Obtain a publicly trusted Windows code-signing certificate for the intended publisher. Follow the provider's setup instructions for the hardware token or signing service. This build supports a signing key exposed through the current user's Windows Personal certificate store. A cloud-only service that requires a separate SignTool plugin needs its own integration.
@@ -40,7 +53,7 @@ Check every setup has status **Valid** and the intended publisher. Test on a cle
 ## Publish one GitHub pre-release
 
 1. Push the reviewed source and download pages to the repository. Keep the large release assets under the ignored `artifacts` directory.
-2. [Draft a release](https://github.com/NanuShark/kinbridge/releases/new) using tag `v1.0.0-beta` on the reviewed commit. Select **Set as a pre-release**. For future versions, update the tag in the download pages and the displayed app versions together.
+2. [Draft a release](https://github.com/CoreKin-Technologies/KinBridge/releases/new) using tag `v1.0.3-beta` on the reviewed commit. Select **Set as a pre-release**. For future versions, update the tag in the download pages and the displayed app versions together.
 3. Attach exactly these files from `artifacts/signed` without renaming them.
    - `KinBridge-Setup.exe`
    - `KinBar-Setup.exe`
@@ -96,7 +109,7 @@ All installed copies of KinBridge detect, verify, and install the update directl
 
 ## Update behaviour
 
-When online update checks are enabled, installed copies of KinBridge query the `NanuShark/KinBridge` GitHub releases feed (at launch and every 12 hours), validate the asset host and exact byte length, verify the published SHA-256 digest, and enforce publisher integrity before applying an update:
+When online update checks are enabled, installed copies of KinBridge query the `CoreKin-Technologies/KinBridge` GitHub releases feed (at launch and every 12 hours), validate the asset host and exact byte length, verify the published SHA-256 digest, and enforce publisher integrity before applying an update:
 
 - **When KinBridge is Authenticode-signed:** requires a valid Windows Authenticode signature matching the running KinBridge leaf certificate (rotating the signing certificate requires a manual upgrade).
 - **When KinBridge is unsigned (beta):** verifies the detached ECDSA P-256 `.sig` signature bound to `(product, version, sha256)` against the embedded public key in `src/KinBridge.App/ReleaseKey.cs`.

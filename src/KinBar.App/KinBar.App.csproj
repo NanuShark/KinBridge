@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.5.4</Version>
-    <AssemblyVersion>0.5.4.0</AssemblyVersion>
-    <FileVersion>0.5.4.0</FileVersion>
+    <Version>0.5.5-beta</Version>
+    <AssemblyVersion>0.5.5.0</AssemblyVersion>
+    <FileVersion>0.5.5.0</FileVersion>
+    <InformationalVersion>0.5.5 Beta</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets\KinBar.ico</ApplicationIcon>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
@@ -16,7 +18,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\KinBar.ico;Assets\KinBar.png;Assets\Dusk.png" />
+    <InternalsVisibleTo Include="KinBar.Verification" />
+    <Resource Include="Assets\KinBar*.ico;Assets\KinBar.png;Assets\Dusk.png" />
+    <Compile Include="..\Shared\Tray\*.cs" Link="Services\Tray\%(Filename)%(Extension)" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>

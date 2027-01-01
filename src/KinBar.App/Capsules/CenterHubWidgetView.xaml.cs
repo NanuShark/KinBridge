@@ -19,7 +19,7 @@ public partial class CenterHubWidgetView : UserControl
     private static readonly Color FocusAmber = Color.FromRgb(0xFB, 0xBF, 0x24);
     private static readonly SolidColorBrush FocusAmberBrush = Freeze(new SolidColorBrush(FocusAmber));
     private static readonly Geometry MusicGeometry = Geometry.Parse("M10,4 L20,2 L20,16 A4,4 0 1 1 18,12.5 L18,7 L10,9 L10,18 A4,4 0 1 1 8,14.5 L8,4 Z");
-    private static readonly Geometry SparkGeometry = Geometry.Parse("M2,4 Q2,2 4,2 H6 V22 H4 Q2,22 2,20 Z M8,11 L16,3 Q17,2 19,2 H23 L13,12 L23,22 H18 Q17,22 16,21 L8,13 Z");
+    private static readonly Geometry SparkGeometry = Geometry.Parse("M2,6 H7 V14 H2 Z M9,4 H15 V14 H9 Z M17,6 H22 V14 H17 Z M1,16 H23 V18 H1 Z");
     private static readonly Geometry CopyGeometry = Geometry.Parse("M8 7H20V21H8ZM5 16H3V3H15V4");
     private static readonly (string Id, string Label, Geometry Icon)[] UtilityPresets =
     [
@@ -87,7 +87,6 @@ public partial class CenterHubWidgetView : UserControl
         Action<FrameworkElement> togglePin,
         Action<FrameworkElement> toggleQuickControls, Action<FrameworkElement> openAlerts,
         Action<FrameworkElement>? openMedia = null,
-        Action<FrameworkElement, string>? openDeckTab = null,
         Action? saveConfig = null,
         Action? openUtilitySettings = null,
         Action? hideHover = null,
@@ -104,9 +103,6 @@ public partial class CenterHubWidgetView : UserControl
         {
             switch (_state.Config.CenterUtility)
             {
-                case "Notes":
-                    openDeckTab?.Invoke(UtilityShortcut, "Notes");
-                    break;
                 case "Snip":
                     hideHover?.Invoke();
                     WindowTrackerService.LaunchApp("ms-screenclip:");
@@ -114,6 +110,7 @@ public partial class CenterHubWidgetView : UserControl
                 case "Focus":
                     _state.ToggleFocus();
                     break;
+                case "Notes":
                 case "StickyNotes":
                     hideHover?.Invoke();
                     var pin = _state.Config.PinnedApps.FirstOrDefault(p => CenterState.IsStickyNotes(p.LaunchTarget));
@@ -172,20 +169,6 @@ public partial class CenterHubWidgetView : UserControl
             }
             menu.IsOpen = true;
         };
-        MediaShortcut.Click += (_, _) => (openMedia ?? togglePin)(MediaShortcut);
-        Bell.Click += (_, _) => openAlerts(Bell);
-        void UpdateBell()
-        {
-            bool dnd = state.Config.QuietAlerts;
-            UnreadBadge.Visibility = state.Unread > 0 ? Visibility.Visible : Visibility.Collapsed;
-            UnreadText.Text = state.Unread.ToString();
-            Bell.Opacity = dnd && state.Unread == 0 ? 0.52 : 1.0;
-            string name = dnd
-                ? $"Notifications (Do Not Disturb), {state.Unread} unread"
-                : $"Notifications, {state.Unread} unread";
-            Bell.ToolTip = dnd ? "Notifications · Do Not Disturb active" : "Notifications";
-            System.Windows.Automation.AutomationProperties.SetName(Bell, name);
-        }
         void Preview(BarAlert item) => ShowEphemeral(item.Source,
             state.Config.HideAlertDetails ? "New notification" : item.Text, Colors.LightSkyBlue);
         QuickStatus.Click += (_, _) => toggleQuickControls(QuickStatus);
@@ -214,13 +197,11 @@ public partial class CenterHubWidgetView : UserControl
             if (!_subscribed)
             {
                 _subscribed = true;
-                state.AlertsChanged += UpdateBell;
                 state.PreviewAlert += Preview;
                 _state.Changed += Refresh;
                 _media.MediaStateChanged += OnMediaChanged;
                 _clipboard.HistoryChanged += OnClipboardChanged;
             }
-            UpdateBell();
             RefreshQuickStatus();
             Refresh();
             statusTimer.Start();
@@ -233,7 +214,6 @@ public partial class CenterHubWidgetView : UserControl
             if (_subscribed)
             {
                 _subscribed = false;
-                state.AlertsChanged -= UpdateBell;
                 state.PreviewAlert -= Preview;
                 _state.Changed -= Refresh;
                 _media.MediaStateChanged -= OnMediaChanged;
@@ -384,13 +364,8 @@ public partial class CenterHubWidgetView : UserControl
         PrimaryLabel.Visibility = Visibility.Visible;
 
         MediaState m = _media.CurrentState;
-        bool activeMedia = m.HasSession && m.IsPlaying;
-        bool focusActive = !activeMedia && _state.Focus is not null && !_state.Focus.Contains("complete", StringComparison.OrdinalIgnoreCase);
-
-        MediaShortcutIcon.Visibility = activeMedia ? Visibility.Collapsed : Visibility.Visible;
-        MediaShortcutPrismLogo.Visibility = activeMedia ? Visibility.Visible : Visibility.Collapsed;
-        MediaShortcut.ToolTip = activeMedia ? "Center Command" : "Media controls";
-        System.Windows.Automation.AutomationProperties.SetName(MediaShortcut, activeMedia ? "Center Command" : "Media controls");
+        bool focusActive = _state.Focus is not null;
+        bool activeMedia = !focusActive && m.HasSession && m.IsPlaying;
 
         PrimaryLabel.Text = activeMedia ? m.Title : _state.Focus ?? "";
         SubLabel.Text = activeMedia ? m.Artist : "";
@@ -399,13 +374,14 @@ public partial class CenterHubWidgetView : UserControl
         Color defaultAccent = TryFindResource("Kin.AccentColor") is Color ac ? ac : Color.FromRgb(0x80, 0xE6, 0xFF);
         Color tint = defaultAccent;
 
-        if (activeMedia && m.Thumbnail is not null)
+        if (activeMedia && m.Thumbnail is not null && _state.Config.AdaptiveMediaColors)
         {
-            string key = $"{m.Title}|{m.Artist}";
+            bool isLight = TryFindResource("Kin.IsLightTheme") is true;
+            string key = $"{m.Title}|{m.Artist}|{isLight}";
             if (!string.Equals(_cachedArtKey, key, StringComparison.Ordinal))
             {
                 _cachedArtKey = key;
-                _cachedArtAccent = WallpaperAccentSampler.SampleBitmapAccent(m.Thumbnail);
+                _cachedArtAccent = WallpaperAccentSampler.SampleBitmapAccent(m.Thumbnail, forLightSurface: isLight);
             }
             tint = _cachedArtAccent ?? defaultAccent;
             var brushes = GetTintBrushes(tint);
@@ -485,13 +461,10 @@ public partial class CenterHubWidgetView : UserControl
         bool hero = _featured && width == 44;
         ArtFrame.Width = ArtFrame.Height = hero ? 40 : 28;
         ArtFrame.CornerRadius = new CornerRadius(hero ? 20 : 14);
-        ArtFrame.BorderThickness = new Thickness(hero ? 1 : 0);
-        ArtFrame.SetResourceReference(Border.BorderBrushProperty, "Kin.AccentBrush");
-        if (hero) ArtFrame.SetResourceReference(Border.BackgroundProperty, "Kin.SurfaceActiveBrush");
-        else ArtFrame.Background = IdleArtFrameBrush;
+        ArtFrame.Background = width == 44 ? Brushes.Transparent : IdleArtFrameBrush;
         ArtFrame.Margin = new Thickness(0, 0, width == 44 ? 0 : 8, 0);
         Glyph.Width = Glyph.Height = width == 44 ? 16 : 12;
-        KinBarLogoImage.Width = KinBarLogoImage.Height = hero ? 26 : 19;
+        KinBarLogoImage.Width = KinBarLogoImage.Height = hero ? 38 : 28;
         if (hero)
         {
             Glyph.Width = Glyph.Height = 23;
@@ -511,7 +484,7 @@ public partial class CenterHubWidgetView : UserControl
 
     private void StartWaveAnimation()
     {
-        if (_waveRunning || !SystemParameters.ClientAreaAnimation) return;
+        if (_waveRunning || !SystemParameters.ClientAreaAnimation || TryFindResource("Kin.PowerSaver") is true) return;
         _waveRunning = true;
 
         double[] delaysMs = [0, 140, 70, 210, 110];

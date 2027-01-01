@@ -135,7 +135,7 @@ public partial class SystemStatusCapsuleView : UserControl
             return;
         }
 
-        double barWidth = 38;
+        double barWidth = 30;
         double barHeight = shown.Count >= 3 ? 3.5 : 4.5;
         double vMargin = shown.Count >= 3 ? 0.5 : 1.5;
 
@@ -143,9 +143,9 @@ public partial class SystemStatusCapsuleView : UserControl
         {
             double pct = Math.Clamp(d.UsedPercent, 0, 100);
             var row = new Grid { Margin = new Thickness(0, vMargin, 0, vMargin) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(13) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(barWidth + 8) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(25) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
 
             var letter = new TextBlock
             {
@@ -172,7 +172,7 @@ public partial class SystemStatusCapsuleView : UserControl
                 Height = barHeight,
                 CornerRadius = new CornerRadius(barHeight / 2),
                 Background = TrackBrush,
-                Margin = new Thickness(3, 0, 5, 0),
+                Margin = new Thickness(2, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ClipToBounds = true,
                 Child = fill

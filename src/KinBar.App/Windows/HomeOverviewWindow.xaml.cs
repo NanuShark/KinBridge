@@ -44,6 +44,7 @@ public partial class HomeOverviewWindow : Window
     private int _activeDesktopIndex;
     private IntPtr _hwnd;
     private bool _allowClose;
+    private bool _loadingIndex;
 
     public HomeOverviewWindow(
         KinBarConfig config,
@@ -318,8 +319,11 @@ public partial class HomeOverviewWindow : Window
     private void RefreshPinned()
     {
         var source = _config.DrawerPinnedApps.Count > 0 ? _config.DrawerPinnedApps : _config.PinnedApps;
-        PinnedAppsGrid.ItemsSource = source.Take(12).Select(p =>
+        var pinned = source.Take(12).Select(p =>
             new PinnedTileVm(p, p.DisplayName, _iconCache.GetIcon(IntPtr.Zero, p.LaunchTarget))).ToList();
+        PinnedAppsGrid.ItemsSource = pinned;
+        EmptyAppsText.Text = "No pinned apps yet. Add apps from the App Drawer to see them here.";
+        EmptyAppsText.Visibility = pinned.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         SmartHitsList.Visibility = Visibility.Collapsed;
         PinnedAppsGrid.Visibility = Visibility.Visible;
         SearchResultsList.Visibility = Visibility.Collapsed;
@@ -339,6 +343,9 @@ public partial class HomeOverviewWindow : Window
 
         WindowsList.ItemsSource = running;
         WindowCountText.Text = running.Count == 1 ? "1 window" : $"{running.Count} windows";
+        NoWindowsText.Text = !_tracker.IsHookActive
+            ? "Window tracking is unavailable right now."
+            : "No open windows yet.";
         NoWindowsText.Visibility = running.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         if (IsVisible)
@@ -401,23 +408,37 @@ public partial class HomeOverviewWindow : Window
             double dstX = hostRect.Left + (hostRect.Width - dstW) / 2.0;
             double dstY = hostRect.Top + (hostRect.Height - dstH) / 2.0;
             var fitRect = new Rect(dstX, dstY, dstW, dstH);
-            if (!fitRect.IntersectsWith(clipped))
+            var visibleDest = Rect.Intersect(fitRect, clipped);
+            if (visibleDest.IsEmpty || visibleDest.Width <= 1 || visibleDest.Height <= 1)
             {
                 HideThumb(thumb);
                 continue;
             }
 
+            // Clip both source and destination proportionally so thumbnails never bleed over the header when scrolled.
+            int srcL = (int)Math.Round(((visibleDest.Left - fitRect.Left) / fitRect.Width) * size.X);
+            int srcT = (int)Math.Round(((visibleDest.Top - fitRect.Top) / fitRect.Height) * size.Y);
+            int srcR = (int)Math.Round(((visibleDest.Right - fitRect.Left) / fitRect.Width) * size.X);
+            int srcB = (int)Math.Round(((visibleDest.Bottom - fitRect.Top) / fitRect.Height) * size.Y);
+
             var props = new ThumbnailProperties
             {
-                Flags = 0x1 | 0x4 | 0x8, // DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | DWM_TNP_VISIBLE
+                Flags = 0x1 | 0x2 | 0x4 | 0x8, // DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | DWM_TNP_VISIBLE
                 Opacity = 255,
                 Visible = 1,
+                Source = new NativeMethods.RECT
+                {
+                    Left = Math.Clamp(srcL, 0, size.X),
+                    Top = Math.Clamp(srcT, 0, size.Y),
+                    Right = Math.Clamp(srcR, 0, size.X),
+                    Bottom = Math.Clamp(srcB, 0, size.Y)
+                },
                 Destination = new NativeMethods.RECT
                 {
-                    Left = (int)Math.Round(fitRect.Left * dpi.DpiScaleX),
-                    Top = (int)Math.Round(fitRect.Top * dpi.DpiScaleY),
-                    Right = (int)Math.Round(fitRect.Right * dpi.DpiScaleX),
-                    Bottom = (int)Math.Round(fitRect.Bottom * dpi.DpiScaleY)
+                    Left = (int)Math.Round(visibleDest.Left * dpi.DpiScaleX),
+                    Top = (int)Math.Round(visibleDest.Top * dpi.DpiScaleY),
+                    Right = (int)Math.Round(visibleDest.Right * dpi.DpiScaleX),
+                    Bottom = (int)Math.Round(visibleDest.Bottom * dpi.DpiScaleY)
                 }
             };
             DwmUpdateThumbnailProperties(thumb, ref props);
@@ -442,7 +463,7 @@ public partial class HomeOverviewWindow : Window
 
     private void OnWindowScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateThumbnailRects();
 
-    private void OnSearchChanged(object sender, TextChangedEventArgs e)
+    private async void OnSearchChanged(object sender, TextChangedEventArgs e)
     {
         string q = SearchBox.Text ?? string.Empty;
         SearchHint.Visibility = string.IsNullOrEmpty(q) ? Visibility.Visible : Visibility.Collapsed;
@@ -454,6 +475,45 @@ public partial class HomeOverviewWindow : Window
             return;
         }
 
+        if (!_startMenu.IsIndexed)
+        {
+            _smartMatches = [];
+            _searchMatches = [];
+            SmartHitsList.Visibility = Visibility.Collapsed;
+            PinnedAppsGrid.Visibility = Visibility.Collapsed;
+            SearchResultsList.ItemsSource = null;
+            SearchResultsList.Visibility = Visibility.Visible;
+            EmptyAppsText.Text = "Loading installed apps…";
+            EmptyAppsText.Visibility = Visibility.Visible;
+            if (!_loadingIndex)
+            {
+                _loadingIndex = true;
+                try
+                {
+                    await _startMenu.WarmUpAsync();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(ex);
+                }
+                finally
+                {
+                    _loadingIndex = false;
+                }
+            }
+
+            if (string.Equals(SearchBox.Text, q, StringComparison.Ordinal))
+            {
+                RefreshSearchResults(q);
+            }
+            return;
+        }
+
+        RefreshSearchResults(q);
+    }
+
+    private void RefreshSearchResults(string q)
+    {
         _smartMatches = AppDrawerSmartSearch.Evaluate(q).ToList();
         _searchMatches = _startMenu.Search(q, 24).ToList();
         SmartHitsList.ItemsSource = _smartMatches;
@@ -461,6 +521,11 @@ public partial class HomeOverviewWindow : Window
         PinnedAppsGrid.Visibility = Visibility.Collapsed;
         SearchResultsList.Visibility = Visibility.Visible;
         SearchResultsList.ItemsSource = _searchMatches;
+        EmptyAppsText.Text = _smartMatches.Count == 0 && _searchMatches.Count == 0
+            ? "No apps or settings matched your search."
+            : string.Empty;
+        EmptyAppsText.Visibility = _smartMatches.Count == 0 && _searchMatches.Count == 0
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnSearchKeyDown(object sender, KeyEventArgs e)

@@ -52,8 +52,11 @@ public sealed class LayoutPersistenceService
                 {
                     loaded.PinnedApps ??= [];
                     loaded.DrawerPinnedApps ??= [];
-                    loaded.CenterUtility = string.IsNullOrWhiteSpace(loaded.CenterUtility) || loaded.CenterUtility is "Notes" or "Snip"
-                        ? "KinDesk" : loaded.CenterUtility;
+                    loaded.CenterUtility = string.IsNullOrWhiteSpace(loaded.CenterUtility)
+                        ? "KinDesk"
+                        : loaded.CenterUtility is "Notes" or "Snip"
+                            ? "StickyNotes"
+                            : loaded.CenterUtility;
                     loaded.CenterUtilityCustomCommand ??= string.Empty;
                     loaded.UserDisplayName ??= string.Empty;
                     loaded.AiLocalAmounts ??= [];
@@ -124,18 +127,23 @@ public sealed class LayoutPersistenceService
         if (!IsTemporary) WriteConfig(config);
     }
 
+    private readonly object _writeLock = new();
+
     private void WriteConfig(KinBarConfig config)
     {
-        string? directory = Path.GetDirectoryName(ConfigFilePath);
-        if (!string.IsNullOrEmpty(directory))
+        lock (_writeLock)
         {
-            Directory.CreateDirectory(directory);
-        }
+            string? directory = Path.GetDirectoryName(ConfigFilePath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
 
-        string tempPath = ConfigFilePath + ".tmp";
-        string json = JsonSerializer.Serialize(config, JsonOptions);
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, ConfigFilePath, overwrite: true);
+            string tempPath = $"{ConfigFilePath}.{Guid.NewGuid():N}.tmp";
+            string json = JsonSerializer.Serialize(config, JsonOptions);
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, ConfigFilePath, overwrite: true);
+        }
     }
 
     public static KinBarConfig CreateDefaultConfig()

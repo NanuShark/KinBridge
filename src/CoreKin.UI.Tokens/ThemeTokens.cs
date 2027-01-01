@@ -63,4 +63,9 @@ public sealed record ThemeTokens
     public required bool ShowLiveStatusDots { get; init; }
     public required bool ShowClockSeconds { get; init; }
     public required double CapsuleCornerRadius { get; init; }
+
+    public bool IsLightTheme { get; init; }
+    public Color PrimaryActionColor { get; init; } = Color.FromRgb(0xFA, 0xF9, 0xF6);
+    public Color PrimaryActionForegroundColor { get; init; } = Color.FromRgb(0x17, 0x19, 0x1E);
+    public Color AmbientWashColor { get; init; } = Color.FromRgb(0x60, 0xA5, 0xFA);
 }

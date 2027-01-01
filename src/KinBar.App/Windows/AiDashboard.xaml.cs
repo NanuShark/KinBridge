@@ -63,24 +63,24 @@ public partial class AiDashboard : Window
         _edge = edge;
         Show();
         UpdateLayout();
-        PositionAtAnchor(anchorRect, edge);
-        PanelPerspective.AnimateEntrance(ShellBorder, edge, PanelMotion.Settings);
+        double originX = PositionAtAnchor(anchorRect, edge);
+        PanelPerspective.AnimateEntrance(ShellBorder, edge, PanelMotion.Settings, originX);
         Activate();
     }
 
-    private void PositionAtAnchor(NativeMethods.RECT anchorRect, DockEdge edge)
+    private double PositionAtAnchor(NativeMethods.RECT anchorRect, DockEdge edge)
     {
-        DpiScale dpi = VisualTreeHelper.GetDpi(this);
-        double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpi.DpiScaleX;
-        double hPx = (ActualHeight > 0 ? ActualHeight : 460) * dpi.DpiScaleY;
+        MonitorBounds monitor = DwmGlassHelper.ForAnchor(anchorRect);
+        var (dpiScaleX, dpiScaleY) = PanelPerspective.GetMonitorDpi(monitor, this);
+        double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpiScaleX;
+        double hPx = (ActualHeight > 0 ? ActualHeight : 460) * dpiScaleY;
 
         double anchorCx = (anchorRect.Left + anchorRect.Right) * 0.5;
         double targetX = anchorCx - wPx * 0.5;
         double targetY = edge == DockEdge.Bottom
-            ? anchorRect.Top - hPx - 8 * dpi.DpiScaleY
-            : anchorRect.Bottom + 8 * dpi.DpiScaleY;
+            ? anchorRect.Top - hPx - 8 * dpiScaleY
+            : anchorRect.Bottom + 8 * dpiScaleY;
 
-        MonitorBounds monitor = DwmGlassHelper.ForAnchor(anchorRect);
         (double cx, double cy) = LayoutPersistenceService.ClampToAvailableMonitors(targetX, targetY, wPx, hPx, [monitor]);
 
         IntPtr hwnd = _hwnd != IntPtr.Zero ? _hwnd : new WindowInteropHelper(this).Handle;
@@ -88,6 +88,7 @@ public partial class AiDashboard : Window
         {
             NativeMethods.SetWindowPos(hwnd, NativeMethods.HWND_TOPMOST, (int)Math.Round(cx), (int)Math.Round(cy), 0, 0, NativeMethods.SWP_NOSIZE);
         }
+        return wPx > 1 ? Math.Clamp((anchorCx - cx) / wPx, 0.1, 0.9) : 0.5;
     }
 
     private void OnHeaderMouseDown(object sender, MouseButtonEventArgs e)

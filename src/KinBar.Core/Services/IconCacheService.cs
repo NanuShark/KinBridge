@@ -14,15 +14,15 @@ namespace KinBar.Core.Services;
 /// </summary>
 public sealed class IconCacheService
 {
-    private readonly ConcurrentDictionary<string, BitmapSource?> _exeIconCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, (BitmapSource? Icon, long ExpiresTick)> _exeIconCache = new(StringComparer.OrdinalIgnoreCase);
 
     public BitmapSource? GetIcon(IntPtr hwnd, string executablePath)
     {
         if (!string.IsNullOrWhiteSpace(executablePath) &&
-            _exeIconCache.TryGetValue(executablePath, out BitmapSource? cached) &&
-            (cached is not null || hwnd == IntPtr.Zero))
+            _exeIconCache.TryGetValue(executablePath, out var cached) &&
+            (cached.Icon is not null || (hwnd == IntPtr.Zero && Environment.TickCount64 < cached.ExpiresTick)))
         {
-            return cached;
+            return cached.Icon;
         }
 
         BitmapSource? fromExe = !string.IsNullOrWhiteSpace(executablePath) && (File.Exists(executablePath) || executablePath.StartsWith(@"shell:AppsFolder\", StringComparison.OrdinalIgnoreCase))
@@ -31,13 +31,14 @@ public sealed class IconCacheService
 
         if (fromExe is not null && !string.IsNullOrWhiteSpace(executablePath))
         {
-            _exeIconCache[executablePath] = fromExe;
+            _exeIconCache[executablePath] = (fromExe, long.MaxValue);
             return fromExe;
         }
 
         if (hwnd == IntPtr.Zero && !string.IsNullOrWhiteSpace(executablePath))
         {
-            _exeIconCache[executablePath] = null;
+            // Expire negative icon lookups after 30s so transiently unavailable icons recover.
+            _exeIconCache[executablePath] = (null, Environment.TickCount64 + 30_000);
             return null;
         }
 
@@ -48,7 +49,7 @@ public sealed class IconCacheService
             {
                 if (!string.IsNullOrWhiteSpace(executablePath))
                 {
-                    _exeIconCache[executablePath] = fromHwnd;
+                    _exeIconCache[executablePath] = (fromHwnd, long.MaxValue);
                 }
                 return fromHwnd;
             }

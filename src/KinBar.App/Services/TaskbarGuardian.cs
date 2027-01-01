@@ -18,6 +18,7 @@ internal sealed class TaskbarGuardian : IDisposable
     private Process? _worker;
     private bool _disposed;
 
+    public bool HasStopped { get; private set; }
     public event Action? Stopped;
 
     public TaskbarGuardian()
@@ -61,6 +62,7 @@ internal sealed class TaskbarGuardian : IDisposable
         if (_worker?.HasExited == true)
         {
             _timer.Stop();
+            HasStopped = true;
             Stopped?.Invoke();
         }
         else _pulse.Set();
@@ -72,7 +74,13 @@ internal sealed class TaskbarGuardian : IDisposable
         _disposed = true;
         _timer.Stop();
         _stop.Set();
-        _worker?.WaitForExit(1500);
+        if (_worker is not null)
+        {
+            if (!_worker.WaitForExit(1500))
+            {
+                try { _worker.Kill(entireProcessTree: true); } catch { }
+            }
+        }
         Restore(_key);
         _worker?.Dispose();
         _stop.Dispose();
@@ -123,7 +131,9 @@ internal sealed class TaskbarGuardian : IDisposable
         {
             if (!NativeMethods.IsWindowVisible(hwnd)) continue;
             // Window properties die with the HWND, so recycled handles cannot inherit ownership.
-            if (!SetProp(hwnd, key, 1) || !SetProp(hwnd, RecoveryMarker, 1) || !ShowWindowAsync(hwnd, 0))
+            if (!SetProp(hwnd, key, 1) || !SetProp(hwnd, RecoveryMarker, 1))
+                throw new InvalidOperationException("Could not temporarily hide the Windows taskbar.");
+            if (!ShowWindowAsync(hwnd, 0) && NativeMethods.IsWindowVisible(hwnd))
                 throw new InvalidOperationException("Could not temporarily hide the Windows taskbar.");
         }
     }
@@ -169,7 +179,17 @@ internal sealed class TaskbarGuardian : IDisposable
             using var pulse = EventWaitHandle.OpenExisting(key + ".pulse");
             using var ready = EventWaitHandle.OpenExisting(key + ".ready");
             using var exclusive = new Mutex(true, GuardMutex, out bool acquired);
-            if (!acquired || stop.WaitOne(0) || Taskbars().Count == 0) return 3;
+            if (!acquired || stop.WaitOne(0)) return 3;
+            try
+            {
+            // At early Windows logon, Explorer may still be creating Shell_TrayWnd.
+            var shellWait = Stopwatch.StartNew();
+            while (Taskbars().Count == 0 && shellWait.ElapsedMilliseconds < 4000)
+            {
+                if (owner.HasExited || stop.WaitOne(0)) return 3;
+                Thread.Sleep(50);
+            }
+            if (Taskbars().Count == 0) return 3;
             using var window = new HwndSource(new HwndSourceParameters("KinBar recovery")
             {
                 ParentWindow = new IntPtr(-3), WindowStyle = 0, Width = 0, Height = 0
@@ -212,6 +232,11 @@ internal sealed class TaskbarGuardian : IDisposable
                 UnregisterHotKey(window.Handle, claimedKey);
             }
             return 0;
+            }
+            finally
+            {
+                try { exclusive.ReleaseMutex(); } catch { }
+            }
         }
         catch (Exception) { return 5; }
     }

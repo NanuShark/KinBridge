@@ -24,23 +24,24 @@ public partial class CenterDeckCard : UserControl
     private readonly Action _close;
     private readonly Action _keepOpen;
     private readonly System.Windows.Threading.DispatcherTimer _hubTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly Border[] _hubWaveBars;
-    private bool _hubWaveRunning;
     private string _clipFilter = "All";
+    private string _alertFilter = "All";
     private string _clipSearch = string.Empty;
+    private System.Windows.Media.Imaging.BitmapSource? _lastSampledThumb;
+    private Color? _lastSampledColor;
+    private bool _lastSampledLight;
     private bool _syncingVolume;
     private bool _syncingBrightness;
     private bool _syncingMediaVolume;
     private bool _syncingOutputDevice;
+    private bool _initialized;
+    private bool _initialLoadedDone;
+    private string? _lastLoadedActivityTab;
 
     /// <summary>
-    /// Calm, read-only hover glance for Main Center (separate from clicking for the full Command Center).
+    /// Calm, read-only hover glance for Main Center (separate from clicking for the full Dynamic Center).
     /// </summary>
-    public static UIElement CreateGlance(
-        CenterState state,
-        SmtcMediaService media,
-        ClipboardHistoryService clipboard,
-        SystemStatusService? telemetry)
+    public static UIElement CreateGlance(CenterState state, SmtcMediaService media)
     {
         var stack = new StackPanel { Width = 248 };
         string user = SystemVolumeService.ResolveUserDisplayName(state.Config.UserDisplayName);
@@ -56,33 +57,32 @@ public partial class CenterDeckCard : UserControl
         header.Children.Add(new TextBlock { Text = $"{greet}, {user}", FontSize = 12.5, FontWeight = FontWeights.SemiBold });
         stack.Children.Add(header);
 
-        var lines = new List<string>();
-        if (media.CurrentState.HasSession) lines.Add($"♪  {media.CurrentState.Title}");
-        if (state.Focus is { } f) lines.Add($"⏱  {f}");
-        if (state.Unread > 0) lines.Add($"●  {state.Unread} unread alert{(state.Unread == 1 ? "" : "s")}");
-        if (clipboard.Entries.Count > 0) lines.Add($"⧉  {clipboard.Entries.Count} clipboard item{(clipboard.Entries.Count == 1 ? "" : "s")}");
-        if (telemetry?.LatestSnapshot is { } s) lines.Add($"CPU {s.CpuPercent:0}%  ·  RAM {s.MemoryPercent:0}%  ·  GPU {s.Performance.GpuPercent.Display("%")}");
-        if (lines.Count == 0) lines.Add("Desktop ready");
-
-        foreach (string line in lines)
+        var current = media.CurrentState;
+        string detail = OpeningActivity(state, current) switch
         {
-            var tb = new TextBlock { Text = line, FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
-            tb.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
-            stack.Children.Add(tb);
-        }
+            "Focus" => state.Focus ?? "Focus",
+            "Media" => state.Config.HideAlertDetails ? "Media playing" : current.Title,
+            _ => now.ToString("dddd, d MMMM")
+        };
+        var subtitle = new TextBlock
+        {
+            Text = detail, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 2, 0, 0)
+        };
+        subtitle.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
+        stack.Children.Add(subtitle);
 
-        var hint = new TextBlock { Text = "Click center for Command Center", FontSize = 9.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0) };
+        var hint = new TextBlock { Text = "Click to open Dynamic Center", FontSize = 9.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
         stack.Children.Add(hint);
         return stack;
     }
 
     public CenterDeckCard(SmtcMediaService media, ClipboardHistoryService clipboard, CenterState state,
-        Action save, Action close, Action keepOpen, QuickNotesService? notes = null, string initialTab = "Overview",
+        Action save, Action close, Action keepOpen, QuickNotesService? notes = null, string initialTab = "Auto",
         SystemStatusService? telemetry = null, Action? openSettings = null, Action? openAiMonitor = null)
     {
         InitializeComponent();
-        _hubWaveBars = [Hw0, Hw1, Hw2, Hw3, Hw4, Hw5, Hw6, Hw7, Hw8];
         _media = media;
         _clipboard = clipboard;
         _telemetry = telemetry;
@@ -103,49 +103,55 @@ public partial class CenterDeckCard : UserControl
         _tick.Tick += (_, _) => RefreshProgress();
         _hubTimer.Tick += (_, _) =>
         {
-            RefreshCockpit();
             if (_state.IsFocusRunning || _state.IsFocusComplete)
                 RenderCenter();
+            else
+                RefreshCockpit();
         };
 
-        _state.AlertsChanged += RenderAlerts;
-        _state.AlertsChanged += RefreshCockpit;
         CommandCards.Headers = () => Tabs.Children.Cast<FrameworkElement>();
-        SelectTab(initialTab);
         SetResourceReference(CardTabsProperty, "Kin.CardTabs");
+        // Resolve once per opening. Incoming events can refresh the current view, never replace it.
+        SelectTab(initialTab == "Auto" ? OpeningActivity(state, media.CurrentState) : initialTab, refreshCockpit: false);
+        _initialized = true;
+        if (_selectedTab is "Alerts" or "Clipboard")
+            _lastLoadedActivityTab = _selectedTab;
         RenderCenter();
-        RefreshCockpit();
-        RefreshHubVolume();
-        RefreshBrightness();
-        RefreshDndAlertsButton();
         UpdateClipFilterButtons();
-        _state.Changed += RenderCenter;
-        _state.Changed += RefreshDndAlertsButton;
+        UpdateAlertFilterButtons();
 
         Loaded += (_, _) =>
         {
-            RefreshCockpit();
-            RefreshHubVolume();
-            RefreshBrightness();
-            RefreshMediaAudioControls();
-            _hubTimer.Start();
-            if (MediaPanel.Visibility == Visibility.Visible || QuickActions.Visibility == Visibility.Visible)
+            _state.AlertsChanged -= RenderAlerts;
+            _state.AlertsChanged += RenderAlerts;
+            _state.AlertsChanged -= RefreshCockpit;
+            _state.AlertsChanged += RefreshCockpit;
+            _state.Changed -= RenderCenter;
+            _state.Changed += RenderCenter;
+            _state.Changed -= RefreshDndAlertsButton;
+            _state.Changed += RefreshDndAlertsButton;
+            _media.MediaStateChanged -= OnMediaChanged;
+            _media.MediaStateChanged += OnMediaChanged;
+            _clipboard.HistoryChanged -= OnClipboardChanged;
+            _clipboard.HistoryChanged += OnClipboardChanged;
+
+            bool firstLoad = !_initialLoadedDone;
+            _initialLoadedDone = true;
+            if (!firstLoad)
             {
-                _tick.Start();
-                RefreshProgress();
+                RenderCenter();
+                RefreshDndAlertsButton();
             }
+            LoadActivity();
+            _hubTimer.Start();
         };
 
-        ApplyMedia(_media.CurrentState);
-        _media.MediaStateChanged += OnMediaChanged;
-        ApplyClipboard(_clipboard.Entries);
-
-        _clipboard.HistoryChanged += OnClipboardChanged;
         Unloaded += (_, _) =>
         {
+            _initialLoadedDone = false;
+            _lastLoadedActivityTab = null;
             _tick.Stop();
             _hubTimer.Stop();
-            StopHubWave();
             _state.Changed -= RenderCenter;
             _state.Changed -= RefreshDndAlertsButton;
             _state.AlertsChanged -= RenderAlerts;
@@ -155,16 +161,11 @@ public partial class CenterDeckCard : UserControl
         };
     }
 
-    private void OnThirdTile(object sender, RoutedEventArgs e)
+    internal void FocusShortcut()
     {
-        var pin = _state.Config.PinnedApps.FirstOrDefault(p => CenterState.IsStickyNotes(p.LaunchTarget));
-        if ((pin is not null && WindowTrackerService.LaunchApp(pin.LaunchTarget)) ||
-            WindowTrackerService.LaunchApp("ms-stickynotes:") ||
-            WindowTrackerService.LaunchApp(@"shell:AppsFolder\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe!App") ||
-            WindowTrackerService.LaunchApp("notepad.exe"))
-        {
-            _close();
-        }
+        if (_selectedTab == "Controls") ControlsButton.Focus();
+        else if (_selectedTab == "Overview") CenterHome.Focus();
+        else Tabs.Children[CommandCards.Selected].Focus();
     }
 
     private void OnTab(object sender, RoutedEventArgs e)
@@ -178,112 +179,169 @@ public partial class CenterDeckCard : UserControl
         "CardTabs", typeof(bool), typeof(CenterDeckCard), new PropertyMetadata(false, (sender, _) =>
         {
             var card = (CenterDeckCard)sender;
+            if (!card._initialized) return;
             card.SelectTab(card._selectedTab);
         }));
 
-    private void SelectTab(string tab)
+    internal static string OpeningActivity(CenterState state, MediaState media) =>
+        state.Focus != null ? "Focus" : media.HasSession && media.IsPlaying ? "Media" : "Overview";
+
+    private void SelectTab(string tab, bool refreshCockpit = true)
     {
-        if (tab == "Notes") tab = "Overview";
         static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
-        bool cards = (bool)GetValue(CardTabsProperty) && tab is "Overview" or "Clipboard";
-        int index = tab == "Overview" ? 0 : 1;
-        CommandCards.Visibility = Visible(cards);
-        CommandCards.Selected = index;
-        CommandCards.Refresh();
-        if (cards && IsLoaded && _selectedTab != tab) CommandCards.Shuffle(index == 0 ? -1 : 1);
+        if (tab is not ("Overview" or "Media" or "Focus" or "Clipboard" or "Alerts" or "Controls"))
+            tab = "Overview";
+        bool changed = !string.Equals(_selectedTab, tab, StringComparison.Ordinal);
+        if (changed) _lastLoadedActivityTab = null;
         _selectedTab = tab;
-        TabBar.BorderThickness = new Thickness(cards ? 0 : 1);
-        TabBar.Padding = cards ? new Thickness(15, 2, 21, 0) : new Thickness(3);
-        if (cards) TabBar.Background = Brushes.Transparent;
-        else TabBar.SetResourceReference(BackgroundProperty, "Kin.WellFillBrush");
-        QuickActions.Margin = ClipboardPanel.Margin = cards ? new Thickness(12, 2, 18, 12) : default;
+        ActivityTitle.Text = tab switch
+        {
+            "Media" => "Now playing",
+            "Focus" => "Focus",
+            "Clipboard" => "Clipboard",
+            "Alerts" => "Notifications",
+            "Controls" => "System controls",
+            _ => "Dynamic Center"
+        };
+        QuickActions.Visibility = Visible(tab == "Overview");
+        FocusPanel.Visibility = Visible(tab == "Focus");
+        ControlsPanel.Visibility = Visible(tab == "Controls");
+        AlertsPanel.Visibility = Visible(tab == "Alerts");
+        ClipboardPanel.Visibility = Visible(tab == "Clipboard");
+        MediaPanel.Visibility = Visible(tab == "Media");
+        MediaStateBadgeText.Visibility = Visible(tab == "Media" && _media.CurrentState.HasSession);
+        ControlsButton.Opacity = tab == "Controls" ? 1 : .8;
+
+        bool stacked = (bool)GetValue(CardTabsProperty);
+        bool cards = stacked && tab != "Controls";
+        Grid.SetRow(TabBar, stacked ? 0 : 2);
+        TabBar.BorderThickness = stacked ? new Thickness(0) : new Thickness(0, 1, 0, 0);
+        TabBar.Padding = stacked ? new Thickness(8, 2, 8, 0) : new Thickness(4, 4, 4, 2);
+        Activity.Margin = stacked ? new Thickness(12, 8, 12, 12) : new Thickness(0, 0, 0, 6);
+        // The logo returns home. Stacked sheets still need a dedicated Home header.
+        Tabs.Children[0].Visibility = Visible(stacked);
+        int last = CommandCards.Selected;
         foreach (Button button in Tabs.Children)
         {
             bool selected = (string)button.Tag == tab;
-            button.Margin = cards ? (selected ? new Thickness(0, 6, 0, 0) : new Thickness(0, 0, 0, 6))
-                : new Thickness(1, 0, 1, 0);
-            button.Opacity = cards && !selected ? .78 : 1;
+            if (selected) CommandCards.Selected = Tabs.Children.IndexOf(button);
+            button.SetResourceReference(ForegroundProperty, selected ? "Kin.AccentBrush" : "Kin.TextSecondaryBrush");
+            System.Windows.Automation.AutomationProperties.SetItemStatus(button, selected ? "Selected" : "");
+            if (selected && !cards) button.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
+            else button.Background = Brushes.Transparent;
+            button.BorderThickness = new Thickness(0);
             if (selected && !cards)
-            {
-                button.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
-                button.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
-            }
+                button.SetResourceReference(BorderBrushProperty, "Kin.AccentBrush");
             else
-            {
                 button.BorderBrush = Brushes.Transparent;
-                button.Background = Brushes.Transparent;
-            }
+            button.Margin = new Thickness(1, 0, 1, 0);
         }
-        bool overview = tab == "Overview";
-        bool isAlerts = tab == "Alerts";
-        QuickActions.Visibility = Visible(overview);
-        AlertsPanel.Visibility = Visible(isAlerts);
-        if (isAlerts) RenderAlerts();
-        ClipboardPanel.Visibility = Visible(tab == "Clipboard");
-        bool isMedia = tab == "Media";
-        MediaHeading.Visibility = MediaPanel.Visibility = Visible(isMedia);
-        TabBar.Visibility = Visible(!isMedia && !isAlerts);
-        if (isMedia)
-        {
-            ApplyMedia(_media.CurrentState);
-            RefreshMediaAudioControls();
-            if (IsLoaded) _tick.Start();
-        }
-        else if (overview)
-        {
-            ApplyMedia(_media.CurrentState);
-            if (IsLoaded) _tick.Start();
-        }
-        else
+        CommandCards.Visibility = Visible(cards);
+        CommandCards.Refresh();
+        if (cards && IsLoaded && last != CommandCards.Selected && !SystemParameters.HighContrast)
+            CommandCards.Shuffle(Math.Sign(CommandCards.Selected - last));
+        else if (IsLoaded && !cards && changed && Windows.PanelPerspective.ShouldAnimate(Activity))
+            Windows.PanelPerspective.AnimateContentSwap(Activity);
+
+        if (tab != "Media")
         {
             _tick.Stop();
-            StopHubWave();
+            ApplyMediaArtworkTint(null);
         }
-        if (tab == "Alerts") RefreshDndAlertsButton();
-        RefreshProgress();
+        if (tab != "Clipboard") ClipboardList.ItemsSource = null;
+        if (IsLoaded) LoadActivity();
+        else if (tab == "Alerts") RenderAlerts();
+        else if (tab == "Clipboard") ApplyClipboard(_clipboard.Entries);
+        RefreshDndAlertsButton();
+        if (refreshCockpit) RefreshCockpit();
     }
 
-    private void OnSwitchToHub(object sender, RoutedEventArgs e)
+    private void LoadActivity()
+    {
+        bool skipPreloaded = _lastLoadedActivityTab == _selectedTab;
+        _lastLoadedActivityTab = null;
+        switch (_selectedTab)
+        {
+            case "Media":
+                ApplyMedia(_media.CurrentState);
+                RefreshMediaAudioControls();
+                RefreshProgress();
+                _tick.Start();
+                break;
+            case "Clipboard":
+                if (!skipPreloaded) ApplyClipboard(_clipboard.Entries);
+                break;
+            case "Alerts":
+                if (!skipPreloaded) RenderAlerts();
+                break;
+            case "Controls":
+                RefreshHubVolume();
+                RefreshBrightnessAsync();
+                break;
+        }
+    }
+
+    private void OnStartFocus(object sender, RoutedEventArgs e)
     {
         _keepOpen();
-        SelectTab("Overview");
+        if (_state.Focus == null) _state.StartOrTogglePauseFocus();
+        SelectTab("Focus");
+        RenderCenter();
+        FocusButton.Focus();
     }
 
     private void RefreshMediaAudioControls()
     {
-        _syncingMediaVolume = true;
-        VolumeSnapshot? snap = SystemVolumeService.GetVolume();
-        if (snap is { } v)
+        if (MediaPanel.Visibility != Visibility.Visible) return;
+        _ = Task.Run(SystemVolumeService.GetVolume).ContinueWith(t =>
         {
-            MediaVolumeSlider.IsEnabled = true;
-            MediaMuteBtn.IsEnabled = true;
-            MediaVolumeSlider.Value = v.Percent;
-            MediaVolumeText.Text = v.IsMuted ? "MUTE" : $"{v.Percent}%";
-            MediaVolumeGlyph.Text = v.IsMuted || v.Percent == 0 ? "\uE74F" : v.Percent < 34 ? "\uE993" : v.Percent < 67 ? "\uE994" : "\uE995";
-        }
-        else
-        {
-            MediaVolumeSlider.IsEnabled = false;
-            MediaMuteBtn.IsEnabled = false;
-            MediaVolumeText.Text = "—";
-        }
-        _syncingMediaVolume = false;
+            if (!t.IsCompletedSuccessfully) return;
+            VolumeSnapshot? snap = t.Result;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!IsLoaded || MediaPanel.Visibility != Visibility.Visible) return;
+                _syncingMediaVolume = true;
+                if (snap is { } v)
+                {
+                    MediaVolumeSlider.IsEnabled = true;
+                    MediaMuteBtn.IsEnabled = true;
+                    MediaVolumeSlider.Value = v.Percent;
+                    MediaVolumeText.Text = v.IsMuted ? "MUTE" : $"{v.Percent}%";
+                    MediaVolumeGlyph.Text = v.IsMuted || v.Percent == 0 ? "\uE74F" : v.Percent < 34 ? "\uE993" : v.Percent < 67 ? "\uE994" : "\uE995";
+                }
+                else
+                {
+                    MediaVolumeSlider.IsEnabled = false;
+                    MediaMuteBtn.IsEnabled = false;
+                    MediaVolumeText.Text = "—";
+                }
+                _syncingMediaVolume = false;
+            });
+        });
 
-        _syncingOutputDevice = true;
-        var devices = SystemVolumeService.GetOutputDevices();
-        if (devices.Count > 0)
+        _ = Task.Run(SystemVolumeService.GetOutputDevices).ContinueWith(t =>
         {
-            MediaOutputRow.Visibility = Visibility.Visible;
-            MediaOutputCombo.ItemsSource = devices;
-            MediaOutputCombo.SelectedItem = devices.FirstOrDefault(d => d.IsDefault);
-            if (MediaOutputCombo.SelectedIndex < 0) MediaOutputCombo.SelectedIndex = 0;
-        }
-        else
-        {
-            MediaOutputRow.Visibility = Visibility.Collapsed;
-            MediaOutputCombo.ItemsSource = null;
-        }
-        _syncingOutputDevice = false;
+            if (!t.IsCompletedSuccessfully) return;
+            var devices = t.Result;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!IsLoaded || MediaPanel.Visibility != Visibility.Visible) return;
+                _syncingOutputDevice = true;
+                if (devices.Count > 0)
+                {
+                    MediaOutputRow.Visibility = Visibility.Visible;
+                    MediaOutputCombo.ItemsSource = devices;
+                    MediaOutputCombo.SelectedItem = devices.FirstOrDefault(d => d.IsDefault);
+                    if (MediaOutputCombo.SelectedIndex < 0) MediaOutputCombo.SelectedIndex = 0;
+                }
+                else
+                {
+                    MediaOutputRow.Visibility = Visibility.Collapsed;
+                    MediaOutputCombo.ItemsSource = null;
+                }
+                _syncingOutputDevice = false;
+            });
+        });
     }
 
     private void OnMediaVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -331,18 +389,17 @@ public partial class CenterDeckCard : UserControl
             ? "Done"
             : $"{(int)rem.TotalMinutes:00}:{rem.Seconds:00}";
 
-        FocusPlayPauseGlyph.Data = running ? PauseGeometry : PlayGeometry;
-        FocusPlayPauseGlyph.Margin = running ? new Thickness(0) : new Thickness(1, 0, 0, 0);
-        FocusButton.ToolTip = done ? "Reset Focus timer" : running ? "Pause Focus timer" : paused ? "Resume Focus timer" : "Start Focus timer";
-        FocusResetBtn.Visibility = running || paused || done ? Visibility.Visible : Visibility.Collapsed;
-
-        ThirdTileButton.Content = "System notes";
+        FocusStatus.Text = done ? "Complete" : running ? "Focusing" : paused ? "Paused" : "Ready";
+        FocusButton.Content = done ? "Finish" : running ? "Pause" : paused ? "Resume" : "Start";
+        FocusResetBtn.Visibility = running || paused ? Visibility.Visible : Visibility.Collapsed;
+        FocusPresetGrid.IsEnabled = !running && !paused;
+        StartFocus.Content = running || paused || done ? "View focus session" : $"Start {_state.FocusMinutes} min focus";
 
         double totalSec = Math.Max(60, _state.FocusMinutes * 60.0);
         double pct = done ? 100
             : (running || paused) ? Math.Clamp((totalSec - rem.TotalSeconds) / totalSec * 100.0, 2, 100)
             : 0;
-        double length = Math.PI * (54 - FocusRingArc.StrokeThickness) / FocusRingArc.StrokeThickness;
+        double length = Math.PI * (FocusDial.Width - FocusRingArc.StrokeThickness) / FocusRingArc.StrokeThickness;
         FocusRingArc.StrokeDashArray = new DoubleCollection { length * pct / 100.0, length + 1 };
         FocusRingArc.Stroke = running || paused || done
             ? new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24))
@@ -399,22 +456,13 @@ public partial class CenterDeckCard : UserControl
             _ => "Late session"
         };
         GreetingText.Text = $"{salutation}, {user}";
-        GreetingSubText.Text = $"{now:ddd, MMM d}  ·  {now:HH:mm}";
-
-        if (_state.Unread > 0)
-        {
-            HubStatusPill.Visibility = Visibility.Visible;
-            HubStatusPillText.Text = _state.Unread == 1 ? "1 alert" : $"{_state.Unread} alerts";
-        }
-        else if (_state.Focus is { } focus && !focus.Contains("complete", StringComparison.OrdinalIgnoreCase))
-        {
-            HubStatusPill.Visibility = Visibility.Visible;
-            HubStatusPillText.Text = focus;
-        }
-        else
-        {
-            HubStatusPill.Visibility = Visibility.Collapsed;
-        }
+        HomeTime.Text = now.ToString("HH:mm");
+        GreetingSubText.Text = now.ToString("dddd, d MMMM");
+        UnreadButton.Visibility = _state.Unread > 0 && _selectedTab != "Alerts" ? Visibility.Visible : Visibility.Collapsed;
+        UnreadButton.Content = _state.Unread > 99 ? "99+" : _state.Unread.ToString();
+        System.Windows.Automation.AutomationProperties.SetName(UnreadButton, $"{_state.Unread} unread alerts");
+        AiPulseBar.Visibility = _state.Config.IsWidgetEnabled("ai") ? Visibility.Visible : Visibility.Collapsed;
+        if (_selectedTab != "Controls") return;
 
         if (_telemetry?.LatestSnapshot is { } snap)
         {
@@ -480,38 +528,56 @@ public partial class CenterDeckCard : UserControl
 
     private void RefreshHubVolume()
     {
-        _syncingVolume = true;
-        VolumeSnapshot? snap = SystemVolumeService.GetVolume();
-        if (snap is { } v)
+        _ = Task.Run(SystemVolumeService.GetVolume).ContinueWith(t =>
         {
-            HubVolumeSlider.IsEnabled = true;
-            HubMuteBtn.IsEnabled = true;
-            HubVolumeSlider.Value = v.Percent;
-            HubVolumeText.Text = v.IsMuted ? "MUTE" : $"{v.Percent}%";
-            HubVolumeGlyph.Text = v.IsMuted || v.Percent == 0 ? "\uE74F" : v.Percent < 34 ? "\uE993" : v.Percent < 67 ? "\uE994" : "\uE995";
-        }
-        else
-        {
-            HubVolumeSlider.IsEnabled = false;
-            HubMuteBtn.IsEnabled = false;
-            HubVolumeText.Text = "—";
-        }
-        _syncingVolume = false;
+            if (!t.IsCompletedSuccessfully) return;
+            VolumeSnapshot? snap = t.Result;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!IsLoaded) return;
+                _syncingVolume = true;
+                if (snap is { } v)
+                {
+                    HubVolumeSlider.IsEnabled = true;
+                    HubMuteBtn.IsEnabled = true;
+                    HubVolumeSlider.Value = v.Percent;
+                    HubVolumeText.Text = v.IsMuted ? "MUTE" : $"{v.Percent}%";
+                    HubVolumeGlyph.Text = v.IsMuted || v.Percent == 0 ? "\uE74F" : v.Percent < 34 ? "\uE993" : v.Percent < 67 ? "\uE994" : "\uE995";
+                }
+                else
+                {
+                    HubVolumeSlider.IsEnabled = false;
+                    HubMuteBtn.IsEnabled = false;
+                    HubVolumeText.Text = "—";
+                }
+                _syncingVolume = false;
+            });
+        });
     }
 
-    private void RefreshBrightness()
+    private void RefreshBrightness() => RefreshBrightnessAsync();
+
+    private void RefreshBrightnessAsync()
     {
         if (!ScreenBrightnessService.IsSupported)
         {
             BrightnessRow.Visibility = Visibility.Collapsed;
             return;
         }
-        _syncingBrightness = true;
         BrightnessRow.Visibility = Visibility.Visible;
-        int? value = ScreenBrightnessService.GetBrightness();
-        BrightnessSlider.Value = value ?? 100;
-        BrightnessText.Text = value.HasValue ? $"{value.Value}%" : "—";
-        _syncingBrightness = false;
+        _ = Task.Run(ScreenBrightnessService.GetBrightness).ContinueWith(t =>
+        {
+            if (!t.IsCompletedSuccessfully) return;
+            int? value = t.Result;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!IsLoaded) return;
+                _syncingBrightness = true;
+                BrightnessSlider.Value = value ?? 100;
+                BrightnessText.Text = value.HasValue ? $"{value.Value}%" : "—";
+                _syncingBrightness = false;
+            });
+        });
     }
 
     private void OnHubVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -565,12 +631,228 @@ public partial class CenterDeckCard : UserControl
         _openAiMonitor?.Invoke();
     }
 
+    private void OnAlertFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag })
+        {
+            _keepOpen();
+            _alertFilter = tag;
+            UpdateAlertFilterButtons();
+            RenderAlerts();
+        }
+    }
+
+    private void UpdateAlertFilterButtons()
+    {
+        foreach (Button btn in AlertFilters.Children)
+        {
+            bool active = string.Equals(btn.Tag as string, _alertFilter, StringComparison.OrdinalIgnoreCase);
+            if (active)
+            {
+                btn.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
+                btn.SetResourceReference(BorderBrushProperty, "Kin.AccentBrush");
+            }
+            else
+            {
+                btn.SetResourceReference(BackgroundProperty, "Kin.PillIdleBrush");
+                btn.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
+            }
+        }
+    }
+
+    private void OnToggleHideAlertDetails(object sender, RoutedEventArgs e)
+    {
+        _keepOpen();
+        _state.Config.HideAlertDetails = !_state.Config.HideAlertDetails;
+        _save();
+        _state.Refresh();
+        UpdateWindowsNotifControls();
+        RenderAlerts();
+    }
+
+    private void OnToggleWindowsNotifications(object sender, RoutedEventArgs e)
+    {
+        _keepOpen();
+        bool next = !_state.Config.ShowWindowsNotifications;
+        _state.SetWindowsNotificationsEnabled(next);
+        _save();
+        UpdateWindowsNotifControls();
+        RenderAlerts();
+    }
+
+    private void UpdateWindowsNotifControls()
+    {
+        bool hide = _state.Config.HideAlertDetails;
+        HideDetailsAlertsBtn.Content = hide ? "Hide details: On" : "Hide details";
+        if (hide)
+        {
+            HideDetailsAlertsBtn.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
+            HideDetailsAlertsBtn.SetResourceReference(BorderBrushProperty, "Kin.AccentBrush");
+        }
+        else
+        {
+            HideDetailsAlertsBtn.SetResourceReference(BackgroundProperty, "Kin.PillIdleBrush");
+            HideDetailsAlertsBtn.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
+        }
+
+        bool on = _state.Config.ShowWindowsNotifications;
+        WinNotifToggleBtn.Content = on ? "Windows: On" : "Windows: Off";
+        if (on)
+        {
+            WinNotifToggleBtn.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
+            WinNotifToggleBtn.SetResourceReference(BorderBrushProperty, "Kin.AccentBrush");
+        }
+        else
+        {
+            WinNotifToggleBtn.SetResourceReference(BackgroundProperty, "Kin.PillIdleBrush");
+            WinNotifToggleBtn.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
+        }
+
+        AlertsStatusText.Text = _state.WindowsAccessState switch
+        {
+            WindowsNotificationAccessState.ConnectedWinRt => "Kin + Windows notifications (live, memory only)",
+            WindowsNotificationAccessState.ConnectedDatabase => "Kin + Windows notifications (memory only)",
+            WindowsNotificationAccessState.Denied => "Windows permission denied · Kin alerts only",
+            WindowsNotificationAccessState.Unavailable => "Windows history unavailable · Kin alerts only",
+            _ => "KinBar alerts · Windows access is off"
+        };
+    }
+
     private void RenderAlerts()
     {
         if (AlertsPanel.Visibility != Visibility.Visible) return;
-        if (_state.Unread > 0) { _state.MarkRead(); return; }
+        if (_state.Unread > 0)
+        {
+            _state.MarkRead();
+            if (IsLoaded) return; // AlertsChanged already rendered the read history.
+        }
+        UpdateWindowsNotifControls();
         AlertRows.Children.Clear();
-        if (_state.Alerts.Count == 0)
+
+        bool showKin = _alertFilter is "All" or "Kin";
+        bool showWin = _alertFilter is "All" or "Windows";
+
+        // Inline opt-in card when user switches to Windows filter while access is disabled.
+        if (_alertFilter == "Windows" && !_state.Config.ShowWindowsNotifications)
+        {
+            var optIn = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(16, 48, 16, 48)
+            };
+            var heading = new TextBlock
+            {
+                Text = "Show Windows notifications here",
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            heading.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+            var desc = new TextBlock
+            {
+                Text = "Optional read-only access. Windows entries stay in memory only and are never saved to disk.",
+                FontSize = 10.5,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 12)
+            };
+            desc.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+            var enableBtn = new Button
+            {
+                Content = "Enable Windows notifications",
+                Style = (Style)FindResource("KinPillButtonStyle"),
+                Padding = new Thickness(12, 5, 12, 5),
+                FontSize = 11,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            enableBtn.Click += OnToggleWindowsNotifications;
+            optIn.Children.Add(heading);
+            optIn.Children.Add(desc);
+            optIn.Children.Add(enableBtn);
+            AlertRows.Children.Add(optIn);
+            return;
+        }
+
+        // Explicit Denied / Unavailable fallback when Windows filter is selected
+        if (_alertFilter == "Windows" && _state.Config.ShowWindowsNotifications &&
+            _state.WindowsAccessState is WindowsNotificationAccessState.Denied or WindowsNotificationAccessState.Unavailable)
+        {
+            bool denied = _state.WindowsAccessState == WindowsNotificationAccessState.Denied;
+            var fallback = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(16, 48, 16, 48)
+            };
+            var heading = new TextBlock
+            {
+                Text = denied ? "Windows notification access denied" : "Windows notification history unavailable",
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center
+            };
+            heading.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+            var desc = new TextBlock
+            {
+                Text = "KinBar alerts continue normally. Windows content stays in memory only and can be opened directly in Windows.",
+                FontSize = 10.5,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 12)
+            };
+            desc.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+            var openWinBtn = new Button
+            {
+                Content = "Open Windows",
+                Style = (Style)FindResource("KinPillButtonStyle"),
+                Padding = new Thickness(12, 5, 12, 5),
+                FontSize = 11,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            openWinBtn.Click += OnWindowsAlerts;
+            fallback.Children.Add(heading);
+            fallback.Children.Add(desc);
+            fallback.Children.Add(openWinBtn);
+            AlertRows.Children.Add(fallback);
+            return;
+        }
+
+        var combined = new List<(DateTimeOffset Time, string Source, string Badge, string Title, string Body, Action Dismiss)>();
+        bool redact = _state.Config.HideAlertDetails;
+
+        if (showKin)
+        {
+            foreach (var alert in _state.Alerts)
+            {
+                var captured = alert;
+                combined.Add((
+                    alert.Created,
+                    alert.Source,
+                    "Kin",
+                    redact ? "Alert hidden (Privacy mode)" : alert.Text,
+                    string.Empty,
+                    () => _state.Dismiss(captured)));
+            }
+        }
+
+        if (showWin && _state.Config.ShowWindowsNotifications)
+        {
+            foreach (var wn in _state.WindowsNotifications)
+            {
+                string id = wn.Id;
+                combined.Add((
+                    wn.Timestamp,
+                    wn.AppName,
+                    "Windows",
+                    redact ? "Notification hidden (Privacy mode)" : wn.Title,
+                    redact ? string.Empty : wn.Body,
+                    () => _state.DismissWindowsNotification(id)));
+            }
+        }
+
+        if (combined.Count == 0)
         {
             var empty = new StackPanel
             {
@@ -598,7 +880,9 @@ public partial class CenterDeckCard : UserControl
             title.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
             var sub = new TextBlock
             {
-                Text = "New KinBar alerts will appear here",
+                Text = _alertFilter == "Windows"
+                    ? "No current Windows toast notifications"
+                    : "New alerts will appear here",
                 FontSize = 10.5,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 3, 0, 0)
@@ -610,63 +894,95 @@ public partial class CenterDeckCard : UserControl
             AlertRows.Children.Add(empty);
             return;
         }
-        foreach (var group in _state.Alerts.GroupBy(x => x.Source))
+
+        foreach (var item in combined.OrderByDescending(x => x.Time))
         {
-            var header = new TextBlock
+            var card = new Border
             {
-                Text = group.Key,
-                FontSize = 10.5,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(2, 6, 0, 4)
+                CornerRadius = new CornerRadius(9),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 8, 8, 8),
+                Margin = new Thickness(0, 0, 0, 5)
             };
-            header.SetResourceReference(TextBlock.ForegroundProperty, "Kin.AccentBrush");
-            AlertRows.Children.Add(header);
-            foreach (var alert in group)
+            card.SetResourceReference(Border.BackgroundProperty, "Kin.TileFillBrush");
+            card.SetResourceReference(Border.BorderBrushProperty, "Kin.SubtleBorderBrush");
+            var row = new DockPanel();
+            var dismiss = new Button
             {
-                var card = new Border
+                Content = "\u00d7",
+                Width = 24,
+                Height = 24,
+                Padding = new Thickness(0),
+                ToolTip = "Dismiss",
+                VerticalAlignment = VerticalAlignment.Top,
+                Style = (Style)FindResource("KinIconButtonStyle")
+            };
+            DockPanel.SetDock(dismiss, Dock.Right);
+            var dismissAction = item.Dismiss;
+            dismiss.Click += (_, _) =>
+            {
+                _keepOpen();
+                dismissAction();
+            };
+
+            var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+            var meta = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
+            var src = new TextBlock
+            {
+                Text = item.Source,
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            src.SetResourceReference(TextBlock.ForegroundProperty, "Kin.AccentBrush");
+            var badge = new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(4, 0.5, 4, 0.5),
+                Margin = new Thickness(0, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            badge.SetResourceReference(Border.BackgroundProperty, "Kin.WellFillBrush");
+            var badgeText = new TextBlock { Text = item.Badge, FontSize = 8.5, FontWeight = FontWeights.SemiBold };
+            badgeText.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
+            badge.Child = badgeText;
+            var time = new TextBlock
+            {
+                Text = item.Time.LocalDateTime.ToString("HH:mm"),
+                FontSize = 9.5,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            time.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
+            meta.Children.Add(src);
+            meta.Children.Add(badge);
+            meta.Children.Add(time);
+
+            var msg = new TextBlock
+            {
+                Text = item.Title,
+                FontSize = 11.5,
+                FontWeight = string.IsNullOrEmpty(item.Body) ? FontWeights.Normal : FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            };
+            msg.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+            body.Children.Add(meta);
+            body.Children.Add(msg);
+            if (!string.IsNullOrEmpty(item.Body))
+            {
+                var subMsg = new TextBlock
                 {
-                    CornerRadius = new CornerRadius(9),
-                    BorderThickness = new Thickness(1),
-                    Padding = new Thickness(10, 8, 8, 8),
-                    Margin = new Thickness(0, 0, 0, 5)
+                    Text = item.Body,
+                    FontSize = 10.5,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 1, 0, 0)
                 };
-                card.SetResourceReference(Border.BackgroundProperty, "Kin.TileFillBrush");
-                card.SetResourceReference(Border.BorderBrushProperty, "Kin.SubtleBorderBrush");
-                var row = new DockPanel();
-                var dismiss = new Button
-                {
-                    Content = "\u00d7",
-                    Width = 24,
-                    Height = 24,
-                    Padding = new Thickness(0),
-                    ToolTip = "Dismiss",
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Style = (Style)FindResource("KinIconButtonStyle")
-                };
-                DockPanel.SetDock(dismiss, Dock.Right);
-                dismiss.Click += (_, _) => _state.Dismiss(alert);
-                var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-                var time = new TextBlock
-                {
-                    Text = alert.Created.LocalDateTime.ToString("HH:mm"),
-                    FontSize = 9.5,
-                    Margin = new Thickness(0, 0, 0, 2)
-                };
-                time.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextMutedBrush");
-                var msg = new TextBlock
-                {
-                    Text = alert.Text,
-                    FontSize = 11.5,
-                    TextWrapping = TextWrapping.Wrap
-                };
-                msg.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
-                body.Children.Add(time);
-                body.Children.Add(msg);
-                row.Children.Add(dismiss);
-                row.Children.Add(body);
-                card.Child = row;
-                AlertRows.Children.Add(card);
+                subMsg.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
+                body.Children.Add(subMsg);
             }
+            row.Children.Add(dismiss);
+            row.Children.Add(body);
+            card.Child = row;
+            AlertRows.Children.Add(card);
         }
     }
 
@@ -690,17 +1006,13 @@ public partial class CenterDeckCard : UserControl
     {
         bool dnd = _state.Config.QuietAlerts;
         DndBanner.Visibility = dnd ? Visibility.Visible : Visibility.Collapsed;
-        DndAlertsBtn.Content = dnd ? "DND On" : "DND Off";
-        if (dnd)
-        {
-            DndAlertsBtn.Background = new SolidColorBrush(Color.FromArgb(0x3A, 0xA8, 0x8B, 0xFF));
-            DndAlertsBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(0xA8, 0x8B, 0xFF));
-        }
-        else
-        {
-            DndAlertsBtn.SetResourceReference(BackgroundProperty, "Kin.PillIdleBrush");
-            DndAlertsBtn.SetResourceReference(BorderBrushProperty, "Kin.SubtleBorderBrush");
-        }
+        DndAlertsBtn.Content = dnd ? "\uE7ED" : "\uE708";
+        string label = dnd ? "Do Not Disturb is on. Turn off" : "Do Not Disturb is off. Turn on";
+        DndAlertsBtn.ToolTip = label;
+        System.Windows.Automation.AutomationProperties.SetName(DndAlertsBtn, label);
+        DndAlertsBtn.SetResourceReference(ForegroundProperty, dnd ? "Kin.AccentBrush" : "Kin.TextSecondaryBrush");
+        if (dnd) DndAlertsBtn.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
+        else DndAlertsBtn.Background = Brushes.Transparent;
     }
 
     private void OnClearAlerts(object sender, RoutedEventArgs e) => _state.Dismiss(null);
@@ -715,7 +1027,6 @@ public partial class CenterDeckCard : UserControl
         WindowTrackerService.LaunchApp("ms-settings:quiethours");
     }
 
-    private void OnFocus(object sender, RoutedEventArgs e) => _state.ToggleFocus();
     private void OnClose(object sender, RoutedEventArgs e) => _close();
     private readonly System.Windows.Threading.DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _dragging;
@@ -723,24 +1034,9 @@ public partial class CenterDeckCard : UserControl
     private void RefreshProgress()
     {
         if (_dragging || _seeking) return;
+        if (MediaPanel.Visibility != Visibility.Visible) return;
         var timeline = _media.Timeline();
-        if (QuickActions.Visibility == Visibility.Visible)
-        {
-            if (timeline is { } ht)
-            {
-                HubMediaTimeline.Visibility = Visibility.Visible;
-                HubMediaProgress.Maximum = ht.Duration;
-                HubMediaProgress.Value = ht.Position;
-                static string HTime(double s) => $"{(int)s / 60}:{(int)s % 60:00}";
-                HubElapsed.Text = HTime(ht.Position);
-                HubRemaining.Text = HTime(ht.Duration);
-            }
-            else
-            {
-                HubMediaTimeline.Visibility = Visibility.Collapsed;
-            }
-        }
-        if (MediaPanel.Visibility != Visibility.Visible || timeline is not { } t)
+        if (timeline is not { } t)
         {
             Timeline.Visibility = Visibility.Collapsed;
             return;
@@ -806,12 +1102,12 @@ public partial class CenterDeckCard : UserControl
     }
 
     private void OnMediaChanged(object? sender, MediaState state) =>
-        Dispatcher.InvokeAsync(() => ApplyMedia(state));
+        Dispatcher.InvokeAsync(() => { if (IsLoaded && _selectedTab == "Media") ApplyMedia(state); });
 
     private void OnClipboardChanged(object? sender, IReadOnlyList<ClipboardEntry> entries) =>
-        Dispatcher.InvokeAsync(() => ApplyClipboard(entries));
+        Dispatcher.InvokeAsync(() => { if (IsLoaded && _selectedTab == "Clipboard") ApplyClipboard(_clipboard.Entries); });
 
-    private void ApplyMedia(MediaState state)
+    internal void ApplyMedia(MediaState state)
     {
         if (_dragging && MediaTitle.Text != state.Title)
         {
@@ -825,7 +1121,7 @@ public partial class CenterDeckCard : UserControl
             ? Visibility.Visible : Visibility.Collapsed;
         MediaSourceText.Text = state.SourceAppName;
 
-        MediaStateBadge.Visibility = state.HasSession ? Visibility.Visible : Visibility.Collapsed;
+        MediaStateBadgeText.Visibility = state.HasSession ? Visibility.Visible : Visibility.Collapsed;
         MediaStateBadgeText.Text = state.IsPlaying ? "PLAYING" : "PAUSED";
 
         var metaParts = new List<string>();
@@ -857,12 +1153,20 @@ public partial class CenterDeckCard : UserControl
             AlbumArt.Source = state.Thumbnail;
             AlbumArt.Visibility = Visibility.Visible;
             MusicGlyph.Visibility = Visibility.Collapsed;
-            if (CoreKin.UI.Tokens.WallpaperAccentSampler.SampleBitmapAccent(state.Thumbnail) is Color glowColor)
+            if (_state.Config.AdaptiveMediaColors)
             {
-                var glow = new RadialGradientBrush(Color.FromArgb(0x64, glowColor.R, glowColor.G, glowColor.B), Color.FromArgb(0, glowColor.R, glowColor.G, glowColor.B));
-                glow.Freeze();
-                MediaAmbientGlow.Fill = glow;
-                MediaAmbientGlow.Opacity = 0.65;
+                bool isLight = TryFindResource("Kin.IsLightTheme") is true;
+                if (!ReferenceEquals(_lastSampledThumb, state.Thumbnail) || _lastSampledLight != isLight)
+                {
+                    _lastSampledThumb = state.Thumbnail;
+                    _lastSampledLight = isLight;
+                    _lastSampledColor = CoreKin.UI.Tokens.WallpaperAccentSampler.SampleBitmapAccent(state.Thumbnail, forLightSurface: isLight);
+                }
+                ApplyMediaArtworkTint(_lastSampledColor, isLight);
+            }
+            else
+            {
+                ApplyMediaArtworkTint(null);
             }
         }
         else
@@ -870,76 +1174,57 @@ public partial class CenterDeckCard : UserControl
             AlbumArt.Source = null;
             AlbumArt.Visibility = Visibility.Collapsed;
             MusicGlyph.Visibility = Visibility.Visible;
+            _lastSampledThumb = null;
+            _lastSampledColor = null;
+            ApplyMediaArtworkTint(null);
+        }
+    }
+
+    private void ApplyMediaArtworkTint(Color? artworkAccent, bool isLight = false)
+    {
+        if (artworkAccent is Color glowColor)
+        {
+            byte glowAlpha = isLight ? (byte)0x38 : (byte)0x64;
+            var glow = new RadialGradientBrush(Color.FromArgb(glowAlpha, glowColor.R, glowColor.G, glowColor.B), Color.FromArgb(0, glowColor.R, glowColor.G, glowColor.B));
+            glow.Freeze();
+            MediaAmbientGlow.Fill = glow;
+            MediaAmbientGlow.Opacity = isLight ? 0.24 : 0.55;
+
+            var wash = new RadialGradientBrush
+            {
+                Center = new Point(0.12, 0.2),
+                GradientOrigin = new Point(0.12, 0.2),
+                RadiusX = 0.68,
+                RadiusY = 0.75
+            };
+            wash.GradientStops.Add(new GradientStop(glowColor, 0.0));
+            wash.GradientStops.Add(new GradientStop(Colors.Transparent, 1.0));
+            wash.Freeze();
+            CenterAmbientWash.Background = wash;
+
+            var accentBrush = MakeFrozenBrush(glowColor);
+            MediaStateBadgeText.Foreground = accentBrush;
+            MediaVolumeGlyph.Foreground = accentBrush;
+        }
+        else
+        {
             MediaAmbientGlow.Opacity = 0;
-        }
-
-        // Sync inline Prism Hub Media card
-        HubMediaTitle.Text = state.HasSession ? state.Title : "Nothing playing";
-        HubMediaArtist.Text = state.HasSession ? state.Artist : "Start music in any player";
-        HubPlayPauseGlyph.Data = state.IsPlaying ? PauseGeometry : PlayGeometry;
-        HubPrevBtn.IsEnabled = state.HasSession && state.CanPrevious;
-        HubPlayPauseBtn.IsEnabled = state.HasSession;
-        HubNextBtn.IsEnabled = state.HasSession && state.CanNext;
-        HubShuffleBtn.IsEnabled = state.HasSession && state.IsShuffleSupported;
-        HubShuffleBtn.Opacity = HubShuffleBtn.IsEnabled ? (state.IsShuffleActive ? 1.0 : 0.65) : 0.3;
-        HubRepeatBtn.IsEnabled = state.HasSession && state.IsRepeatSupported;
-        HubRepeatBtn.Opacity = HubRepeatBtn.IsEnabled ? (state.RepeatMode != "None" ? 1.0 : 0.65) : 0.3;
-        HubRepeatGlyph.Text = state.RepeatMode == "Track" ? "\uE8ED" : "\uE8EE";
-
-        if (state.Thumbnail is not null)
-        {
-            HubAlbumArt.Source = state.Thumbnail;
-            HubAlbumArt.Visibility = Visibility.Visible;
-            HubMusicGlyph.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            HubAlbumArt.Source = null;
-            HubAlbumArt.Visibility = Visibility.Collapsed;
-            HubMusicGlyph.Visibility = Visibility.Visible;
-        }
-
-        if (state.HasSession && state.IsPlaying && QuickActions.Visibility == Visibility.Visible)
-            StartHubWave();
-        else
-            StopHubWave();
-    }
-
-    private void StartHubWave()
-    {
-        if (_hubWaveRunning || !SystemParameters.ClientAreaAnimation) return;
-        _hubWaveRunning = true;
-        double[] delays = [0, 90, 180, 60, 140, 220, 110, 40, 160];
-        double[] durations = [520, 440, 600, 480, 420, 560, 470, 540, 490];
-        for (int i = 0; i < _hubWaveBars.Length; i++)
-        {
-            var bar = _hubWaveBars[i];
-            if (bar.RenderTransform is not ScaleTransform st)
+            Color baseWash = TryFindResource("Kin.AmbientWashColor") is Color wc
+                ? wc
+                : (TryFindResource("Kin.AccentColor") is Color ac ? ac : Color.FromRgb(0x60, 0xA5, 0xFA));
+            var wash = new RadialGradientBrush
             {
-                st = new ScaleTransform(1, 1);
-                bar.RenderTransform = st;
-            }
-            st.BeginAnimation(ScaleTransform.ScaleYProperty, new System.Windows.Media.Animation.DoubleAnimation(0.28, 1.0, TimeSpan.FromMilliseconds(durations[i]))
-            {
-                AutoReverse = true,
-                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
-                BeginTime = TimeSpan.FromMilliseconds(delays[i]),
-                EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
-            });
-        }
-    }
-
-    private void StopHubWave()
-    {
-        if (!_hubWaveRunning) return;
-        _hubWaveRunning = false;
-        foreach (var bar in _hubWaveBars)
-        {
-            if (bar.RenderTransform is ScaleTransform st)
-            {
-                st.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-                st.ScaleY = 1.0;
-            }
+                Center = new Point(0.12, 0.2),
+                GradientOrigin = new Point(0.12, 0.2),
+                RadiusX = 0.68,
+                RadiusY = 0.75
+            };
+            wash.GradientStops.Add(new GradientStop(baseWash, 0.0));
+            wash.GradientStops.Add(new GradientStop(Colors.Transparent, 1.0));
+            wash.Freeze();
+            CenterAmbientWash.Background = wash;
+            MediaStateBadgeText.SetResourceReference(TextBlock.ForegroundProperty, "Kin.AccentBrush");
+            MediaVolumeGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Kin.AccentBrush");
         }
     }
 
@@ -1034,7 +1319,6 @@ public partial class CenterDeckCard : UserControl
     private void ApplyClipboard(IReadOnlyList<ClipboardEntry> entries)
     {
         PauseBtn.Content = _clipboard.IsPaused ? "Resume" : "Pause";
-        ClipsButton.Content = entries.Count.ToString();
 
         var filtered = entries.Where(entry =>
         {
@@ -1071,19 +1355,11 @@ public partial class CenterDeckCard : UserControl
 
         ClipboardList.ItemsSource = rows;
         EmptyClipboardText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyClipboardText.Text = entries.Count == 0
+        EmptyClipboardText.Text = _clipboard.IsPaused && entries.Count == 0
+            ? "Clipboard capture is paused. Resume to collect new clips."
+            : entries.Count == 0
             ? "Copy text, links, files, or screenshots to see them here."
             : "No clips match the current filter.";
-
-        ClipsButton.ApplyTemplate();
-        if (ClipsButton.Template.FindName("LatestClipPreview", ClipsButton) is TextBlock preview)
-        {
-            preview.Text = entries.Count == 0
-                ? "Text & screenshots"
-                : entries[0].Kind == ClipboardItemKind.Image
-                    ? $"Image · {entries[0].MetaLabel}"
-                    : entries[0].PreviewText;
-        }
     }
 
     private async void OnShuffleClick(object sender, RoutedEventArgs e) => await _media.ToggleShuffleAsync();

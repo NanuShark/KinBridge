@@ -1,0 +1,812 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KinBridge · Desktop refinement</title><style>:root{color-scheme:light dark;background:light-dark(#f8f8fa,#14151a);font:14px "Segoe UI",system-ui,sans-serif}body{max-width:1200px;margin:auto;padding:clamp(8px,1.6vw,24px)}header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:3px 0 15px}strong{font-weight:550;letter-spacing:-.35px;font-size:18px}small{font-size:13px;opacity:.75}button,select,input[type=range]{cursor:pointer}</style></head><body><header><strong>KinBridge &nbsp; / &nbsp; Desktop refinement</strong><small>Pre-ecosystem concept · Sample data</small></header>
+<div id="kin-review" aria-label="Pre-ecosystem design review">
+<style>
+#kin-review{container-type:inline-size;font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--ui:light-dark(#252625,#f2f1ed);color:var(--ui)}
+#kin-review *{box-sizing:border-box}
+#kin-review [hidden]{display:none!important}
+#kin-review button,#kin-review input{font:inherit;color:inherit;border:0;background:transparent;min-width:0;padding:0;margin:0}
+#kin-review button{display:inline-flex;justify-content:center;align-items:center;gap:8px;padding:0 9px;border-radius:8px;min-height:34px;transition:background .16s,transform .15s}
+#kin-review button:active{transform:translateY(1px)}
+#kin-review svg{width:18px;height:18px;display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#kin-review .stage{--text:#faf8f0;--dim:#bcbeb8;--accent:#efc789;--pane:#1a1c1d;--tray:#111417;--glass:color-mix(in srgb,var(--pane) var(--alpha,88%),transparent);--hair:#fff2;--soft:#ffffff0d;--hover:#fff1;--positive:#99d1ae;--edge:#ffffff42;--reverse:#161616;--round:16px;position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:#435951;color:var(--text);user-select:none}
+#kin-review .stage[data-finish=Porcelain]{--text:#222529;--dim:#555858;--accent:#8b4e24;--pane:#f7f5ef;--tray:#e7e6de;--hair:#1c1b1c22;--soft:#2328300b;--hover:#2629210f;--positive:#206540;--edge:#ffffffec;--reverse:#fffdf8}
+#kin-review .stage[data-finish=Midnight]{--pane:#16192b;--tray:#10111d;--dim:#c3c3d9;--accent:#cdc7fe}
+#kin-review .stage[data-finish=Champagne]{--pane:#332924;--tray:#27211e;--dim:#e1ccbb;--accent:#ffce91}
+#kin-review .stage[data-finish=Glacier]{--pane:#253d4d;--tray:#182934;--dim:#c0d5e4;--accent:#b6e5f9}
+#kin-review .stage[data-finish=Graphite]{--pane:#2e3033;--tray:#222326;--dim:#cbd0d6;--accent:#e8ebee}
+#kin-review .screens{position:relative;min-height:604px;display:grid;align-items:center;justify-items:center;padding:30px 4% 106px}
+#kin-review .stage button:hover{background-color:var(--hover)}
+#kin-review .land{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+#kin-review .glass{background:linear-gradient(135deg,#ffffff09,transparent 58%),var(--glass);backdrop-filter:blur(26px) saturate(120%);border-radius:var(--round);box-shadow:0 16px 38px -8px #11171856,0 3px 8px #0d131322,inset 0 1px var(--edge),inset 0 0 0 1px var(--hair)}
+#kin-review .enter{animation:krEnter .18s cubic-bezier(.18,.78,.23,1)}
+@keyframes krEnter{from{opacity:0;transform:translateY(8px);clip-path:inset(10% 2% 0 round 16px)}to{opacity:1;transform:translateY(0);clip-path:inset(0 round 16px)}}
+#kin-review .line{display:flex;align-items:center;gap:10px}
+#kin-review .flex{flex:1;min-width:0}
+#kin-review .muted{color:var(--dim);font-size:12px;font-weight:400}
+#kin-review .eyebrow{font-size:11px;letter-spacing:1.4px;font-weight:600;text-transform:uppercase;color:var(--dim)}
+#kin-review .gold{color:var(--accent)}
+#kin-review h2,#kin-review h3{font:550 23px/1.25 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.65px;color:inherit;margin:0}
+#kin-review h3{font-size:16px;letter-spacing:-.3px}
+#kin-review .display{font:normal 35px/1.1 Georgia,"Times New Roman",serif;letter-spacing:-1.3px}
+#kin-review .rule{height:1px;background:var(--hair);margin:12px 0}
+#kin-review .stage .primary{background:var(--accent);color:var(--reverse);font-weight:600;padding:0 15px;border-radius:8px;font-size:13px}
+#kin-review .primary:hover{opacity:.89}
+#kin-review .subtle{background:var(--soft);border:1px solid var(--hair);font-size:13px;padding:0 12px}
+#kin-review .icon{padding:0;width:34px;flex:none}
+#kin-review .brand{gap:9px;font-weight:600;font-size:16px;letter-spacing:-.5px}
+#kin-review .mark{width:30px;height:21px;fill:currentColor;stroke:none}
+#kin-review .appsvg{stroke:none;width:32px;height:32px;filter:drop-shadow(0 2px 3px #10131c24)}
+#kin-review .suite{width:min(884px,100%);display:grid;grid-template-columns:177px minmax(0,1fr);min-height:472px;overflow:hidden}
+#kin-review .side{display:flex;flex-direction:column;gap:3px;padding:22px 13px 15px}
+#kin-review .side .brand{margin:2px 6px 23px}
+#kin-review .side button{width:100%;text-align:left;justify-content:start;gap:12px;min-height:37px;color:var(--dim);font-size:13px;padding-left:12px}
+#kin-review .side button[aria-pressed=true]{color:var(--text);background:var(--hover);font-weight:600}
+#kin-review .side button[aria-pressed=true] svg{color:var(--accent)}
+#kin-review .avatar{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(145deg,#f1d7aa,#be9263);color:#332517;font-size:13px;font-weight:650;flex:none}
+#kin-review .main{background:color-mix(in srgb,var(--pane) 88%,transparent);padding:22px 27px 16px;min-width:0;border-left:1px solid var(--hair)}
+#kin-review .heading{margin:0 -8px 16px 0;gap:10px}
+#kin-review .feature{min-height:164px;position:relative;isolation:isolate;overflow:hidden;border-radius:11px;padding:21px 24px;display:flex;flex-direction:column;align-items:start;justify-content:center;gap:11px;color:#fff9ee;background:#22332f}
+#kin-review .feature:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#101d1def 0%,#1023239a 40%,transparent 78%)}
+#kin-review .feature .land{object-position:50% 48%}
+#kin-review .feature .eyebrow{color:#efd7ac}
+#kin-review .feature button{font-size:12px;background:#ffffff1f;box-shadow:inset 0 0 0 1px #fff4;padding:0 12px}
+#kin-review .feature button svg{width:15px}
+#kin-review .feature .display{font-size:36px}
+#kin-review .row{display:flex;align-items:center;min-height:54px;gap:12px;width:100%;padding:6px 0;text-align:left;justify-content:start;line-height:1.4}
+#kin-review .row+.row{border-top:1px solid var(--hair);border-radius:0}
+#kin-review .row small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+#kin-review .row .tilelogo{width:35px;height:35px;display:grid;place-items:center;border-radius:10px;box-shadow:inset 0 1px #fffa,0 3px 6px #0002;color:#fff}
+#kin-review .tilelogo .mark{width:25px}
+#kin-review .state{font-size:12px;color:var(--positive);gap:7px}
+#kin-review .state:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+#kin-review .studiogrid{display:grid;grid-template-columns:1.07fr 1fr;gap:22px}
+#kin-review .live{height:322px;position:relative;isolation:isolate;border-radius:11px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:20px 14px;align-items:center;background:#34443f}
+#kin-review .minideck{width:172px;padding:15px 14px;margin-top:12px}
+#kin-review .minideck .line{justify-content:space-between;margin-top:16px}
+#kin-review .minideck .appsvg{width:30px;height:30px}
+#kin-review .minibar{width:100%;min-height:40px;gap:13px;justify-content:space-evenly;font-size:12px;padding:0 9px}
+#kin-review .finishes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:11px 0 18px}
+#kin-review .finishes button{padding:5px 7px;justify-content:start;font-size:12px;min-height:40px;border:1px solid var(--hair)}
+#kin-review .finishes button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+#kin-review .sample{width:25px;height:25px;flex:none;border-radius:50%;box-shadow:inset 0 1px 2px #ffffff88,0 2px 4px #0004}
+#kin-review .slider{display:block;margin:13px 0;font-size:13px}
+#kin-review .slider input,#kin-review .player input{display:block;width:100%;height:20px;accent-color:var(--accent)}
+#kin-review .smallfoot{margin-top:13px;justify-content:space-between;font-size:12px;color:var(--dim)}
+#kin-review .dock{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);width:min(798px,95%);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;z-index:4}
+#kin-review .wing{height:52px;gap:0;padding:0 9px 0;border-radius:calc(var(--round) + 4px)}
+#kin-review .wing button{padding:0 10px;height:38px;position:relative;font-size:13px}
+#kin-review .wing button[aria-pressed=true]:after{position:absolute;content:"";bottom:-2px;left:32%;right:32%;height:2px;background:var(--accent)}
+#kin-review .wing .appsvg{width:25px;height:25px}
+#kin-review .wing .mark{width:26px}
+#kin-review .wing .sep{height:18px;width:1px;background:var(--hair);margin:0 5px}
+#kin-review .wing:first-child{justify-self:end}
+#kin-review .wing:last-child{justify-self:start}
+#kin-review .wing .now{min-width:130px;gap:10px;font-weight:550}
+#kin-review .art{display:block;width:26px;height:26px;border-radius:6px;background:radial-gradient(circle at 58% 42%,#ffe6b9 18%,transparent 19%),linear-gradient(155deg,transparent 52%,#8b493b 53% 65%,#382931 66%),linear-gradient(35deg,#78332f,#ffa061);box-shadow:0 2px 3px #14182233}
+#kin-review .wave{display:flex;align-items:center;gap:2px}
+#kin-review .wave i{width:2px;background:var(--accent);border-radius:4px;height:7px}
+#kin-review .wave i:nth-child(2){height:16px}
+#kin-review .wave i:nth-child(3){height:11px}
+#kin-review .wave i:nth-child(4){height:14px}
+#kin-review .fences{display:flex;gap:18px;flex-wrap:wrap;align-items:start;justify-content:start;width:100%;align-self:start;padding:12px 1% 0}
+#kin-review .fence{width:282px;max-width:100%;padding:0 12px;transition:background .18s}
+#kin-review .fhead{height:48px;gap:3px}
+#kin-review .fhead .lead{font-weight:550;font-size:14px;padding:0 6px}
+#kin-review .fhead .lead svg{color:var(--accent);width:17px}
+#kin-review .fhead .icon{color:var(--dim)}
+#kin-review .fhead .icon svg{width:16px}
+#kin-review .fbody{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .18s cubic-bezier(.15,.72,.25,1),opacity .15s}
+#kin-review .fbody>div{min-height:0;overflow:hidden}
+#kin-review .rolled .fbody{grid-template-rows:0fr;opacity:0;transition-duration:.125s}
+#kin-review .tabs{display:flex;font-size:12px;border-bottom:1px solid var(--hair);gap:8px;margin-bottom:10px}
+#kin-review .tabs button{color:var(--dim);padding:0 7px;border-radius:0}
+#kin-review .tabs [aria-pressed=true]{box-shadow:inset 0 -2px var(--accent);color:var(--text);font-weight:600}
+#kin-review .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 0;padding:0 0 14px}
+#kin-review .app{flex-direction:column;gap:6px;font-size:12px;padding:2px;min-height:69px;overflow-wrap:anywhere}
+#kin-review .app .appsvg{transition:transform .16s}
+#kin-review .app:hover .appsvg{transform:translateY(-3px)}
+#kin-review .grid.iconsonly .app{min-height:50px}
+#kin-review .portal .row{min-height:49px;font-size:13px}
+#kin-review .portal .row>svg{color:var(--accent)}
+#kin-review .portal .row .asset{width:39px;height:31px;position:relative;isolation:isolate;border-radius:5px;overflow:hidden}
+#kin-review .dockside{position:absolute;right:0;top:40%;min-width:37px;height:130px;border-radius:13px 0 0 13px;writing-mode:vertical-rl;font-size:13px;gap:12px}
+#kin-review .library{position:absolute;animation:krSlide .18s cubic-bezier(.18,.78,.23,1);right:0;top:38%;border-radius:var(--round) 0 0 var(--round);width:min(298px,94%);padding:10px 15px;background:var(--pane);z-index:3}
+#kin-review .drawer{width:min(475px,100%);padding:20px 23px 12px;align-self:end;justify-self:start;margin-left:min(6cqw,80px)}
+#kin-review .search{gap:10px;padding:10px 13px;border-radius:10px;background:var(--soft);border:1px solid var(--hair);color:var(--dim);min-height:43px}
+#kin-review .search input{width:100%;color:var(--text)}
+#kin-review .search input::placeholder{color:var(--dim)}
+#kin-review .drawer .grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:0}
+#kin-review .drawer .row{min-height:44px;line-height:1.25;font-size:13px}
+#kin-review .drawer .row .appsvg{width:25px;height:25px}
+#kin-review .drawer .row .muted{font-size:11px}
+#kin-review .bottom{border-top:1px solid var(--hair);margin-top:12px;padding-top:10px}
+#kin-review .drawer .bottom{font-size:13px}
+#kin-review .foldergrid{width:33px;height:33px;border-radius:9px;display:grid;grid-template-columns:1fr 1fr;place-items:center;gap:2px;padding:3px;background:#adbbcd55}
+#kin-review .foldergrid svg.appsvg{width:12px;height:12px}
+#kin-review .overview{width:100%;max-width:940px;color:#fff;--text:#fff;--dim:#e3e8e4;--hair:#fff3;--hover:#fff2;--soft:#0003;--accent:#ffdfb5;align-self:start}
+#kin-review .stage[data-page=overview]:after{position:absolute;content:"";inset:0;z-index:-1;background:#0c191ccc;backdrop-filter:blur(21px)}
+#kin-review .overview .search{width:265px;max-width:100%}
+#kin-review .desklist{display:flex;gap:17px;align-items:center;margin:13px 0 20px;flex-wrap:wrap}
+#kin-review .desklist button{padding:0 1px;color:var(--dim);border-radius:0;font-size:13px}
+#kin-review .desklist [aria-pressed=true]{color:var(--accent);box-shadow:inset 0 -2px}
+#kin-review .windows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px}
+#kin-review .win{display:block;text-align:left;padding:0;position:relative;width:100%}
+#kin-review .win:hover{background:transparent}
+#kin-review .win:hover .frame{box-shadow:0 0 0 2px var(--accent),0 6px 18px #0004;transform:translateY(-2px)}
+#kin-review .caption{font-size:12px;gap:8px;margin:0 4px 7px}
+#kin-review .caption .appsvg{height:18px;width:18px}
+#kin-review .frame{display:block;position:relative;isolation:isolate;overflow:hidden;height:clamp(106px,16cqw,174px);border-radius:10px;background:#161a20;box-shadow:inset 0 1px #fff2,0 5px 16px #06111230;transition:transform .18s,box-shadow .18s}
+#kin-review .frame .titlebar{height:20px;padding:0 10px;background:#ffffff0e;display:flex;align-items:center;gap:4px}
+#kin-review .titlebar i{width:4px;height:4px;border-radius:9px;background:#ffffff63}
+#kin-review .code{position:absolute;inset:20px 0 0;display:grid;grid-template-columns:23% 1fr 12%;gap:6%;padding:5%}
+#kin-review .code b{display:block;height:3px;margin-bottom:5px;border-radius:3px}
+#kin-review .photos{background:#131417}
+#kin-review .photos .land{z-index:1;width:73%;height:91%;left:13.5%;top:4.5%;border-radius:3px}
+#kin-review .design{background:#d5d5d4;display:flex;align-items:center;justify-content:center;gap:5%}
+#kin-review .design:before,#kin-review .design:after{content:"";background:#f5f4f0;width:15%;height:100%;position:absolute;left:0}
+#kin-review .design:after{left:auto;right:0}
+#kin-review .poster{height:81%;width:19%;display:flex;justify-content:center;align-items:center;position:relative;isolation:isolate;background:#154642;font:italic 23px Georgia,serif;color:#f0ddbd;box-shadow:0 3px 5px #0001}
+#kin-review .poster:last-child{color:#363128;background:#deb07d}
+#kin-review .records{display:flex;gap:6%;padding:5%;align-items:center;justify-content:center;background:linear-gradient(120deg,#663931,#201b23)}
+#kin-review .records .art{width:30%;height:auto;aspect-ratio:1;border-radius:4px}
+#kin-review .zoom .frame{height:clamp(200px,35cqw,345px)}
+#kin-review .panel{align-self:end;width:min(427px,100%);padding:18px 22px 14px}
+#kin-review .panel .heading{margin-bottom:9px}
+#kin-review .panel .display{font-size:28px}
+#kin-review .panel.alerts{justify-self:end}
+#kin-review .panel .row{min-height:67px}
+#kin-review .panel .row>svg{color:var(--accent)}
+#kin-review .panel .bottom{font-size:13px}
+#kin-review .player{width:min(516px,100%);align-self:end;padding:20px 24px 11px}
+#kin-review .player .art{width:98px;height:98px;border-radius:10px;flex:none}
+#kin-review .player .display{font-size:31px}
+#kin-review .player .control{width:41px;height:41px;border-radius:50%;padding:0}
+#kin-review .player .control svg{fill:currentColor;stroke:none}
+#kin-review .player .bottom{justify-content:space-between;gap:0}
+#kin-review .player .bottom button{font-size:12px;padding:0 7px;gap:6px}
+#kin-review .player .bottom svg{width:15px}
+#kin-review .snack{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;padding:10px 16px;border-radius:11px;background:var(--pane);box-shadow:0 7px 12px #0003;z-index:9;font-size:13px;text-align:center}
+#kin-review .guide{display:flex;flex-wrap:wrap;gap:3px;padding:11px 0 4px;align-items:center;justify-content:center}
+#kin-review .guide button{min-height:37px;font-size:13px;padding:0 12px;gap:7px}
+#kin-review .guide button svg{width:16px;height:16px}
+#kin-review .guide button[aria-pressed=true]{font-weight:600;box-shadow:inset 0 0 0 1px light-dark(#161c2533,#ffffff35);background:light-dark(#1524340d,#ffffff11)}
+#kin-review .guide button:hover{background:light-dark(#1524340d,#ffffff11)}
+@keyframes krSlide{from{transform:translateX(65%);opacity:0}to{transform:translateX(0);opacity:1}}
+#kin-review .fhead [aria-pressed=true]{color:var(--accent)}
+#kin-review .drawer .app>.mark,#kin-review .drawer .app>svg:not(.appsvg),#kin-review .grid .app>svg:not(.appsvg){color:var(--accent);height:32px;width:32px;padding:5px;border-radius:9px;background:var(--hover)}
+#kin-review .feature button:hover{background-color:#ffffff38}
+#kin-review .wing button:focus-visible,#kin-review .stage button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){#kin-review *{animation:none!important;transition:none!important}}
+@container(max-width:875px){
+#kin-review .guide button{padding:0 9px}
+#kin-review .wing button{padding:0 7px}
+#kin-review .main{padding:18px}
+#kin-review .suite{grid-template-columns:153px minmax(0,1fr)}
+#kin-review .studiogrid{gap:14px}
+#kin-review .side{padding-inline:8px}
+#kin-review .live{padding-inline:7px}
+#kin-review .finishes button{padding:5px;gap:5px}
+#kin-review .sample{width:19px;height:19px}
+}
+@container(max-width:760px){
+#kin-review .wing .opt,#kin-review .wing .sep{display:none}
+#kin-review .guide button svg{display:none}
+#kin-review .suite{grid-template-columns:56px minmax(0,1fr)}
+#kin-review .side .brand span,#kin-review .side button span,#kin-review .side .profile span:last-child{display:none}
+#kin-review .side button{padding:0;justify-content:center}
+#kin-review .side .profile{justify-content:center}
+#kin-review .fences{padding-inline:0 24px}
+#kin-review .fence{width:calc(50% - 12px)}
+#kin-review .drawer{margin-left:0}
+}
+@container(max-width:615px){
+#kin-review .screens{padding:20px 3% 93px}
+#kin-review .wing .wide{display:none}
+#kin-review .side{flex-direction:row;align-items:center;justify-content:space-around;padding:5px;gap:0}
+#kin-review .side .brand,#kin-review .side .rule,#kin-review .side .profile,#kin-review .side .flex{display:none}
+#kin-review .side button{width:12%;padding:0;gap:0}
+#kin-review .suite{display:block;width:100%}
+#kin-review .main{padding:15px;border-left:0}
+#kin-review .studiogrid{grid-template-columns:1fr}
+#kin-review .live{height:168px;flex-direction:row;align-items:end;justify-content:center;gap:10px;padding:14px}
+#kin-review .minideck{width:152px;flex:none;margin:0;padding:10px;align-self:start}
+#kin-review .minideck .line{margin-top:8px}
+#kin-review .minibar{width:116px;flex:none;gap:6px}
+#kin-review .minibar .extra{display:none}
+#kin-review .feature{padding:17px}
+#kin-review .overview .heading{flex-wrap:wrap}
+#kin-review .overview .search{order:3;width:100%}
+#kin-review .overview .windows{gap:12px}
+#kin-review .frame{height:124px}
+#kin-review .portal .row .muted{display:none}
+#kin-review .fence .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#kin-review .drawer{padding:15px}
+#kin-review .player .bottom svg{display:none}
+#kin-review .player{padding-inline:16px}
+#kin-review .player .art{width:74px;height:74px}
+}
+@container(max-width:510px){
+#kin-review .wing .narrow{display:none}
+#kin-review .wing .now{min-width:0;font-size:12px}
+#kin-review .dock .wing{padding-inline:5px;height:46px}
+#kin-review .fences{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;padding:0 36px 0 0}
+#kin-review .fence{width:100%}
+#kin-review .fence .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#kin-review .fence .app{min-height:59px;font-size:11px}
+#kin-review .fence .appsvg{width:28px;height:28px}
+#kin-review .drawer .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#kin-review .drawer .app{min-height:64px}
+#kin-review .player .art{width:57px;height:57px}
+#kin-review .player .display{font-size:24px}
+#kin-review .player .bottom button{padding:0 4px}
+#kin-review .panel{padding:13px}
+#kin-review .main .row .muted,#kin-review .main .row .state,#kin-review .overview .desklist .muted{display:none}
+#kin-review .stage h2{font-size:20px}
+#kin-review .feature .display{font-size:29px}
+#kin-review .smallfoot{flex-wrap:wrap}
+#kin-review .desklist{gap:12px}
+#kin-review .caption{font-size:11px;gap:4px}
+#kin-review .guide button{font-size:12px}
+#kin-review .frame{height:103px}
+#kin-review .poster{font-size:12px}
+}
+@container(max-width:400px){
+#kin-review .wing .tiny{display:none}
+#kin-review .minibar{display:none}
+#kin-review .live{flex-direction:column;justify-content:center;align-items:start;height:125px}
+#kin-review .frame{height:84px}
+#kin-review .wing button{padding:0 5px}
+#kin-review .tabs{gap:1px}
+#kin-review .tabs button{padding:0 5px}
+#kin-review .player .control{width:32px;height:32px}
+#kin-review .caption .appsvg{display:none}
+}
+#kin-review .dock{width:fit-content;max-width:97%;display:flex;justify-content:center}
+#kin-review .wing{flex:none}
+#kin-review .dock .wing:last-child button{padding:0 8px;gap:5px;font-variant-numeric:tabular-nums}
+#kin-review .dock .wing .optional{display:none}
+#kin-review .dock .wing .bell-dot:before{content:"";border-radius:10px;background:var(--accent);height:6px;width:6px;position:absolute;top:8px;right:5px;box-shadow:0 0 0 2px var(--pane)}
+#kin-review .guide{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));max-width:940px;margin:auto}
+#kin-review .guide button{padding:2px 3px;line-height:1.2;font-size:12px}
+#kin-review .tool{justify-self:end;width:min(414px,100%);padding:18px 22px;min-width:0}
+#kin-review .tool .heading{margin-bottom:10px}
+#kin-review .tool .row{min-height:57px}
+#kin-review .tool .row small{line-height:1.45}
+#kin-review .tool .bottom{flex-wrap:wrap;gap:4px}
+#kin-review .tool .bottom button{padding:0 7px;font-size:12px}
+#kin-review .tool .tabs{gap:3px}
+#kin-review .tool .tabs button{padding:0 10px}
+#kin-review .tool .tabs .icon{padding:0}
+#kin-review .tool .switch{font-size:12px;padding:0 3px;color:var(--dim)}
+#kin-review .tool .switch[aria-pressed=true]{color:var(--accent)}
+#kin-review .tool .switch:after{content:'';display:block;width:25px;height:15px;border-radius:12px;background:radial-gradient(circle at 30% 50%,var(--pane) 5px,transparent 5.5px),var(--dim)}
+#kin-review .tool .switch[aria-pressed=true]:after{background:radial-gradient(circle at 70% 50%,var(--reverse) 5px,transparent 5.5px),var(--accent)}
+#kin-review .mess{padding:9px 0;display:flex;gap:11px;align-items:start;font-size:13px;line-height:1.5}
+#kin-review .mess+.mess{border-top:1px solid var(--hair)}
+#kin-review .mess .line{gap:5px;flex-wrap:wrap}
+#kin-review .mess .muted{font-size:12px}
+#kin-review .mess .appsvg,#kin-review .mess .badge{width:29px;height:29px;margin-top:3px;flex:none}
+#kin-review .badge{display:grid;place-items:center;background:var(--hover);color:var(--accent);border-radius:9px;width:34px;height:34px}
+#kin-review .tool .stream{min-height:225px}
+#kin-review .stream .blank{min-height:200px;display:grid;align-content:center;justify-items:center;text-align:center;padding:0 14px;gap:12px}
+#kin-review .tool .foot{border-top:1px solid var(--hair);padding-top:9px;margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px}
+#kin-review .tool .foot button{font-size:12px;padding:0 4px}
+#kin-review .tool .foot svg{width:15px}
+#kin-review .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px 2px;align-items:center;text-align:center;margin:10px 0;font-size:13px}
+#kin-review .month button{position:relative;padding:0;min-height:34px;font-variant-numeric:tabular-nums}
+#kin-review .month button[aria-current=date]{box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+#kin-review .month button[aria-pressed=true]{background:var(--accent);color:var(--reverse);font-weight:600}
+#kin-review .month button.has:after{content:'';position:absolute;bottom:3px;height:4px;width:4px;border-radius:5px;background:currentColor}
+#kin-review .month .muted{padding:5px 0}
+#kin-review .monthname{margin-top:12px;border-top:1px solid var(--hair);padding-top:8px;gap:3px}
+#kin-review .hero{display:flex;gap:16px;align-items:center;margin:14px 0 18px}
+#kin-review .hero .display{font-size:39px;letter-spacing:-1.2px}
+#kin-review .hero>svg{height:51px;width:51px;stroke-width:1.2;color:var(--accent)}
+#kin-review .hist{height:60px;width:100%;margin:6px 0 14px;stroke:none}
+#kin-review .hist path{stroke-width:2;vector-effect:non-scaling-stroke}
+#kin-review .tool .metric{font-size:17px;font-weight:550;font-variant-numeric:tabular-nums}
+#kin-review .tool .ring{width:42px;height:42px;stroke:none}
+#kin-review .tool .forecast{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));text-align:center;margin:8px 0 13px}
+#kin-review .forecast span{display:grid;justify-items:center;gap:9px;font-size:13px}
+#kin-review .forecast svg{width:23px;height:23px;color:var(--accent)}
+#kin-review .tool .pair{display:flex;align-items:center;gap:6px;font-size:12px}
+#kin-review .tool .pair button{padding:0 9px;border:1px solid var(--hair)}
+#kin-review .tool .pair button[aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:var(--accent)}
+#kin-review .tool .pair .icon{width:32px;padding:0}
+#kin-review .tool .meter{height:4px;background:var(--hair);margin:7px 0 4px;border-radius:4px;overflow:hidden}
+#kin-review .meter span{display:block;height:100%;background:var(--positive)}
+#kin-review .dock .more{display:none}
+@container(max-width:840px){
+#kin-review .dock .wing button{padding-inline:6px}
+#kin-review .guide{grid-template-columns:repeat(5,minmax(0,1fr))}
+#kin-review .guide button svg{display:none}
+}
+@container(max-width:705px){
+#kin-review .dock .wing .degrees,#kin-review .dock .wing .soundbtn{display:none}
+#kin-review .dock .wing:last-child button{padding-inline:6px}
+}
+@container(max-width:610px){
+#kin-review .dock .wing .minor{display:none}
+#kin-review .dock .wing .more{display:inline-flex}
+#kin-review .guide{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container(max-width:510px){
+#kin-review .dock .wing:last-child button{padding-inline:5px}
+#kin-review .dock .wing .minor,#kin-review .dock .wing .medium{display:none}
+#kin-review .tool{padding:14px}
+#kin-review .tool .pair button{padding-inline:6px}
+#kin-review .guide{grid-template-columns:repeat(3,minmax(0,1fr))}
+#kin-review .tool .tabs button{padding-inline:7px}
+#kin-review .tool .tabs .icon{width:29px}
+#kin-review .tool .row{gap:8px}
+#kin-review .tool .hero{gap:9px}
+#kin-review .tool .hero .display{font-size:31px}
+#kin-review .tool .monthname{gap:0}
+}
+@container(max-width:390px){
+#kin-review .dock{gap:4px}
+#kin-review .dock .wing .more{display:inline-flex}
+#kin-review .tool .row .badge{display:none}
+#kin-review .tool .row .ring{width:30px;height:30px}
+#kin-review .tool .foot{gap:2px}
+#kin-review .tool .foot button{gap:5px}
+#kin-review .tool .row small{font-size:11px}
+#kin-review .tool .tabs{gap:0}
+#kin-review .tool .tabs button{padding-inline:5px}
+#kin-review .mess{gap:8px}
+#kin-review .tool .pair{gap:3px}
+}
+#kin-review .hero small,#kin-review .bottom small,#kin-review .tool .line small{display:block;font-size:12px;color:var(--dim)}
+#kin-review .dock .wing .now{min-width:0}
+#kin-review .tool .row .flex{min-width:0}
+#kin-review .tool .tabs .icon.gold{color:var(--accent)}
+#kin-review .tool .switch{white-space:nowrap}
+#kin-review .tool .stream strong{font-size:14px;letter-spacing:0;font-weight:600}
+@container(min-width:760px){#kin-review .dock{display:grid;width:96%;grid-template-columns:1fr auto 1fr}#kin-review .dock .wing:first-child{justify-self:end}#kin-review .dock .wing:last-child{justify-self:start}}
+@container(min-width:611px) and (max-width:705px){#kin-review .dock .wing .more{display:inline-flex}}
+#kin-review .tool .row .meter{margin-right:10px}
+#kin-review .tool .row .meter span{display:block}
+@container(max-width:370px){#kin-review .dock .wing:first-child [data-go=overview]{display:none}}
+</style>
+<div class="stage" aria-label="Desktop wallpaper" data-page="alerts" data-finish="Black Pearl">
+ <canvas class="land" width="1800" height="1120" aria-hidden="true"></canvas>
+ <div class="screens"></div>
+ <div class="dock" aria-label="KinBar"></div>
+ <div class="snack" role="status" hidden></div>
+</div>
+<div class="guide" aria-label="Design review screens"></div>
+<template class="apps"><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="#17181c"/><path d="M18 4h-5a4.7 4.7 0 0 0 0 9.4h5" fill="#f65c36"/><path d="M18 4h5a4.7 4.7 0 0 1 0 9.4h-5" fill="#ff9183"/><path d="M18 13.4h-5a4.7 4.7 0 0 0 0 9.4h5" fill="#a56aff"/><circle cx="22.7" cy="18.1" r="4.7" fill="#24bbff"/><path d="M18 22.8h-5a4.8 4.8 0 1 0 5 4.8" fill="#00ce92"/></svg><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><path fill="#1076c4" d="M2 10l4-3 21 16v11L2 13Z"/><path fill="#008cdc" d="M2 26l4 3L27 13V2L2 23Z"/><path fill="#39beff" d="M26 1l9 4v26l-9 4Z"/></svg><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="8" fill="#001e36"/><text x="5" y="25" font-family="Segoe UI,sans-serif" font-size="20" font-weight="600" fill="#31a8ff">Ps</text></svg><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17" fill="#26db72"/><path d="M7 13Q18 9 29 15M9 19Q18 16 27 21M10 24Q18 22 25 26" stroke="#101219" stroke-linecap="round" stroke-width="3" fill="none"/></svg><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><path fill="#ffca55" d="M1 6h13l4 4h17v20H1Z"/><rect x="1" y="13" width="34" height="18" rx="3" fill="#ffe28b"/></svg><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="7" fill="#191e28"/><path d="m8 12 7 6-7 6m10-1h10" fill="none" stroke="#d9eeff" stroke-width="2.5"/></svg><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="2" width="30" height="32" rx="6" fill="#fcfaf2"/><path d="M3 9h30" stroke="#ffbe31" stroke-width="7"/><path d="M9 18h18M9 24h13" stroke="#a8a8aa" stroke-width="2"/></svg><svg class="appsvg" viewBox="0 0 36 36" aria-hidden="true"><rect y="5" width="36" height="26" rx="5" fill="#2489ed"/><path d="m1 9 17 12L35 9" stroke="#a3e9ff" stroke-width="3" fill="none"/></svg></template>
+<script>
+(()=>{
+const root=document.getElementById("kin-review"),q=s=>root.querySelector(s),qa=s=>[...root.querySelectorAll(s)];
+const stage=q(".stage"),view=q(".screens"),wall=q(".land");
+
+let seed=19892;
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+function paint(){
+ const ctx=wall.getContext("2d"),w=wall.width,h=wall.height;
+ const grad=ctx.createLinearGradient(0,0,0,h);
+ for(const [t,c] of [[0,"#68817d"],[.22,"#c7c7ac"],[.42,"#ffe8b7"],[.58,"#efbe94"],[1,"#165659"]])grad.addColorStop(t,c);
+ ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
+ const x=w*.748,y=h*.395;
+ const glow=ctx.createRadialGradient(x,y,1,x,y,w*.41);
+ glow.addColorStop(0,"#ffdda6d9");glow.addColorStop(.54,"#fff2cf39");glow.addColorStop(1,"#ffbd8600");
+ ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+ ctx.beginPath();ctx.arc(x,y,h*.078,0,Math.PI*2);ctx.fillStyle="#db672e";ctx.fill();
+ for(let j=0;j<490;j++){
+  const a=rand()*w,b=h*(.03+.5*rand());
+  ctx.fillStyle=j%2?"#fff5e018":"#ffefcc12";
+  ctx.beginPath();ctx.ellipse(a,b,rand()*245,rand()*4,-.014,0,Math.PI*2);ctx.fill();
+ }
+ for(let j=0;j<8;j++){
+  const a=x-rand()*200-145,b=y-rand()*64,k=rand()*12+6;
+  ctx.beginPath();ctx.moveTo(a-k,b-k*.35);ctx.quadraticCurveTo(a-4,b-5,a,b);ctx.quadraticCurveTo(a+3,b-6,a+k,b-k*.56);ctx.strokeStyle="#3e473c";ctx.lineWidth=k*.11;ctx.stroke()
+ }
+  function ridge(points,color,trees=0){
+  const z=[];
+  function split(i,a,k,b,r){
+   if(k-i<2){z[i]=a;return}
+   const m=(i+k)>>1,v=(a+b)/2+(rand()-.5)*r;
+   split(i,a,m,v,r*.61);split(m,v,k,b,r*.61);
+  }
+  const step=w/(points.length-1);
+  for(let i=1;i<points.length;i++)split(Math.round((i-1)*step),points[i-1]*h,Math.round(i*step),points[i]*h,h*.065);
+  ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,h);
+  z.forEach((v,i)=>ctx.lineTo(i,v));ctx.lineTo(w,h);ctx.fill();
+  if(trees)for(let i=0;i<w;i+=2){
+   const b=z[i]+5,s=trees*(.12+rand()**3);
+   ctx.beginPath();ctx.moveTo(i,b-s);
+   for(let j=1;j<=7;j++){
+    ctx.lineTo(i+s*.017*j,b-s+j*s/7);ctx.lineTo(i+s*.009*j,b-s+(j-.45)*s/7);
+   }
+   ctx.lineTo(i,b+4);
+   for(let j=7;j>=1;j--){
+    ctx.lineTo(i-s*.017*j,b-s+j*s/7);ctx.lineTo(i-s*.009*j,b-s+(j-.45)*s/7);
+   }
+   ctx.fill();
+  }
+ }
+
+ ridge([.31,.38,.35,.42,.33,.4,.47,.42,.49,.46,.40,.43,.30],"#b3ae8f");
+ ridge([.34,.28,.39,.46,.43,.52,.5,.51,.54,.53,.49,.44,.37],"#899987");
+ ridge([.29,.38,.43,.51,.5,.56,.61,.54,.57,.59,.53,.50,.42],"#547772",11);
+ ridge([.46,.49,.55,.57,.62,.68,.66,.6,.64,.63,.59,.52,.49],"#315854",24);
+ const mist=ctx.createLinearGradient(0,h*.42,0,h*.8);
+ mist.addColorStop(0,"#f1eee100");mist.addColorStop(.7,"#dedfc274");mist.addColorStop(1,"#f4c7a811");
+ ctx.fillStyle=mist;ctx.fillRect(0,0,w,h);
+ ridge([.47,.57,.61,.69,.73,.75,.82,.75,.76,.71,.64,.64,.57],"#244844",47);
+ ridge([.73,.8,.86,.93,.93,.84,.81,.8,.75,.71,.74,.67,.62],"#123332",64);
+ ridge([.64,.72,.77,.8,.89,.93,.96,.95,.88,.9,.88,.78,.75],"#0b2526",105);
+ const pixel=ctx.getImageData(0,0,w,h),d=pixel.data;
+ for(let i=0;i<d.length;i+=4){const n=(rand()-.5)*19;d[i]+=n;d[i+1]+=n;d[i+2]+=n}
+ ctx.putImageData(pixel,0,0)
+}
+paint();
+
+const paths={
+ calendar:"M3 5h18v16H3zM3 10h18M7 3v4m10-4v4M7 14h1m3 0h1m3 0h1M7 17h1m3 0h1",
+ ai:"M12 3C11 9 9 11 3 12c6 1 8 3 9 9 1-6 3-8 9-9-6-1-8-3-9-9zM19 2v5m-2.5-2.5h5",
+ sun:"M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19",
+ cloud:"M6 18a4 4 0 0 1-1-8 7 7 0 0 1 13 0 4 4 0 1 1 0 8z",
+ rain:"M5 15a4 4 0 0 1 0-8 7 7 0 0 1 13 0 4 4 0 1 1 1 8m-9-1-2 5m6-3-2 5m6-4-1 3",
+ devices:"M10 2h11v19H10zM14 18h3M6 6H3v11h3",
+ more:"M4 11h2v2H4zM11 11h2v2h-2zM18 11h2v2h-2z",
+ gear:"M10 2h4l.6 2.7 2 .9L19 4.3 21.7 8l-1.9 1.9.3 2.2 2.3 1.8-1.5 4-3-.2-1.6 1.4-.2 2.6H8l-.3-2.6-1.6-1.4-3 .2-1.5-4 2.3-1.8.3-2.2L2.3 8 5 4.3l2.4 1.3 2-.9z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0",
+ grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",home:"M3 10l9-7 9 7v10H3z M9 20v-7h6v7",
+ tune:"M3 7h9m5 0h4M3 17h3m6 0h9M17 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M12 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+ panes:"M3 4h18v16H3z M9 4v16m0-9h12",close:"M6 6l12 12M6 18 18 6",up:"M6 15l6-6 6 6",down:"M6 9l6 6 6-6",right:"M9 6l6 6-6 6",out:"M5 19 19 5M6 5h13v13",
+ check:"m4 12 5 5 11-11",link:"M3 12h18m-7-7 7 7-7 7",pulse:"M2 12h5l3-9 4 18 3-9h5",folder:"M2 6h8l2 2h10v12H2z",search:"M16 16l5 5M18 10.5A7.5 7.5 0 1 1 3 10.5 7.5 7.5 0 1 1 18 10.5",
+ bell:"M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0M12 2v1",clock:"M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0M12 7v5l4 2",
+ update:"M20 10a8.5 8.5 0 0 0-15-3L3 10h6M3 10V4m1 10a8.5 8.5 0 0 0 15 3l2-3h-6m6 0v6",
+ pen:"m4 15-1 6 6-1L21 8l-5-5zM13 6l5 5",clips:"M9 5H5v16h14V5h-4M9 3h6v4H9zm0 9h6m-6 4h4",power:"M12 2v9M6 5a9 9 0 1 0 12 0",
+ archive:"M4 8h16v13H4z M3 3h18v5H3zm6 10h6",moon:"M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12",
+ play:"M6 4v16l14-8z",pause:"M5 4h5v16H5zM14 4h5v16h-5z",next:"M4 5v14l10-7zM17 5h2v14h-2z",prev:"M20 5v14l-10-7zM5 5h2v14H5z",
+ wifi:"M2 8q10-8 20 0M5 12q7-6 14 0m-11 4q4-4 8 0m-4 3h.01",sound:"M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8m3-11q6 7 0 14",download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+ type:"M4 6V4h16v2m-8-2v16m-4 0h8",back:"M21 12H3m7-7-7 7 7 7"
+};
+const ic=n=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[n]}"/></svg>`;
+const mark=`<svg class="mark" aria-hidden="true" viewBox="0 0 52 32"><path d="M2 30 16 2H28L14 30Z M22 15 39 2H51L34 15L47 30H34Z"/></svg>`;
+const land='<canvas aria-hidden="true" class="land" width="800" height="498"></canvas>';
+const icon=[...q(".apps").content.querySelectorAll("svg")].map(s=>s.outerHTML);
+const profile='<span class="avatar">T</span><span>Tony</span>', art='<span class="art"></span>';
+const screens={alerts:["bell","Alerts"],calendar:["calendar","Calendar"],internet:["wifi","Internet"],ai:["ai","AI Monitor"],weather:["sun","Weather"],audio:["sound","Audio"],pills:["tune","Pills"],bridge:["panes","KinBridge"],studio:["tune","KinStudio"],fences:["grid","Fences"],drawer:["folder","App drawer"],overview:["home","Home Overview"],center:["pulse","Center"],devices:["devices","Devices"]};
+const finishes={"Black Pearl":"#141519",Champagne:"#bd8b55",Graphite:"#53575b",Porcelain:"#f6f2ed",Glacier:"#76b4d3",Midnight:"#46497b"};
+const names=["Figma","VS Code","Photoshop","Spotify","Files","Terminal","Notes","Mail","KinBridge","KinStudio","Creative","KinPulse","KinDeck"];
+icon.push(mark,ic("tune"),`<span class="foldergrid">${[0,2,4,6].map(i=>icon[i]).join("")}</span>`,ic("pulse"),ic("grid"));
+const apps=[["KinBar","0.5.4","center","#458db1,#244773",mark],["KinDeck","0.1.10","fences","#55ad93,#226154",ic("grid")],["KinPulse","0.1.0","pulse","#c98563,#884f38",ic("pulse")]];
+let page="alerts",finish="Black Pearl",alpha=88,round=16,tab=0,labels=true,pinned=true,desk=0,zoom=-1,mute=false,cleared=false,playing=true,track=0,library=false,folder=false,focus=false,appPage=0;
+const rolled=[false,false],running=[true,true,true],tracks=["Ember","Clouds","Moss"];
+const btn=(act,title,inside=ic(act),cls="icon",other="")=>`<button type="button" data-act="${act}" aria-label="${title}" class="${cls}" ${other}>${inside}</button>`;
+const go=(id,inside,cls="",title=screens[id]?.[1]||id)=>`<button type="button" class="${cls}" data-go="${id}" aria-label="${title}" aria-pressed="${id===page}">${inside}</button>`;
+const close=()=>go("desktop",ic("close"),"icon","Show desktop");
+const hint=(txt,inside,cls="")=>btn("hint",txt,inside,cls);
+const line=(main,sub)=>`<span class="flex">${main}${sub?`<small>${sub}</small>`:""}</span>`;
+const slider=(key,title,val,min,max,unit)=>`<label class="slider"><span class="line"><span class="flex">${title}</span><output>${val}${unit}</output></span><input type="range" aria-label="${title}" data-key="${key}" min="${min}" max="${max}" value="${val}"></label>`;
+const search=label=>`<label class="search line">${ic("search")}<input type="search" placeholder="${label}" aria-label="${label}"></label>`;
+const nav={bridge:["home","Overview"],apps:["grid","Applications"],studio:["tune","KinStudio"],updates:["update","Updates"],prefs:["gear","Settings"]};
+function shell(){
+ const studio=page==="studio";
+ return `<div class="suite glass enter"><div class="side"><div class="brand line"><span class="gold">${mark}</span><span>KinBridge</span></div>${Object.entries(nav).map(([k,[i,title]])=>(k==="prefs"?'<div class="flex"></div><div class="rule"></div>':"")+go(k,ic(i)+`<span>${title}</span>`,"",title)).join("")}<div class="profile line" style="margin:12px 6px">${profile}</div></div><div class="main">
+ <div class="line heading"><h2 class="flex">${nav[page][1]}</h2>${page==="bridge"?go("updates",ic("check")+" Up to date","muted"):studio?btn("apply","Apply appearance","Apply","primary"):""}${close()}</div>
+ ${studio?studioView():page==="prefs"?preferences():manager()}</div></div>`
+}
+function manager(){
+ const home=page==="bridge",update=page==="updates";
+ return (home?`<div class="feature">${land}<div class="eyebrow">Current finish</div><div class="display">${finish}</div>${go("studio","Edit in KinStudio "+ic("link"))}</div><div class="line" style="margin:15px 0 3px"><h3 class="flex">Applications</h3>${go("apps","Manage "+ic("right"),"muted","Manage applications")}</div>`:`<div class="muted" style="margin-bottom:20px">${update?"Up to date · Checked just now":"Manage the apps on this PC"}</div>`)+apps.map(([name,num,dest,gradient,symbol],i)=>{
+ const content=`<span class="tilelogo" style="background:linear-gradient(140deg,${gradient})">${symbol}</span>${line(name,"v"+num)}<span class="line state" ${running[i]||update?"":'style="color:var(--dim)"'}>${update?"Current":running[i]?"Running":"Stopped"}</span>`;
+ return home?go(dest,content+ic("right"),"row","Preview "+name):`<div class="row">${content}${update?"":btn("run"+i,"Toggle "+name,running[i]?"Stop":"Start","subtle")}</div>`
+ }).join("")+(update?hint("All three sample versions are current",ic("update")+" Check for updates","subtle"):"")
+}
+function preferences(){
+ return go("pills",ic("grid")+line("Pills","Choose which tools appear on KinBar")+ic("right"),"row")+go("studio",ic("tune")+line("Appearance",finish)+ic("right"),"row")+go("alerts",ic("bell")+line("Notifications",connected?"Kin and Windows":"Kin only")+ic("right"),"row")+go("apps",ic("grid")+line("Applications","Manage running apps")+ic("right"),"row")
+}
+function studioView(){
+ return `<div class="studiogrid"><div class="live">${land}<div class="minideck glass">Design<div class="line">${icon[0]+icon[2]+icon[4]}</div></div><div class="minibar glass line">${mark}<span class="extra">${ic("grid")}</span>${ic("bell")} 17:42</div></div>
+ <div><h3>Finish</h3><div class="finishes">${Object.entries(finishes).map(([n,c])=>btn("finish",n,`<span class="sample" style="background:linear-gradient(140deg,#ffffff60,transparent 45% 65%,#ffffff52),${c}"></span>${n}`,"",`aria-pressed="${n===finish}"`)).join("")}</div>
+ ${slider("alpha","Surface opacity",alpha,75,100,"%")}${slider("round","Corner radius",round,4,24," px")}</div></div><div class="smallfoot line"><span>Live preview · ${finish}</span>${btn("reset","Restore defaults",ic("update")+" Reset","")}</div>`
+}
+
+const appButton=(i,show=true)=>btn("app"+i,names[i],icon[i]+(show?`<span>${names[i]}</span>`:""),"app",`data-match="${names[i].toLowerCase()}"`);
+const grid=(list,show=true)=>`<div class="grid ${show?"":"iconsonly"}">${list.map(i=>appButton(i,show)).join("")}</div>`;
+function fence(i,title,content){
+ return `<section class="fence glass ${i?"portal":""} ${rolled[i]?"rolled":""}"><div class="line fhead">${btn("roll"+i,title,ic(i?"download":"grid")+title,"lead",`aria-expanded="${!rolled[i]}"`)}<span class="flex"></span>${i?"":btn("labels","Show app labels",ic("type"),"icon",`aria-pressed="${labels}"`)}${btn("roll"+i,"Toggle "+title,ic(rolled[i]?"down":"up"),"icon",`aria-expanded="${!rolled[i]}"`)}</div><div class="fbody" ${rolled[i]?"inert":""}><div>${content}</div></div></section>`
+}
+function fences(){
+ const tabBar=`<div class="tabs">${["Design","Work","Tools"].map((t,i)=>btn("tab"+i,t,t,"",`aria-pressed="${tab===i}"`)).join("")}</div>`;
+ const files=[["Highlands.jpg","2.8 MB",`<span class="asset">${land}</span>`],["Studio brief.pdf","428 KB",ic("clips")],["Textures.zip","14 MB",ic("archive")]];
+ return `<div class="fences enter">${fence(0,"Workspace",tabBar+grid([[0,2,1,4,3,6],[7,1,6,5],[8,9,11]][tab],labels))}${fence(1,"Downloads",files.map(([name,size,img])=>hint(name,img+line(name)+`<span class="muted">${size}</span>`,"row")).join("")+'<div style="height:9px"></div>')}</div>${library?`<div class="library glass"><div class="line fhead">${btn("library","Dock Library",ic("right")+" Library","lead")}<span class="flex"></span><span class="muted">3 apps</span></div>${grid([4,6,7])}</div>`:btn("library","Open docked Library",ic("folder")+" Library","dockside glass")}`
+}
+function drawer(){
+ const recent=[[2,"Highlands.psd","8 min"],[0,"Atlas identity.fig","32 min"]];
+ return `<div class="drawer glass enter">${search("Search apps and files")}<div class="line" style="margin:13px 0 8px"><h3 class="flex">${folder?"Creative":pinned?"Pinned":"All apps"}</h3>${btn("mode","Change app list",folder||!pinned?ic("back")+" Pinned":"All apps "+ic("right"),"muted")}</div>
+ <div class="sourcegrid">${grid(folder?[0,2,4,6]:pinned?[4,1,0,2,3,7,6,10,8,9]:names.map((_,i)=>i).filter(i=>i!==10).sort((a,b)=>names[a].localeCompare(names[b])))}</div>
+ <div class="results" hidden></div><div class="recent" ${folder||!pinned?"hidden":""}><h3 style="margin:16px 0 6px">Recent files</h3>${recent.map(([i,t,d])=>hint(t,icon[i]+line(t)+`<span class="muted">${d} ago</span>`,"row",)).join("")}</div>
+ <div class="line bottom">${profile}<span class="flex"></span>${go("prefs",ic("gear"),"icon","Settings")}${btn("power","Power options")}</div><div class="power line" hidden>${["Sleep","Restart","Shut down"].map(k=>hint(k,k,"muted")).join("")}</div></div>`
+}
+function dismiss(el,slide,done){
+ if(!el?.animate||window.matchMedia("(prefers-reduced-motion: reduce)").matches)return done();
+ el.inert=true;
+ const anim=el.animate([{opacity:1,transform:"none"},{opacity:0,transform:slide?"translateX(65%)":"translateY(8px)"}],{duration:125,easing:"ease-in",fill:"forwards"});
+ anim.onfinish=()=>{if(el.isConnected)done()}
+}
+const winData=[[0,"Atlas identity","design"],[1,"KinBar","code"],[2,"Highlands.psd","photos"],[3,"Ember","records"]];
+function thumb(i){
+ const [id,title,kind]=winData[i],bars=n=>Array.from({length:n},(_,j)=>`<b style="width:${26+(j*37)%70}%;background:${["#647486","#8fb2e2","#ca976d","#6cbba6","#984868"][j%5]}"></b>`).join("");
+ return `<button type="button" class="win ${zoom===i?"zoom":""}" data-act="win${i}" data-match="${(names[id]+" "+title).toLowerCase()}"><span class="line caption">${icon[id]}<span>${title} · ${names[id]}</span></span><span class="frame ${i===1?"":kind}">${[
+ `<span class="poster">Atlas</span><span class="poster">${land}</span><span class="poster">Aa</span>`,
+ `<span class="titlebar"><i></i><i></i><i></i></span><span class="code"><span style="opacity:.5">${bars(11)}</span><span>${bars(24)}</span><span style="opacity:.5">${bars(18)}</span></span>`,
+ land,art+'<span style="width:39%"><span style="font:italic 19px Georgia">Ember</span><span style="display:block;height:2px;background:linear-gradient(90deg,#efbb84 40%,#fff4 41%);margin-top:9px"></span></span>'
+ ][i]}</span></button>`
+}
+function overview(){
+ return `<div class="overview enter"><div class="heading line"><h2 class="flex">Home Overview</h2>${search("Find an open window")}${close()}</div><div class="desklist">${["Studio","Personal","Focus"].map((n,i)=>btn("desk"+i,n,n,"",`aria-pressed="${i===desk}"`)).join("")}<span class="flex"></span><span class="muted">KinDesk</span></div>${zoom!==-1?thumb(zoom):`<div class="windows">${[[0,1,2,3],[2,3],[1]][desk].map(thumb).join("")}</div>`}<div class="empty" hidden>No matching windows</div></div>`
+}
+
+const toolsList={internet:"Internet",ai:"AI Monitor",weather:"Weather",devices:"Devices",audio:"Audio"};
+let shown={internet:true,ai:true,weather:true,devices:false,audio:true};
+let source=0,connected=true,privateMode=false,unitF=false,forecast=0,netView=0,aiView=0,headset=true;
+const today=new Date(2026,11,30,12),dateText=(dt,opts)=>dt.toLocaleDateString("en-GB",opts);
+let chosen=new Date(today);
+const keyDate=d=>[d.getFullYear(),d.getMonth()+1,d.getDate()].join("-");
+const events={"2026-12-30":"18:30 · Design review","2026-12-31":"10:00 · Studio handover","2027-1-4":"09:00 · Weekly planning"};
+const badge=k=>`<span class="badge">${ic(k)}</span>`;
+const pressed=value=>`aria-pressed="${value}"`;
+const toggle=(key,label,status)=>btn(key,key.startsWith("pin-")?"Pin "+toolsList[key.slice(4)]:label,label,"switch",pressed(status));
+const tabs=(a,items,ix,extra="")=>`<div class="tabs">${items.map((v,i)=>btn(a+i,v,v,"",pressed(i===ix))).join("")}${extra}</div>`;
+const tool=(title,body,extra="")=>`<div class="panel tool glass enter"><div class="line heading"><h2 class="flex">${title}</h2>${extra}${close()}</div>${body}</div>`;
+function alerts(){
+ const messages=[
+ [true,icon[7],"Mail","Atlas Studio · Final artwork approved","17:40"],
+ [false,badge("clock"),"Focus","25-minute session complete","17:36"],
+ [true,icon[4],"OneDrive","3 files synced to Studio","17:32"],
+ [false,badge("grid"),"KinDeck","Workspace layout restored","17:24"]
+ ];
+ const list=messages.filter(([win])=>win?connected&&source!==1:!cleared&&source!==2);
+ const blank=!connected&&source===2?`<div class="blank">${badge("bell")}<span>Windows access is off</span><span class="muted">With permission, KinBar can show current Windows notifications here.</span>${btn("access","Preview Windows access","Simulate access","subtle")}</div>`:`<div class="blank">${ic("check")}No recent notifications</div>`;
+ return tool("Notifications",tabs("src",["All","Kin","Windows"],source,'<span class="flex"></span>'+btn("mute",mute?"Unmute Kin previews":"Mute Kin previews",ic(mute?"moon":"bell"),"icon "+(mute?"gold":""),pressed(mute)))+
+ `<div class="stream">${list.length?list.map(([win,symbol,name,msg,t])=>`<div class="mess">${symbol}<div class="flex"><div class="line"><strong>${name}</strong><span class="muted">${win?"Windows":"Kin"}</span><span class="flex"></span><span class="muted">${t}</span></div><div class="muted">${privateMode?"Preview hidden":msg}</div></div></div>`).join(""):blank}</div>
+ <div class="foot">${toggle("private","Hide details",privateMode)}<span class="flex"></span>${btn(cleared?"undo":"clear",cleared?"Restore Kin examples":"Clear Kin alerts",cleared?"Restore Kin":"Clear Kin","muted")}</div>
+ <div class="foot">${toggle("access","Windows access",connected)}<span class="flex"></span>${btn("windows","Open Windows Notification Center","Windows alerts "+ic("out"),"muted")}</div>`, `<span class="muted">${mute?"Kin muted":"Sample"}</span>`)
+}
+function calendar(){
+ const y=chosen.getFullYear(),m=chosen.getMonth(),start=(new Date(y,m,1).getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+ const head=dateText(chosen,{month:"long",year:"numeric"});
+ const dayName=d=>dateText(d,{weekday:"long",day:"numeric",month:"long"});
+ const grid=Array.from({length:42},(_,i)=>{
+  const day=i-start+1,d=new Date(y,m,day,12),has=events[keyDate(d)];
+  if(day<1||day>days)return "<span></span>";
+  return btn("day"+day,dayName(d)+(has?" · "+has:""),String(day),has?"has":"",pressed(day===chosen.getDate())+(keyDate(d)===keyDate(today)?' aria-current="date"':""))
+ }).join("");
+ return tool("17:42",`<div class="muted">Wednesday, 30 December · SAST</div>
+ <div class="line monthname"><h3 class="flex">${head}</h3>${btn("today","Today","Today","muted")}${btn("prevMonth","Previous month",ic("back"))}${btn("nextMonth","Next month",ic("link"))}</div>
+ <div class="month">${["Mo","Tu","We","Th","Fr","Sa","Su"].map(d=>`<span class="muted">${d}</span>`).join("")}${grid}</div>
+ <div class="line bottom">${badge("calendar")}${line(dayName(chosen),events[keyDate(chosen)]||"No reminders")}</div>`,go("alerts",ic("bell"),"icon"))
+}
+function chart(values,color){
+ const max=Math.max(...values)*1.1;
+ const points=values.map((n,i)=>`${i*320/(values.length-1)},${57-55*n/max}`).join(" L");
+ return `<svg class="hist" viewBox="0 0 320 60" preserveAspectRatio="none" aria-hidden="true"><path fill="${color}" fill-opacity=".1" d="M0 60 L${points} L320 60Z"/><path stroke="${color}" d="M${points}"/></svg>`
+}
+function internet(){
+ const stats=netView?[[2,4,1,4,6,3,5,3,9,8,5,7,10,4,5,9,5,6,3,2,6,8,7,3,4,5,4,6,4,3],[1,2,3,3,2,4,4,5,7,8,5,3,2,1,2,2,3,3,5,6,8,3,2,3,3,3,2,2,1,1]]:[[2,3,3,2,2,6,7,5,4,6,4,3,9,11,9,9,6,8,9,12,9,11,7,6,4,13,14,11,13,12],[1,1,3,6,7,6,3,2,2,1,2,4,6,5,6,7,4,6,8,3,2,6,4,3,4,5,7,6,4,3]];
+ return tool("Internet",`<div class="line" style="margin:15px 0">${badge("wifi")}${line("Studio Wi-Fi","Connected · Signal 4/5")}</div>`+tabs("net",["Last 30 sec","Session"],netView)+stats.map((v,i)=>`<div class="line"><span class="flex muted">${i?"Upload":"Download"}</span><span class="metric">${(netView?["1.26 GB","308 MB"]:["12.4 MB/s","3.1 MB/s"])[i]}</span></div>${chart(v,i?"var(--positive)":"var(--accent)")}`).join("")+`<div class="foot">${hint("Wi-Fi networks","Wi-Fi networks "+ic("out"))}<span class="flex"></span>${hint("Network settings","Settings "+ic("out"))}</div>`)
+}
+function ai(){
+ const providers=[["Codex",72,38,"19:15","Mon"],["Claude Code",36,62,"20:00","Fri"],["Copilot",null,null]];
+ return tool("AI Monitor",tabs("usage",["Current","Weekly"],aiView)+`<div class="muted" style="margin:15px 0 6px">Remaining usage</div>`+providers.map(p=>{
+  const v=p[1+aiView];
+  return `<div class="row"><svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" stroke="var(--hair)" stroke-width="3"/>${v==null?"":`<circle cx="20" cy="20" r="16" stroke="${v<40?"var(--accent)":"var(--positive)"}" stroke-width="3" pathLength="100" stroke-dasharray="${v} 100" transform="rotate(-90 20 20)"/>`}</svg>${line(p[0],v==null?"Limit unavailable":"Resets "+p[3+aiView])}<span class="metric">${v==null?"—":v+"%"}</span></div>`
+ }).join("")+`<div class="foot">${hint("AI dashboard","Open dashboard "+ic("out"))}<span class="flex"></span>${go("alerts",ic("bell")+" Alerts")}</div>`)
+}
+const temp=n=>(unitF?Math.round(n*1.8+32):n)+"°";
+function weather(){
+ const series=forecast?[["Thu","sun",26,16],["Fri","rain",22,15],["Sat","cloud",24,13],["Sun","sun",26,16],["Mon","sun",27,17]]:[["18:00","sun",23,10],["19:00","cloud",21,20],["20:00","rain",19,70],["21:00","rain",18,60],["22:00","moon",17,15]];
+ const shift=[0,-5,4][cityIndex],local=n=>temp(n+shift);
+ return tool(cities[cityIndex],`<div class="hero">${ic("sun")}<span class="display">${local(24)}</span>${line("Sunny","High "+local(27)+" · Low "+local(15))}</div>
+ ${tabs("forecast",["Hourly","5 days"],forecast)}
+ <div class="forecast">${series.map(([time,symbol,high,low])=>`<span><small class="muted">${time}</small>${ic(symbol)}${local(high)}<small class="muted">${forecast?local(low):low+"%"}</small></span>`).join("")}</div>
+ <div class="foot"><span class="muted flex">${forecast?"Daily high and low":"Chance of rain"}</span>${btn("city","Next sample city","Next city "+ic("right"),"")}</div>`,btn("units","Switch temperature units",unitF?"°F":"°C","subtle"))
+}
+
+let cityIndex=0;
+const cities=["Johannesburg","Cape Town","Durban"];
+let levels=[62,48,80];
+const toolsBadge={internet:"wifi",ai:"ai",weather:"sun",devices:"devices",audio:"sound"};
+function pills(){
+ return tool("Pills",`<div class="muted" style="margin-bottom:9px">Open a panel or pin it to KinBar.</div>`+Object.entries(toolsList).map(([key,name])=>`<div class="row">${go(key,badge(toolsBadge[key])+name+" "+ic("right"),"") }<span class="flex"></span>${toggle("pin-"+key,shown[key]?"Pinned":"Pin",shown[key])}</div>`).join("")+`<div class="foot">${go("calendar",ic("calendar")+" Calendar")}<span class="flex"></span>${go("alerts",ic("bell")+" Notifications")}</div>`)
+}
+function devices(){
+ return tool("Devices",`<div class="muted">Connected · Bluetooth</div>`+[["Headphones",68],["Studio mouse",86],["Keyboard",24]].map(([title,v],i)=>`<div class="row">${badge(i?"devices":"sound")}<span class="flex">${title}<span class="meter" style="display:block"><span style="width:${v}%;${v<25?"background:var(--accent)":""}"></span></span></span>${v}%</div>`).join("")+`<div class="foot">${go("audio",ic("sound")+" Audio output")}<span class="flex"></span>${hint("Bluetooth settings","Bluetooth "+ic("out"))}</div>`)
+}
+function audio(){
+ return tool("Audio",`<div class="muted" style="margin:13px 0 7px">Output device</div><div class="pair">${btn("headset","Headphones","Headphones","",pressed(headset))}${btn("speakers","Speakers","Speakers","",pressed(!headset))}</div>${["Master volume","Spotify","Browser"].map((name,i)=>slider("volume"+i,name,levels[i],0,100,"%")).join("")}<div class="foot">${go("devices",ic("devices")+" Devices")}<span class="flex"></span>${hint("Sound settings","Settings "+ic("out"))}</div>`)
+}
+function utilities(){
+ const show=(id,content,cls)=>shown[id]?go(id,content,cls):"";
+ return `<div class="wing glass line">${go("pills",ic("more"),Object.values(shown).filter(x=>x).length<4?"":"more")}${show("ai",ic("ai"),"minor")}${show("internet",ic("wifi"),"medium")}${show("weather",ic("sun")+`<span class="degrees">${temp([24,19,28][cityIndex])}</span>`,"medium")}${show("devices",ic("devices"),"minor")}${show("audio",ic("sound"),"soundbtn")}${go("alerts",ic(mute?"moon":"bell"),!mute&&(connected||!cleared)?"bell-dot":"")}${go("calendar","17:42","","Clock and calendar")}</div>`
+}
+function center(){
+ return `<div class="player glass enter"><div class="line heading"><span class="eyebrow flex">${focus?"Focus session":"Now playing"}</span>${close()}</div><div class="line" style="gap:4%">${focus?ic("clock"):art}<div class="flex"><div class="display">${focus?"25:00":tracks[track]}</div><div class="muted">${focus?"Focus · In progress":"Sora Vale"}</div></div><div class="line" style="gap:1px">${focus?btn("focus","End Focus","End","subtle"):["prev",playing?"pause":"play","next"].map((k,i)=>btn(k,k,ic(k),"control "+(i===1?"primary":""))).join("")}</div></div>
+ ${focus?"":'<input type="range" style="margin:12px 0 2px" aria-label="Track position" value="38">'}
+ <div class="line bottom">${btn("focus","Toggle Focus",ic("clock")+(focus?"Music":"Focus"),"")}${btn("clips","Clips",ic("clips")+"Clips","")}${btn("notes","Notes",ic("pen")+"Notes","")}${go("alerts",ic("bell")+"Alerts")}</div></div>`
+}
+function dock(){
+ return `<div class="wing glass line">${go("drawer",mark)}${go("overview",ic("panes"))}<span class="sep"></span>${go("fences",icon[4],"wide")}${btn("app1","VS Code",icon[1],"opt")}${btn("app0","Figma",icon[0],"opt")}</div>
+ <div class="wing glass line">${go("center",`${focus?ic("clock"):art}<span class="tiny">${focus?"25:00":tracks[track]}</span>${playing&&!focus?'<span class="wave narrow"><i></i><i></i><i></i><i></i></span>':""}`,"now")}</div>
+ ${utilities()}`
+}
+function extras(){
+ if(page==="desktop")return "";
+ const pulse=page==="pulse",notes=page==="notes";
+ return `<div class="panel glass enter"><div class="heading line"><h2 class="flex">${pulse?"KinPulse":notes?"Notes":"Clips"}</h2>${pulse?close():go("center",ic("back"),"icon")}</div>${pulse?'<div class="line" style="justify-content:space-between"><span>CPU &nbsp; 14%</span><span>GPU &nbsp; 36%</span><span>RAM &nbsp; 52%</span></div>':notes?'<div class="row">Review the Atlas colour palette</div>':`<div class="row">${ic("clips")} Atlas Studio</div>`}</div>`
+}
+
+let timer;
+function notify(msg){
+ const snack=q(".snack");
+ snack.textContent=msg;snack.hidden=false;clearTimeout(timer);
+ timer=setTimeout(()=>snack.hidden=true,2700)
+}
+function decorate(){
+ stage.dataset.finish=finish;
+ stage.style.setProperty("--alpha",alpha+"%");
+ stage.style.setProperty("--round",round+"px")
+}
+function draw(){
+ decorate();stage.dataset.page=page;
+ view.innerHTML=Object.hasOwn(nav,page)?shell():({fences,drawer,overview,center,alerts,calendar,internet,ai,weather,audio,pills,devices}[page]||extras)();
+ qa(".screens canvas").forEach(c=>c.getContext("2d").drawImage(wall,0,0,c.width,c.height));
+ q(".dock").innerHTML=dock();
+ q(".guide").innerHTML=Object.entries(screens).map(([k,[i,t]])=>go(k,ic(i)+t)).join("");
+ qa("button,input[type=range]").forEach(el=>el.classList.add("cursor-interaction"))
+}
+const state=()=>({modelContent:{finish,alpha,round},privateContent:{page,tab,desk,labels,rolled:[...rolled],mute,cleared,library,playing,track,focus,pinned,shown:{...shown},source,connected,privateMode,unitF,forecast,aiView,netView,cityIndex,headset,levels:[...levels],chosen:chosen.getTime()}});
+const save=()=>window.openai?.setWidgetState?.(state())?.catch(()=>{});
+function restore(s){
+ const a=s?.modelContent,b=s?.privateContent;
+ if(!a||!b)return;
+ const old=JSON.stringify(state());
+ if(Object.hasOwn(finishes,a.finish))finish=a.finish;
+ if(Number.isInteger(a.alpha)&&a.alpha>=75&&a.alpha<=100)alpha=a.alpha;
+ if(Number.isInteger(a.round)&&a.round>=4&&a.round<=24)round=a.round;
+ if([...Object.keys(screens),...Object.keys(nav),"desktop","pulse","notes","clips"].includes(b.page))page=b.page;
+ if([0,1,2].includes(b.tab))tab=b.tab;
+ if([0,1,2].includes(b.desk))desk=b.desk;
+ if([0,1,2].includes(b.track))track=b.track;
+ if(Array.isArray(b.rolled))rolled.forEach((_,i)=>rolled[i]=b.rolled[i]===true);
+ mute=b.mute===true;cleared=b.cleared===true;library=b.library===true;focus=b.focus===true;
+ pinned=b.pinned!==false;labels=b.labels!==false;playing=b.playing!==false;
+ if(b.shown)for(const id of Object.keys(shown))if(typeof b.shown[id]==="boolean")shown[id]=b.shown[id];
+ if([0,1,2].includes(b.source))source=b.source;
+ if([0,1,2].includes(b.cityIndex))cityIndex=b.cityIndex;
+ if(Number.isFinite(b.chosen)&&Math.abs(b.chosen)<8640000000000000)chosen=new Date(b.chosen);
+ connected=b.connected!==false;privateMode=b.privateMode===true;unitF=b.unitF===true;
+ forecast=Number(b.forecast===1);aiView=Number(b.aiView===1);netView=Number(b.netView===1);headset=b.headset!==false;
+ if(Array.isArray(b.levels)&&b.levels.length===3&&b.levels.every(v=>Number.isInteger(v)&&v>=0&&v<=100))levels=[...b.levels];
+ if(JSON.stringify(state())!==old)draw()
+}
+function jump(id){
+ page=id;zoom=-1;folder=false;
+ draw();save()
+}
+root.addEventListener("click",ev=>{
+ const b=ev.target.closest("button");
+ if(!b)return;
+ q(".snack").hidden=true;
+ if(b.dataset.go){
+  if(b.dataset.go==="desktop"||(b.closest(".dock")&&page===b.dataset.go))return dismiss(view.firstElementChild,false,()=>jump("desktop"));
+  return jump(b.dataset.go)
+ }
+ const k=b.dataset.act,n=Number(k.slice(-1)),title=b.getAttribute("aria-label");
+ if(k==="hint")return notify("Preview only · "+title);
+ if(k==="windows")return notify("Proposed shortcut · Opens Windows Notification Center separately");
+ if(k==="apply"){jump("bridge");return notify(finish+" applied in this preview")}
+ if(k==="power"){q(".power").hidden=!q(".power").hidden;return}
+ if(k==="labels")labels=!labels;
+ if(k==="roll0"||k==="roll1"){
+  rolled[n]=!rolled[n];
+  const fenceEl=b.closest(".fence");
+  fenceEl.classList.toggle("rolled",rolled[n]);
+  fenceEl.querySelector(".fbody").inert=rolled[n];
+  fenceEl.querySelectorAll("button[data-act="+k+"]").forEach(el=>el.setAttribute("aria-expanded",String(!rolled[n])));
+  fenceEl.querySelector(".fhead button:last-child").innerHTML=ic(rolled[n]?"down":"up");
+  return save()
+ }
+ if(k==="library"){
+  const toggle=()=>{library=!library;draw();q(".fences").classList.remove("enter");save()};
+  return library?dismiss(q(".library"),true,toggle):toggle()
+ }
+ if(k==="mode"){pinned=folder||!pinned;folder=false}
+ if(k==="mute")mute=!mute;
+ if(k==="clear")cleared=true;
+
+ if(k==="undo")cleared=false;
+ if(k==="private")privateMode=!privateMode;
+ if(k==="access")connected=!connected;
+ if(k.startsWith("src"))source=n;
+ if(k==="today")chosen=new Date(today);
+ if(k==="prevMonth"||k==="nextMonth"){
+  const offset=k==="prevMonth"?-1:1;
+  const next=new Date(chosen.getFullYear(),chosen.getMonth()+offset,1,12);
+  next.setDate(Math.min(chosen.getDate(),new Date(next.getFullYear(),next.getMonth()+1,0).getDate()));
+  chosen=next
+ }
+ if(k.startsWith("day"))chosen.setDate(Number(k.slice(3)));
+ if(k.startsWith("forecast"))forecast=n;
+ if(k.startsWith("net"))netView=n;
+ if(k.startsWith("usage"))aiView=n;
+ if(k==="units")unitF=!unitF;
+ if(k==="city")cityIndex=(cityIndex+1)%cities.length;
+ if(k==="headset"||k==="speakers")headset=k==="headset";
+ if(k.startsWith("pin-"))shown[k.slice(4)]=!shown[k.slice(4)];
+
+ if(k==="focus")focus=!focus;
+ if(k==="notes"||k==="clips")return jump(k);
+ if(k==="pause"||k==="play")playing=!playing;
+ if(k==="next"||k==="prev")track=(track+(k==="next"?1:2))%3;
+ if(k==="reset"){finish="Black Pearl";alpha=88;round=16}
+ if(k.startsWith("run"))running[n]=!running[n];
+ if(k.startsWith("desk")){desk=n;zoom=-1}
+ if(k.startsWith("win"))zoom=zoom===n?-1:n;
+ if(k.startsWith("tab"))tab=n;
+ if(k==="finish")finish=title;
+ if(k.startsWith("app")){
+  const i=Number(k.slice(3)),dest={8:"bridge",9:"studio",11:"pulse",12:"fences"}[i];
+  if(dest)return jump(dest);
+  if(i===10)folder=true;
+  else if(i===3)return jump("center");
+  else return notify("Launch preview · "+names[i])
+ }
+ const key=b.dataset.act;
+ draw();save();
+ if(!key.startsWith("win")&&!key.startsWith("desk"))q(".enter")?.classList.remove("enter");
+ if(page in screens||key==="finish"||key.startsWith("tab")||key.startsWith("desk")||key.startsWith("win")||key==="labels"){
+  qa("button").find(el=>el.dataset.act===key&&(el.getAttribute("aria-label")===title||key.startsWith("pin-")||["mute","units"].includes(key)))?.focus({preventScroll:true})
+ }
+});
+root.addEventListener("input",e=>{
+ const el=e.target;
+ if(el.dataset.key?.startsWith("volume")){
+  levels[Number(el.dataset.key.slice(-1))]=el.valueAsNumber;
+  el.closest("label").querySelector("output").textContent=el.value+"%";return
+ }
+ if(el.dataset.key){
+  if(el.dataset.key==="round")round=el.valueAsNumber;
+  else alpha=el.valueAsNumber;
+  el.closest("label").querySelector("output").textContent=el.value+(el.dataset.key==="round"?" px":"%");
+  return decorate()
+ }
+ if(el.type!=="search")return;
+ const v=el.value.toLowerCase().trim();
+ if(page==="drawer"){
+  const area=q(".results");
+  q(".sourcegrid").hidden=!!v;q(".recent").hidden=!!v||!pinned||folder;area.hidden=!v;
+  q(".drawer h3").textContent=v?"Results":folder?"Creative":pinned?"Pinned":"All apps";
+  const rows=names.map((name,i)=>name.toLowerCase().includes(v)?appButton(i):"").join("");
+  const files=[...q(".recent").querySelectorAll("button")].filter(b=>b.innerText.toLowerCase().includes(v)).map(b=>b.outerHTML).join("");
+  area.innerHTML=rows||files?`<div class="grid">${rows}</div>${files}`:"No matches"
+ }else{
+  qa(".win").forEach(b=>b.hidden=!b.dataset.match.includes(v));q(".empty").hidden=!!q(".win:not([hidden])")
+ }
+});
+root.addEventListener("change",e=>{if(e.target.dataset.key)save()});
+root.addEventListener("keydown",e=>{
+ if(e.key==="Escape"){
+  if(zoom>=0){zoom=-1;draw()}
+  else if(page==="fences"&&library)q(".library button").click();
+  else dismiss(view.firstElementChild,false,()=>jump("desktop"))
+ }
+ if(e.key==="Enter"&&e.target.type==="search")q(page==="drawer"?(e.target.value.trim()?".results button":".sourcegrid button"):".win:not([hidden])")?.click()
+});
+draw();
+restore(window.openai?.widgetState);
+window.addEventListener("openai:set_globals",e=>restore(e.detail?.globals?.widgetState));
+if(globalThis.Tweak){
+ const opt={warmth:0};
+ const tweak=new Tweak({container:stage,onChange:()=>wall.style.filter=`saturate(${100+opt.warmth}%)`});
+ tweak.addSlider(opt,"warmth",{label:"Wallpaper saturation",min:-60,max:40,unit:"%"})
+}
+})();
+</script>
+</div>
+</body></html>

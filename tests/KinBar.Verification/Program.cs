@@ -6,10 +6,11 @@ using KinBar.Core.Interop;
 using KinBar.Core.Models;
 using KinBar.Core.Services;
 using KinBar.Core.Widgets;
+using KinDeckAccess = KinBar.App.Services.KinDeckAccess;
 
 namespace KinBar.Verification;
 
-internal static class Program
+internal static partial class Program
 {
     private static int _passed;
     private static int _failed;
@@ -17,6 +18,13 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Contains("--kinbar-review")) return VerifyKinBarReview(args.Contains("--render"));
+        if (args.Contains("--silk-bench")) return RunSilkBench();
+        if (args.Contains("--folio-themes"))
+        {
+            VerifyFolioThemes();
+            return _failed == 0 ? 0 : 1;
+        }
         if (args.Contains("--window-probe"))
         {
             var desktop = new Application();
@@ -27,6 +35,9 @@ internal static class Program
             return desktop.Run(new Window { Title = "KinBar test B", Width = 240, Height = 120 });
         }
         if (args.Contains("--window-actions")) return VerifyDesktopWindows();
+        if (args.FirstOrDefault() == "--app-index") return VerifyLiveIndex(args.Skip(1));
+        if (args.Contains("--drawer-refresh")) return VerifyOpenDrawerRefresh();
+        if (args.Contains("--tray-window-state")) return VerifyTrayWindowState();
         if (args.Contains("--quotas"))
         {
             foreach (var tool in AiDetection.Scan().Where(t => t.Name is "Antigravity" or "GitHub Copilot"))
@@ -67,30 +78,72 @@ internal static class Program
                 Console.WriteLine($"Unpinned: {Path.GetFileName(item.ExecutablePath)}");
             return 0;
         }
-        Console.WriteLine("=== KinBar v0.5.0 Fusion Automated Core Verification ===");
+        Console.WriteLine($"=== KinBar v{typeof(KinBar.App.App).Assembly.GetName().Version?.ToString(3)} Automated Core Verification ===");
 
-        VerifyDefaults();
-        VerifyPersistenceRoundTrip();
-        VerifyMonitorClamping();
-        VerifyIslandLayout();
-        VerifySetup();
-        VerifyTemporaryInstall();
-        VerifyHub();
-        VerifyThemesAndCornerMatch();
-        VerifyWidgetRegistryAndToggles();
-        VerifyWindowsTaskbarImporter();
-        VerifyPinGroups();
-        VerifyHardwareDetailsService();
-        VerifyResourceCard();
-        VerifyTrayOverflow();
-        VerifyCommandCenter();
-        VerifyPerformance();
-        VerifyCreativeUpgrades();
-        VerifyCorinOptInBridge();
-        VerifyKinBridgeAndKinDeck();
+        void RunSuite(string suiteName, Action suite)
+        {
+            try { suite(); }
+            catch (Exception ex)
+            {
+                _failed++;
+                Console.WriteLine($"  [FAIL] Suite {suiteName} threw: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        RunSuite(nameof(VerifyDefaults), VerifyDefaults);
+        RunSuite(nameof(VerifyPersistenceRoundTrip), VerifyPersistenceRoundTrip);
+        RunSuite(nameof(VerifyMonitorClamping), VerifyMonitorClamping);
+        RunSuite(nameof(VerifyIslandLayout), VerifyIslandLayout);
+        RunSuite(nameof(VerifySetup), VerifySetup);
+        RunSuite(nameof(VerifyTemporaryInstall), VerifyTemporaryInstall);
+        RunSuite(nameof(VerifyHub), VerifyHub);
+        RunSuite(nameof(VerifyThemesAndCornerMatch), VerifyThemesAndCornerMatch);
+        RunSuite(nameof(VerifyFolioThemes), VerifyFolioThemes);
+        RunSuite(nameof(VerifyWidgetRegistryAndToggles), VerifyWidgetRegistryAndToggles);
+        RunSuite(nameof(VerifyWindowsTaskbarImporter), VerifyWindowsTaskbarImporter);
+        RunSuite(nameof(VerifyPinGroups), VerifyPinGroups);
+        RunSuite(nameof(VerifyAppIndexRefresh), VerifyAppIndexRefresh);
+        RunSuite(nameof(VerifyHardwareDetailsService), VerifyHardwareDetailsService);
+        RunSuite(nameof(VerifyResourceCard), VerifyResourceCard);
+        RunSuite(nameof(VerifyTrayOverflow), VerifyTrayOverflow);
+        RunSuite(nameof(VerifyCommandCenter), VerifyCommandCenter);
+        RunSuite(nameof(VerifyPerformance), VerifyPerformance);
+        RunSuite(nameof(VerifyCreativeUpgrades), VerifyCreativeUpgrades);
+        RunSuite(nameof(VerifyCorinOptInBridge), VerifyCorinOptInBridge);
+        RunSuite(nameof(VerifyKinBridgeAndKinDeck), VerifyKinBridgeAndKinDeck);
+        RunSuite(nameof(VerifyKinDeckShortcuts), VerifyKinDeckShortcuts);
+        RunSuite(nameof(VerifyKinDeckShellAndMoves), VerifyKinDeckShellAndMoves);
+        RunSuite(nameof(VerifySecurityAndFeatureAdditions), VerifySecurityAndFeatureAdditions);
+        RunSuite(nameof(VerifySilkMotion), VerifySilkMotion);
+        RunSuite(nameof(VerifyMaterialsAndMedia), VerifyMaterialsAndMedia);
+        RunSuite(nameof(VerifyCombinedNotifications), VerifyCombinedNotifications);
+        RunSuite(nameof(VerifyClockAndCalendar), VerifyClockAndCalendar);
+        RunSuite(nameof(VerifyStatusPills), VerifyStatusPills);
 
         Console.WriteLine($"--- Result: {_passed} passed, {_failed} failed ---");
         return _failed == 0 ? 0 : 1;
+    }
+
+    private static int VerifyTrayWindowState()
+    {
+        // Exercise the process fallback on our own window only, without touching the user's apps.
+        var window = new Window { Title = "KinBar tray verification", Opacity = 0,
+            Width = 360, Height = 220, WindowState = WindowState.Maximized };
+        try
+        {
+            window.Show();
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            var item = new TrayItemEntry("Test", "", null, null, false, false, Environment.ProcessId, null);
+            Assert(NativeMethods.IsZoomed(hwnd), "Probe starts maximized");
+            Assert(WindowsTrayService.InvokeTrayItem(item), "Tray process fallback activates probe");
+            Assert(NativeMethods.IsZoomed(hwnd), "Tray activation keeps a maximized window maximized");
+            window.WindowState = WindowState.Minimized;
+            Assert(NativeMethods.IsIconic(hwnd), "Probe minimizes");
+            Assert(WindowsTrayService.InvokeTrayItem(item) && !NativeMethods.IsIconic(hwnd),
+                "Tray activation restores a minimized window");
+            return _failed == 0 ? 0 : 1;
+        }
+        finally { window.Close(); }
     }
 
     private static int VerifyDesktopWindows()
@@ -511,6 +564,130 @@ internal static class Program
             "Unpinned windows group by executable");
     }
 
+    private static int VerifyOpenDrawerRefresh()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/CoreKin.UI.Tokens;component/Themes/KinGlassStyles.xaml")
+        });
+        new ThemeManager().ApplyTheme(ThemePreset.FrostedObsidian, app.Resources);
+        var root = Directory.CreateTempSubdirectory("KinBar-Drawer-");
+        var icons = new IconCacheService();
+        var index = new StartMenuIndexService(icons, [root.FullName], () => []);
+        var drawer = new KinBar.App.Windows.AppDrawerWindow(new KinBarConfig(), index, icons, () => {}, _ => {}, () => {})
+            { ShowActivated = false, Opacity = 0, Topmost = false, IsHitTestVisible = false };
+        var search = (System.Windows.Controls.TextBox)drawer.FindName("SearchBox");
+        var results = (System.Windows.Controls.ItemsControl)drawer.FindName("SearchResultsList");
+        void WaitForCount(int count, int seconds)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            timer.Tick += (_, _) =>
+            {
+                if (results.Items.Count == count || watch.Elapsed.TotalSeconds >= seconds) frame.Continue = false;
+            };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+            timer.Stop();
+        }
+        try
+        {
+            index.GetAllApps();
+            var link = Path.Combine(root.FullName, "KinProbe.lnk");
+            File.WriteAllText(link, "");
+            drawer.Show();
+            search.Text = "KinProbe";
+            WaitForCount(1, 3);
+            Assert(results.Items.Count == 1, "Opening the drawer discovers an install after warm-up");
+            File.WriteAllText(Path.Combine(root.FullName, "KinProbe Two.lnk"), "");
+            WaitForCount(2, 13);
+            Assert(results.Items.Count == 2 && search.Text == "KinProbe", "An open drawer updates the current search after install");
+            drawer.Hide();
+            File.Delete(link);
+            drawer.Show();
+            WaitForCount(1, 3);
+            Console.WriteLine($"Reopen: indexed {index.GetAllIndexed().Count}, displayed {results.Items.Count}, visible={drawer.IsVisible}");
+            Assert(results.Items.Count == 1, "Reopening the drawer discovers an uninstall");
+        }
+        finally
+        {
+            drawer.ForceClose();
+            root.Delete(recursive: true);
+        }
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static int VerifyLiveIndex(IEnumerable<string> expected)
+    {
+        var icons = new IconCacheService();
+        var index = new StartMenuIndexService(icons);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var apps = index.WarmUpAsync().GetAwaiter().GetResult();
+        Console.WriteLine($"{apps.Count} apps, {apps.Count(a => a.ShortcutPath.StartsWith("shell:"))} packaged, {watch.ElapsedMilliseconds} ms");
+        watch.Restart();
+        var refreshed = index.WarmUpAsync(forceRefresh: true).GetAwaiter().GetResult();
+        Console.WriteLine($"Refresh {watch.ElapsedMilliseconds} ms, unchanged={ReferenceEquals(apps, refreshed)}");
+        var packageIds = expected.Where(value => value.Contains('!')).ToArray();
+        if (packageIds.Length > 0)
+        {
+            var missing = packageIds.Where(id => !refreshed.Any(app =>
+                app.ExecutablePath.EndsWith("\\" + id, StringComparison.OrdinalIgnoreCase))).ToArray();
+            Assert(missing.Length == 0, $"Checked {packageIds.Length} Start package IDs, {missing.Length} missing");
+        }
+        foreach (var name in expected.Where(value => !value.Contains('!')))
+        {
+            var app = index.Search(name).FirstOrDefault(a => a.DisplayName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            Assert(app?.Icon != null && app.ShortcutPath.Length > 0, $"{name} searchable with launch target and icon");
+        }
+        Assert(index.Search("Skydive").All(a => !a.ShortcutPath.EndsWith("!Skydive")),
+            "Hidden Skydive activation entry is absent from Start results");
+        using var tracker = new WindowTrackerService(Dispatcher.CurrentDispatcher, icons);
+        tracker.RefreshNow();
+        Assert(!tracker.CurrentItems.SelectMany(g => g.Windows).Any(w =>
+            NativeMethods.GetWindowClassName(w.Hwnd).StartsWith("OpenAI.Skydive.Taskbar.")),
+            "No Skydive taskbar proxy in the live window list");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void VerifyAppIndexRefresh()
+    {
+        Assert(WindowTrackerService.IsExcludedWindowClass("OpenAI.Skydive.Taskbar.1234") &&
+            !WindowTrackerService.IsExcludedWindowClass("Chrome_WidgetWin_1") &&
+            !WindowTrackerService.IsExcludedWindowClass("OpenAI.Skydive.Main"),
+            "Only the Skydive taskbar proxy is excluded, not real app windows");
+        var root = Directory.CreateTempSubdirectory("KinBar-Start-");
+        try
+        {
+            var packages = new List<(string, string)> { ("ChatGPT", "Example_123!Chat") };
+            var index = new StartMenuIndexService(new IconCacheService(), [root.FullName], () => packages);
+            var first = index.WarmUpAsync().GetAwaiter().GetResult();
+            Assert(index.Search("chat").Single().ShortcutPath == @"shell:AppsFolder\Example_123!Chat",
+                "Packaged apps without shortcuts can be found and launched by app ID");
+            string link = Path.Combine(root.FullName, "New app.lnk");
+            File.WriteAllText(link, "");
+            packages.Add(("Claude", "Example_123!Claude"));
+            packages.Add(("New app", "Example_123!Other"));
+            packages.Add(("New app", "Example_123!Other"));
+            var updated = index.WarmUpAsync(forceRefresh: true).GetAwaiter().GetResult();
+            Assert(first.Count == 1 && updated.Count == 4 && index.Search("claude").Single().ExecutablePath ==
+                @"shell:AppsFolder\Example_123!Claude" && index.Search("New app").Any(app => app.ShortcutPath == link),
+                "Refresh discovers a new package and shortcut during the same session");
+            Assert(index.Search("New app").Select(app => app.ShortcutPath).ToHashSet()
+                .SetEquals([link, @"shell:AppsFolder\Example_123!Other"]),
+                "Same-name apps survive refresh and duplicate launch targets collapse");
+            Assert(ReferenceEquals(updated, index.GetAllApps(forceRefresh: true)),
+                "An unchanged refresh leaves the drawer selection and list intact");
+            File.Delete(link);
+            packages.Clear();
+            Assert(index.GetAllApps(forceRefresh: true).Count == 0 && index.Search("ChatGPT").Count == 0,
+                "Removed packages and shortcuts disappear without restarting");
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     private static void VerifyCommandCenter()
     {
         const string sample = """
@@ -552,7 +729,7 @@ internal static class Program
             Directory.Delete(home, true);
         }
 
-        var app = Application.Current ?? new Application();
+        var app = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("pack://application:,,,/CoreKin.UI.Tokens;component/Themes/KinGlassStyles.xaml")
@@ -762,8 +939,14 @@ internal static class Program
         state.Notify("Battery", "Low battery");
         Assert(state.Unread == 2, "Alert badge counts new alerts");
         var tabs = (System.Windows.Controls.Panel)card.FindName("Tabs");
-        Assert(tabs.Children.Count == 2 && ((FrameworkElement)card.FindName("MediaPanel")).Visibility == Visibility.Collapsed,
-            "Hub has Hub and Clips tabs and keeps standalone Media collapsed");
+        Assert(tabs.Children.Count == 5 && ((FrameworkElement)card.FindName("MediaPanel")).Visibility == Visibility.Collapsed,
+            "Dynamic Center opens at rest with five views and no duplicate player");
+        var playing = new MediaState { HasSession = true, IsPlaying = true };
+        Assert(KinBar.App.HoverCards.CenterDeckCard.OpeningActivity(state, playing) == "Media" &&
+            KinBar.App.HoverCards.CenterDeckCard.OpeningActivity(state, playing with { IsPlaying = false }) == "Overview",
+            "Playing media leads on opening, paused media leaves the center at rest");
+        Assert(state.Unread == 2 && ((System.Windows.Controls.ItemsControl)card.FindName("ClipboardList")).Items.Count == 0,
+            "Idle center never opens alerts or previews clipboard contents");
         new ThemeManager { CardTabs = true, GlassOpacity = 22 }.ApplyTheme(ThemePreset.ClearGlass, card.Resources);
         var commandStack = (GlassStack)card.FindName("CommandCards");
         Assert(commandStack.Visibility == Visibility.Visible && commandStack.Selected == 0, "Hub opens at front of Command stack");
@@ -774,13 +957,13 @@ internal static class Program
             card.UpdateLayout();
         }
         LayoutCommand();
-        ((System.Windows.Controls.Button)tabs.Children[1]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-        Assert(commandStack.Selected == 1 && ((FrameworkElement)card.FindName("ClipboardPanel")).Visibility == Visibility.Visible,
-            "Clips comes to front in Center Command");
+        ((System.Windows.Controls.Button)tabs.Children[3]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Assert(commandStack.Selected == 3 && ((FrameworkElement)card.FindName("ClipboardPanel")).Visibility == Visibility.Visible,
+            "Clips comes to front in Dynamic Center");
         LayoutCommand();
         Assert(System.Windows.Media.VisualTreeHelper.GetDrawing(commandStack)?.Bounds.Height > 40,
             "Center Command draws a full sheet behind the selected tab");
-        foreach (int index in new[] { 0, 1, 0, 1 })
+        foreach (int index in new[] { 0, 1, 2, 3, 0 })
         {
             ((System.Windows.Controls.Button)tabs.Children[index]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             LayoutCommand();
@@ -792,8 +975,8 @@ internal static class Program
         Assert(commandStack.Visibility == Visibility.Collapsed, "Center Command respects pill preference");
         var alertsCard = new KinBar.App.HoverCards.CenterDeckCard(media, clips, state, () => {}, () => {}, () => {}, initialTab: "Alerts");
         Assert(((FrameworkElement)alertsCard.FindName("AlertsPanel")).Visibility == Visibility.Visible &&
-            ((FrameworkElement)alertsCard.FindName("TabBar")).Visibility == Visibility.Collapsed,
-            "Bell opens standalone Alerts panel without duplicate tab bar");
+            ((FrameworkElement)alertsCard.FindName("TabBar")).Visibility == Visibility.Visible,
+            "Bell opens Alerts with the persistent shortcuts");
         state.Config.QuietAlerts = true;
         state.Refresh();
         var dndBannerCard = new KinBar.App.HoverCards.CenterDeckCard(media, clips, state, () => {}, () => {}, () => {}, initialTab: "Alerts");
@@ -802,24 +985,30 @@ internal static class Program
         state.Config.QuietAlerts = false;
         var player = new KinBar.App.HoverCards.CenterDeckCard(media, clips, state, () => {}, () => {}, () => {}, initialTab: "Media");
         Assert(((FrameworkElement)player.FindName("MediaPanel")).Visibility == Visibility.Visible &&
-            ((FrameworkElement)player.FindName("TabBar")).Visibility == Visibility.Collapsed, "Standalone Media player");
+            ((FrameworkElement)player.FindName("TabBar")).Visibility == Visibility.Visible, "Player keeps shortcuts");
         Assert(player.FindName("MediaVolumeSlider") != null
             && player.FindName("MediaOutputCombo") != null
             && player.FindName("MediaAlbumMeta") != null
             && player.FindName("ShuffleBtn") != null
             && player.FindName("RepeatBtn") != null
-            && player.FindName("SwitchToHubBtn") != null,
-            "Media player exposes volume, output device, album metadata, shuffle/repeat, and hub switch");
+            && player.FindName("ControlsButton") != null,
+            "Media player exposes volume, output device, album metadata, shuffle/repeat, and system controls");
         foreach (System.Windows.Controls.Button tab in tabs.Children)
         {
+            Assert(tab.Focusable && tab.IsTabStop && !string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(tab)),
+                $"Dynamic Center has a keyboard-accessible {tab.Tag} shortcut");
             tab.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             card.Measure(new Size(424, double.PositiveInfinity));
             card.Arrange(new Rect(card.DesiredSize));
             card.UpdateLayout();
             var panel = (FrameworkElement)card.FindName(tab.Tag.ToString() == "Overview" ? "QuickActions" : $"{tab.Tag}Panel");
-            Assert(panel.ActualHeight > 0 && panel.Visibility == Visibility.Visible, $"Command Center renders {tab.Tag}");
+            Assert(panel.ActualHeight > 0 && panel.Visibility == Visibility.Visible, $"Dynamic Center renders {tab.Tag}");
         }
         state.ToggleFocus();
+        Assert(KinBar.App.HoverCards.CenterDeckCard.OpeningActivity(state, playing) == "Focus",
+            "An active focus session outranks media on the next opening");
+        Assert(((FrameworkElement)card.FindName("AlertsPanel")).Visibility == Visibility.Visible,
+            "Starting focus does not replace the open Alerts view");
         Assert(state.Unread == 0 && state.Alerts.Count == 2, "Viewing alerts marks them read without clearing history");
         state.Dismiss(state.Alerts[0]);
         Assert(state.Alerts.Count == 1, "Dismiss one notification");
@@ -832,7 +1021,7 @@ internal static class Program
 
     private static void EnsureAppResources()
     {
-        var app = Application.Current ?? new Application();
+        var app = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         if (app.Resources.Contains("KinPillButtonStyle")) return;
         app.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
@@ -977,6 +1166,37 @@ internal static class Program
 
         var discovery = WindowsTrayService.DiscoverTrayIcons(iconCache, host);
         Assert(discovery.Items != null, $"Tray discovery completed cleanly ({discovery.Items?.Count ?? 0} items)");
+
+        Assert(WindowsTrayService.IsProcessRunning(Environment.ProcessId),
+            "IsProcessRunning returns true for current process");
+        Assert(!WindowsTrayService.IsProcessRunning(int.MaxValue),
+            "IsProcessRunning returns false for invalid PID");
+
+        Assert(string.Equals(
+                WindowsTrayService.ExtractImagePathExecutable("\"C:\\Program Files (x86)\\AnyDesk\\AnyDesk.exe\" --service"),
+                @"C:\Program Files (x86)\AnyDesk\AnyDesk.exe",
+                StringComparison.OrdinalIgnoreCase),
+            "ExtractImagePathExecutable parses quoted service ImagePath with args");
+        Assert(string.Equals(
+                WindowsTrayService.ExtractImagePathExecutable(@"C:\Program Files\Demo\App.exe --run"),
+                @"C:\Program Files\Demo\App.exe",
+                StringComparison.OrdinalIgnoreCase),
+            "ExtractImagePathExecutable parses unquoted service ImagePath with spaces and args");
+
+        var deadIcon = new HostedTrayIcon(
+            "dead", IntPtr.Zero, 0, 1, 0x8001, 0, Guid.Empty, "Dead", null, null, false);
+        Assert(!TrayHostService.SendIconClick(deadIcon, TrayMouseAction.RightClick),
+            "SendIconClick returns false for dead/zero OwnerHwnd");
+
+        bool osdLifecycleOk = false;
+        try
+        {
+            NativeVolumeOsdSuppressor.Start();
+            NativeVolumeOsdSuppressor.Stop();
+            osdLifecycleOk = true;
+        }
+        catch { }
+        Assert(osdLifecycleOk, "NativeVolumeOsdSuppressor Start/Stop lifecycle completes without throwing");
 
         var card = new KinBar.App.HoverCards.TrayOverflowCard(iconCache, host, () => { });
         Assert(card.FindName("WindowsTrayButton") == null, "TrayOverflowCard has no Windows Tray button");
@@ -1193,6 +1413,133 @@ internal static class Program
         bridge.SetEnabled(false);
         Assert(!bridge.IsEnabled, "CorinBridgeService should disable cleanly");
         Assert(bridge.CurrentStatus.State == CorinConnectionState.Disabled, "Disabled Corin bridge should transition to Disabled");
+    }
+
+    private static void VerifyKinDeckShortcuts()
+    {
+        string root = Directory.CreateTempSubdirectory("KinDeck-shortcuts-").FullName;
+        try
+        {
+            string barDir = Directory.CreateDirectory(Path.Combine(root, "bar")).FullName;
+            string deckDir = Path.Combine(root, "Programs", "KinDeck");
+            string? Locate() => KinDeckAccess.FindExecutable(barDir, root);
+            string Place(string directory)
+            {
+                string exe = Path.Combine(Directory.CreateDirectory(directory).FullName, "KinDeck.App.exe");
+                File.WriteAllText(exe, "test fixture");
+                return exe;
+            }
+
+            Assert(Locate() == null && !KinDeckAccess.CanSend(null), "Standalone KinBar needs no KinDeck installation");
+            Assert(Place(Path.Combine(deckDir, "Standalone")) == Locate(), "Legacy standalone KinDeck is discoverable");
+            Assert(Place(Path.Combine(deckDir, "KinBridge")) == Locate(), "Legacy managed KinDeck is discoverable");
+            Assert(Place(deckDir) == Locate(), "Current KinDeck install takes priority over legacy folders");
+            Assert(Place(barDir) == Locate(), "An adjacent portable KinDeck takes priority");
+
+            string layout = Path.Combine(root, "fences.json");
+            File.WriteAllText(layout, """
+                {"fences":[
+                    {"Id":"single","Title":"Games"},
+                    {"id":"portal","title":"Files","portalFolderPath":"Downloads"},
+                    {"id":"multi","title":"Studio","activeTabIndex":1,"tabs":[{"portalFolderPath":"Art"},{}]},
+                    {"id":"hidden","title":"Work","activeTabIndex":1,"tabs":[{},{"portalFolderPath":"Docs"}]}
+                ]}
+                """);
+            Assert(KinDeckAccess.ReadDestinations(layout).SequenceEqual([("single", "Games"), ("multi", "Studio")]),
+                "Shortcut destinations exclude folder portals and check the active tab of multi-tab fences");
+            File.WriteAllText(layout, "{");
+            Assert(KinDeckAccess.ReadDestinations(layout).Count == 0 && File.ReadAllText(layout) == "{",
+                "An unreadable KinDeck layout is left intact");
+
+            string prefix = $"CoreKin.Shortcuts.Test.{Guid.NewGuid():N}";
+            using var bar = new KinBridge.KinBridgeNode("kinbar", "KinBar", "1", baseDirectory: root, pipePrefix: prefix);
+            var item = new KinBridge.KinFenceAddItemPayload("studio", "Notes", "Notes.exe", "--new");
+            var absent = KinDeckAccess.SendShortcutAsync(bar, item, () => false).GetAwaiter().GetResult();
+            Assert(absent == KinDeckAccess.SendResult.Unavailable, "Failed KinDeck launch cannot report a successful send");
+            using (var old = new KinBridge.KinBridgeNode("kindeck", "KinDeck", "1", ["fences.manage"],
+                baseDirectory: root, pipePrefix: prefix))
+            {
+                old.Start();
+                var unsupported = KinDeckAccess.SendShortcutAsync(bar, item, () => throw new InvalidOperationException())
+                    .GetAwaiter().GetResult();
+                Assert(!KinDeckAccess.CanSend(bar) && unsupported == KinDeckAccess.SendResult.Unsupported,
+                    "An older running KinDeck cannot be sent an unsupported shortcut command");
+            }
+
+            using var deck = new KinBridge.KinBridgeNode("kindeck", "KinDeck", "2", ["fences.add-item"],
+                baseDirectory: root, pipePrefix: prefix);
+            using var received = new AutoResetEvent(false);
+            KinBridge.KinFenceAddItemPayload? delivered = null;
+            deck.MessageReceived += (_, message) =>
+            {
+                if (message.Topic != KinBridge.KinBridgeTopics.FencesAddItem) return;
+                delivered = KinBridge.KinBridgeNode.DeserializePayload<KinBridge.KinFenceAddItemPayload>(message);
+                received.Set();
+            };
+            int launches = 0;
+            bool Launch() { launches++; deck.Start(); return true; }
+            var sent = KinDeckAccess.SendShortcutAsync(bar, item, Launch).GetAwaiter().GetResult();
+            Assert(sent == KinDeckAccess.SendResult.Sent && received.WaitOne(3000) && delivered == item && launches == 1,
+                "KinBar starts a stopped KinDeck and delivers the fence ID and shortcut arguments");
+            var create = item with { TargetFenceId = null, NewFenceTitle = "Notes" };
+            sent = KinDeckAccess.SendShortcutAsync(bar, create, Launch).GetAwaiter().GetResult();
+            Assert(KinDeckAccess.CanSend(bar) && sent == KinDeckAccess.SendResult.Sent && received.WaitOne(3000) &&
+                delivered == create && launches == 1, "A running KinDeck receives a new fence request without relaunch");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void VerifyKinDeckShellAndMoves()
+    {
+        const string recycleRaw = "::" + KinDeck.App.Services.DesktopShellHelper.RecycleBinClsid;
+        const string recycleShell = "shell:::" + KinDeck.App.Services.DesktopShellHelper.RecycleBinClsid;
+        const string thisPcShell = "shell:::" + KinDeck.App.Services.DesktopShellHelper.ThisPcClsid;
+
+        Assert(KinDeck.App.Services.DesktopShellHelper.IsVirtualShellPath(recycleRaw)
+            && KinDeck.App.Services.DesktopShellHelper.IsVirtualShellPath(recycleShell)
+            && !KinDeck.App.Services.DesktopShellHelper.IsVirtualShellPath(@"C:\Windows\notepad.exe"),
+            "IsVirtualShellPath detects Recycle Bin shell paths and ignores plain file paths");
+        Assert(string.Equals(
+                KinDeck.App.Services.DesktopShellHelper.NormalizeShellPath(recycleRaw),
+                recycleShell,
+                StringComparison.OrdinalIgnoreCase),
+            "NormalizeShellPath converts ::{CLSID} to shell:::{CLSID}");
+        Assert(string.Equals(
+                KinDeck.App.Services.DesktopShellHelper.ExtractClsidFromShellPath(recycleRaw),
+                KinDeck.App.Services.DesktopShellHelper.RecycleBinClsid,
+                StringComparison.OrdinalIgnoreCase)
+            && string.Equals(
+                KinDeck.App.Services.DesktopShellHelper.ExtractClsidFromShellPath(thisPcShell),
+                KinDeck.App.Services.DesktopShellHelper.ThisPcClsid,
+                StringComparison.OrdinalIgnoreCase)
+            && KinDeck.App.Services.DesktopShellHelper.ExtractClsidFromShellPath("shell:::{00000000-0000-0000-0000-000000000000}") == null,
+            "ExtractClsidFromShellPath returns only whitelisted desktop system CLSIDs");
+
+        string tempDir = Directory.CreateTempSubdirectory("KinDeck-shell-").FullName;
+        try
+        {
+            bool created = KinDeck.App.Services.DesktopShellHelper.TryCreateShellShortcut(
+                recycleShell, tempDir, "Recycle Bin", out string lnkPath);
+            Assert(created && File.Exists(lnkPath),
+                $"TryCreateShellShortcut creates Recycle Bin .lnk ({lnkPath})");
+            if (created)
+            {
+                string? extracted = KinDeck.App.Services.DesktopShellHelper.TryExtractDesktopClsid(lnkPath);
+                Assert(string.Equals(extracted, KinDeck.App.Services.DesktopShellHelper.RecycleBinClsid, StringComparison.OrdinalIgnoreCase),
+                    $"TryExtractDesktopClsid round-trips Recycle Bin .lnk ({extracted})");
+            }
+
+            var icon = KinDeck.App.Services.DesktopShellHelper.ExtractShellItemIcon(recycleShell);
+            Assert(icon is not null && icon.IsFrozen,
+                "ExtractShellItemIcon returns a frozen BitmapSource for Recycle Bin");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     private static void VerifyKinBridgeAndKinDeck()
@@ -1575,6 +1922,108 @@ internal static class Program
             window.Close();
             app.ShutdownMode = oldMode;
         }
+    }
+
+    private static void VerifySecurityAndFeatureAdditions()
+    {
+        Console.WriteLine("[Security & New Features Verification]");
+
+        // 1. Core Audio COM interfaces must declare [PreserveSig] on every int-returning method.
+        var nestedIfaces = typeof(SystemVolumeService)
+            .GetNestedTypes(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
+            .Where(t => t.IsInterface && t.GetCustomAttributes(typeof(System.Runtime.InteropServices.ComImportAttribute), false).Length > 0)
+            .ToList();
+        bool allPreserveSig = nestedIfaces.Count >= 9 && nestedIfaces.All(iface =>
+            iface.GetMethods()
+                .Where(m => m.ReturnType == typeof(int))
+                .All(m => m.GetCustomAttributes(typeof(System.Runtime.InteropServices.PreserveSigAttribute), false).Length > 0));
+        Assert(allPreserveSig, $"Core Audio COM interfaces ({nestedIfaces.Count}) all use [PreserveSig]");
+
+        // 2. AppDrawerSmartSearch must safely reject deeply nested expressions without StackOverflowException.
+        string deepExpr = new string('(', 2500) + "1" + new string(')', 2500);
+        Assert(!AppDrawerSmartSearch.TryEvaluateMath(deepExpr, out _), "MathParser rejects 2500-deep nested expression safely");
+
+        // 3. Sensor pipe name must match between KinBridge and KinBar.Core (SID-scoped).
+        string bridgeSensorPipe = KinBridge.KinBridgePaths.SensorPipeName();
+        string coreSensorPipe = HardwareTemperatureService.ResolveSensorPipeName();
+        Assert(string.Equals(bridgeSensorPipe, coreSensorPipe, StringComparison.Ordinal) &&
+               bridgeSensorPipe.StartsWith("CoreKin.KinPulse.SensorV1", StringComparison.Ordinal),
+            $"SID-scoped sensor pipe matches ({bridgeSensorPipe})");
+
+        // 4. WindowsNotificationService toast XML parser (normal, multi-text, malformed, XXE/DTD rejection).
+        var parsedOk = WindowsNotificationService.ParseToastPayload(
+            "<toast><visual><binding template=\"ToastGeneric\"><text>Hello</text><text>World</text><text>More</text></binding></visual></toast>");
+        Assert(parsedOk.Title == "Hello" && parsedOk.Body == "World · More", "Toast XML parser extracts title and body");
+        var parsedBad = WindowsNotificationService.ParseToastPayload("<toast><unclosed>");
+        Assert(parsedBad.Title == string.Empty && parsedBad.Body == string.Empty, "Toast XML parser handles malformed XML");
+        var parsedXxe = WindowsNotificationService.ParseToastPayload("<!DOCTYPE foo [<!ENTITY x \"bad\">]><toast><text>&x;</text></toast>");
+        Assert(parsedXxe.Title == string.Empty, "Toast XML parser blocks DTD / XXE payloads");
+        Assert(WindowsNotificationService.FormatAppDisplayName("Microsoft.WindowsStore_8wekyb3d8bbwe!App") == "WindowsStore",
+            "FormatAppDisplayName cleans packaged AUMIDs");
+        Assert(WindowsNotificationService.FormatAppDisplayName(@"C:\Apps\Slack\slack.exe") == "slack",
+            "FormatAppDisplayName cleans exe paths");
+
+        // 5. CalendarReminderService grid math & persistence round-trip.
+        var leapFeb2024 = CalendarReminderService.BuildMonthGrid(2024, 2, DayOfWeek.Monday);
+        Assert(leapFeb2024.Count == 42 && leapFeb2024.Contains(new DateOnly(2024, 2, 29)) && leapFeb2024[0].DayOfWeek == DayOfWeek.Monday,
+            "BuildMonthGrid handles leap year 2024 with Monday start");
+        var sunDec2026 = CalendarReminderService.BuildMonthGrid(2026, 12, DayOfWeek.Sunday);
+        Assert(sunDec2026.Count == 42 && sunDec2026[0].DayOfWeek == DayOfWeek.Sunday && sunDec2026.Contains(new DateOnly(2027, 1, 1)),
+            "BuildMonthGrid handles Dec->Jan boundary with Sunday start");
+
+        string remFile = Path.Combine(Path.GetTempPath(), $"kinbar-rem-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            var svc = new CalendarReminderService(remFile);
+            var added = svc.Add(new DateOnly(2026, 12, 31), "Ship pre-ecosystem fixes");
+            Assert(added is not null && svc.GetForDate(new DateOnly(2026, 12, 31)).Count == 1, "CalendarReminderService adds reminder");
+            var reloaded = new CalendarReminderService(remFile);
+            Assert(reloaded.GetDatesWithReminders(2026, 12).Contains(new DateOnly(2026, 12, 31)), "CalendarReminderService persists across reload");
+            Assert(reloaded.Remove(added!.Id) && reloaded.GetForDate(new DateOnly(2026, 12, 31)).Count == 0, "CalendarReminderService removes reminder");
+        }
+        finally
+        {
+            try { if (File.Exists(remFile)) File.Delete(remFile); } catch { }
+        }
+
+        // 6. KinDeck PIDL bounds validation, AutoSort Pause/Reload, and layout diff helper.
+        byte[] truncatedPidl = [0x04, 0x00]; // missing terminator
+        Assert(!KinDeck.App.Services.DesktopShellHelper.IsValidPidl(truncatedPidl, 0), "IsValidPidl rejects truncated PIDL");
+        byte[] validPidl = [0x04, 0x00, 0xAA, 0xBB, 0x00, 0x00];
+        Assert(KinDeck.App.Services.DesktopShellHelper.IsValidPidl(validPidl, 0), "IsValidPidl accepts valid terminated PIDL");
+        Assert(!KinDeck.App.Services.DesktopShellHelper.IsAllowedElevatedResultPath(@"C:\Windows\System32\evil.out"),
+            "IsAllowedElevatedResultPath blocks non-TEMP paths");
+
+        using (var autoSort = new KinDeck.App.Services.AutoSortRulesService(
+            () => new KinDeck.App.Models.KinDeckConfig(),
+            (_, _, _, _) => false,
+            () => { }))
+        {
+            autoSort.Pause();
+            autoSort.ReloadWatchers();
+            Assert(true, "AutoSortRulesService Pause() followed by ReloadWatchers() succeeds without disposing");
+        }
+
+        var beforeCfg = new KinDeck.App.Models.KinDeckConfig
+        {
+            Fences =
+            [
+                new KinDeck.App.Models.FenceConfig
+                {
+                    Id = "f1",
+                    Title = "Work",
+                    Items = [new KinDeck.App.Models.FenceItemEntry { Label = "Doc", TargetPath = @"C:\Temp\doc.txt" }]
+                }
+            ]
+        };
+        var afterCfg = new KinDeck.App.Models.KinDeckConfig();
+        var removed = KinDeck.App.Coordination.FenceCoordinator.DiffRemovedManagedPaths(beforeCfg, afterCfg);
+        Assert(removed.Count == 1 && removed[0] == @"C:\Temp\doc.txt", "DiffRemovedManagedPaths detects removed managed items on Undo");
+
+        // 7. KinBarConfig defaults for new features.
+        var freshCfg = new KinBarConfig();
+        Assert(freshCfg.ShowFullscreenVolumeHud && !freshCfg.ShowWindowsNotifications,
+            "New config defaults: Fullscreen Volume OSD ON, Windows Notifications opt-in OFF");
     }
 
     private static void CaptureStack(FrameworkElement element, string name)

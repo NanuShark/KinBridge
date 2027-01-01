@@ -34,11 +34,14 @@ public partial class FenceWindow
             _ => new CornerRadius(r)
         };
         FenceFrame.SetResourceReference(Border.BackgroundProperty, FrameBrush);
-        HeaderRow.Height = new GridLength(_clearGlass ? 30 : 34);
-        AccentBar.Opacity = _clearGlass ? 0 : .88;
-        if (_clearGlass) HeaderBorder.Background = Brushes.Transparent;
+        bool collapsed = Config.IsRolledUp && !_isHoverExpanded && !_isPeeking;
+        HeaderRow.Height = new GridLength(collapsed ? RolledUpHeight - 2 : _clearGlass ? 32 : 36);
+        HeaderBorder.BorderThickness = collapsed ? default : new Thickness(0, 0, 0, 1);
+        HeaderBorder.CornerRadius = collapsed ? FenceFrame.CornerRadius :
+            new CornerRadius(FenceFrame.CornerRadius.TopLeft, FenceFrame.CornerRadius.TopRight, 0, 0);
+        if (_clearGlass || collapsed) HeaderBorder.Background = Brushes.Transparent;
         else HeaderBorder.SetResourceReference(Border.BackgroundProperty, "Kin.PillIdleBrush");
-        HeaderBorder.Margin = new Thickness(Math.Max(0, r - 10), 0, Math.Max(0, r - 10), 0);
+        HeaderBorder.Padding = new Thickness(Math.Max(0, r - 18) / 2, 0, Math.Max(0, r - 18) / 2, 0);
         bool cards = UseCards && TabStripBorder.Visibility == Visibility.Visible;
         Cards.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
         Cards.Radius = Math.Min(15, r);
@@ -57,6 +60,25 @@ public partial class FenceWindow
 
     private void OnTabSizeChanged(object sender, SizeChangedEventArgs e) => Cards.Refresh();
     private void OnTabsScrolled(object sender, ScrollChangedEventArgs e) => Cards.Refresh();
+
+    private void ApplyTileLayout()
+    {
+        // Window-local values keep every tab in this fence consistent.
+        Resources["Deck.TileWidth"] = Config.CompactIcons ? 54d : 70d;
+        Resources["Deck.TileHeight"] = Config.ShowLabels ? 74d : Config.CompactIcons ? 46d : 54d;
+        Resources["Deck.LabelVisibility"] = Config.ShowLabels ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RevealContent(UIElement content)
+    {
+        if (!IsLoaded || content.Visibility == Visibility.Visible || !SystemParameters.ClientAreaAnimation ||
+            SystemParameters.HighContrast || _isDraggingOrResizing) return;
+        content.BeginAnimation(OpacityProperty, new DoubleAnimation(.35, 1, TimeSpan.FromMilliseconds(155))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        });
+    }
 
     private void Shuffle(int direction)
     {
@@ -96,5 +118,19 @@ public partial class FenceWindow
             ("Follow KinStudio", null), ("Square", 0), ("Soft", 8), ("Rounded", 18));
         Options<bool>("Tabs", Config.CardTabsOverride, v => Config.CardTabsOverride = v,
             ("Follow KinStudio", null), ("Pills", false), ("Card Stack", true));
+        appearance.Items.Add(new Separator());
+        void Toggle(string label, bool initial, Action<bool> set)
+        {
+            var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = initial };
+            item.Click += (_, _) =>
+            {
+                set(item.IsChecked);
+                ApplyTileLayout();
+                _save();
+            };
+            appearance.Items.Add(item);
+        }
+        Toggle("Show icon labels", Config.ShowLabels, value => Config.ShowLabels = value);
+        Toggle("Compact icon spacing", Config.CompactIcons, value => Config.CompactIcons = value);
     }
 }

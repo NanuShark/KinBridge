@@ -39,10 +39,11 @@ public partial class SetupWindow : Window
 
     private void UpdateRail(object sender, RoutedEventArgs e)
     {
-        bool joined = Unified.IsChecked == true && Choices.IsVisible;
+        bool choosing = Choices.Visibility == Visibility.Visible;
+        bool joined = Unified.IsChecked == true && choosing;
         foreach (Border island in Rail.Children)
         {
-            island.Margin = new Thickness(joined ? 0 : Floating.IsChecked == true && Choices.IsVisible ? 8 : 3);
+            island.Margin = new Thickness(joined ? 0 : Floating.IsChecked == true && choosing ? 7 : 3);
             island.CornerRadius = !joined ? new CornerRadius(23) :
                 island == Rail.Children[0] ? new CornerRadius(23, 0, 0, 23) :
                 island == Rail.Children[^1] ? new CornerRadius(0, 23, 23, 0) : new CornerRadius(0);
@@ -61,7 +62,6 @@ public partial class SetupWindow : Window
     {
         Welcome.Visibility = Actions.Visibility = Visibility.Collapsed;
         Choices.Visibility = Visibility.Visible;
-        Rail.Margin = new Thickness(0, 345, 0, 0);
         UpdateRail(sender, e);
     }
 
@@ -69,7 +69,6 @@ public partial class SetupWindow : Window
     {
         Choices.Visibility = Visibility.Collapsed;
         Welcome.Visibility = Actions.Visibility = Visibility.Visible;
-        Rail.Margin = new Thickness(0, 273, 0, 0);
         UpdateRail(sender, e);
     }
 
@@ -83,7 +82,6 @@ public partial class SetupWindow : Window
     {
         InstallRequested = true;
         Choices.Visibility = Visibility.Collapsed;
-        Rail.Margin = new Thickness(0, 244, 0, 0);
         Status.Visibility = Visibility.Visible;
         Status.Text = "Building your desktop…";
         if (Animate)

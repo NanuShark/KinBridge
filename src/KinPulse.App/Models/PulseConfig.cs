@@ -43,6 +43,10 @@ public sealed class PulseConfig
     public bool ShowSessionTimer { get; set; } = true;
     /// <summary>Minutes before the subtle partner-saver "Time check" amber highlight appears (0 = off).</summary>
     public int ReminderMinutes { get; set; } = 120;
+    public List<string> IgnoredFullscreenProcesses { get; set; } =
+    [
+        "chrome", "msedge", "firefox", "brave", "opera", "vlc", "mpv", "mstsc"
+    ];
     public bool HasAttemptedSensorSetup { get; set; }
 }
 
