@@ -70,6 +70,14 @@
 
     <FontFamily x:Key="Kin.PrimaryFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="Kin.ReadoutFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="Kin.SerifFont">Iowan Old Style, Palatino Linotype, Georgia</FontFamily>
+    <FontFamily x:Key="Kin.MonoFont">Cascadia Mono, Consolas</FontFamily>
+    <sys:Boolean x:Key="Kin.IsFolioTheme">False</sys:Boolean>
+    <SolidColorBrush x:Key="Kin.FolioLimeBrush" Color="#D9EC8C" />
+    <SolidColorBrush x:Key="Kin.FolioCoralBrush" Color="#F08A6C" />
+    <SolidColorBrush x:Key="Kin.FolioPrismSurfaceBrush" Color="#1F1925" />
+    <SolidColorBrush x:Key="Kin.FolioPrismTextBrush" Color="#F3ECE4" />
+    <SolidColorBrush x:Key="Kin.FolioPrismMutedBrush" Color="#A99CA6" />
     <CornerRadius x:Key="Kin.CapsuleCornerRadius">8</CornerRadius>
     <CornerRadius x:Key="Kin.CapsuleInnerCornerRadius">6</CornerRadius>
 

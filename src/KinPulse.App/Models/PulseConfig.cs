@@ -38,6 +38,9 @@ public sealed class PulseConfig
     public PulseTransparency Transparency { get; set; } = PulseTransparency.Sheer;
     public double CustomLeft { get; set; } = 40;
     public double CustomTop { get; set; } = 40;
+    public bool ShowCpu { get; set; } = true;
+    public bool ShowGpu { get; set; } = true;
+    public bool ShowRam { get; set; } = true;
     public bool ShowTemps { get; set; } = true;
     public bool ShowClock { get; set; } = true;
     public bool ShowSessionTimer { get; set; } = true;

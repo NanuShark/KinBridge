@@ -1,4 +1,4 @@
-param([ValidateSet('KinBridge','KinStudio','KinDeck','KinBar')][string[]]$Product = @('KinBridge','KinStudio'))
+param([ValidateSet('KinBridge','KinStudio','KinDeck','KinBar','KinPulse')][string[]]$Product = @('KinBridge','KinStudio'))
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 
@@ -129,6 +129,7 @@ $mark
 if ($Product -contains 'KinBridge') { Export-StandaloneIcons 'KinBridge' }
 if ($Product -contains 'KinDeck') { Export-StandaloneIcons 'KinDeck' }
 if ($Product -contains 'KinBar') { Export-StandaloneIcons 'KinBar' }
+if ($Product -contains 'KinPulse') { Export-StandaloneIcons 'KinPulse' }
 if ($Product -contains 'KinStudio') {
     $visual = New-StudioVisual
     $visual.Measure([Windows.Size]::new(100,100))

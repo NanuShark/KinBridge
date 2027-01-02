@@ -50,6 +50,12 @@ public partial class SettingsFlyoutWindow : Window
         Action exitApp)
     {
         InitializeComponent();
+        Closing += (_, e) =>
+        {
+            if (_allowClose) return;
+            e.Cancel = true;
+            if (!_switchingLayout) Hide();
+        };
         SizeChanged += (_, _) => { if (IsVisible) PositionAtAnchor(); };
         _layoutChanged = layoutChanged;
         _metricsChanged = metricsChanged;
@@ -69,7 +75,7 @@ public partial class SettingsFlyoutWindow : Window
         _exitApp = exitApp;
 
         SyncUi();
-        SelectSettingsTab("Home");
+        SelectSettingsTab("Appearance");
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -101,7 +107,7 @@ public partial class SettingsFlyoutWindow : Window
     {
         _anchor = anchorRect;
         _edge = edge;
-        SelectSettingsTab(string.IsNullOrEmpty(initialTab) ? "Home" : initialTab);
+        SelectSettingsTab(string.IsNullOrEmpty(initialTab) ? "Appearance" : initialTab);
         SyncUi();
         Show();
         UpdateLayout();
@@ -118,12 +124,12 @@ public partial class SettingsFlyoutWindow : Window
         var (dpiScaleX, dpiScaleY) = PanelPerspective.GetMonitorDpi(primary, this);
         var work = primary.WorkRect;
         double room = edge == DockEdge.Bottom ? anchorRect.Top - work.Top : work.Bottom - anchorRect.Bottom;
-        double chrome = ActualHeight - SettingsScroll.ActualHeight;
-        SettingsScroll.MaxHeight = Math.Clamp(room / dpiScaleY - chrome - 18, 90, 520);
+        MaxHeight = Math.Max(260, Math.Min(650, room / dpiScaleY - 16));
+        MaxWidth = Math.Max(320, work.Width / dpiScaleX - 20);
         double wPx = (ActualWidth > 0 ? ActualWidth : Width) * dpiScaleX;
         double hPx = (ActualHeight > 0 ? ActualHeight : 540) * dpiScaleY;
 
-        double targetX = anchorRect.Right - wPx;
+        double targetX = work.Left + (work.Width - wPx) / 2;
         double targetY = edge == DockEdge.Bottom
             ? anchorRect.Top - hPx - 8 * dpiScaleY
             : anchorRect.Bottom + 8 * dpiScaleY;
@@ -184,7 +190,12 @@ public partial class SettingsFlyoutWindow : Window
     {
         if (_activeSettingsTab != tab) SettingsScroll.ScrollToTop();
         _activeSettingsTab = tab;
-        HomePanel.Visibility = Tagline.Visibility = tab == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        SectionTitle.Text = tab;
+        TrayPanel.Visibility = tab == "Tray icon" ? Visibility.Visible : Visibility.Collapsed;
+        ClockPanel.Visibility = tab == "Clock" ? Visibility.Visible : Visibility.Collapsed;
+        PinsPanel.Visibility = tab == "Pinned apps" ? Visibility.Visible : Visibility.Collapsed;
+        if (tab == "Pinned apps") RefreshPins();
+        HomePanel.Visibility = tab == "Home" ? Visibility.Visible : Visibility.Collapsed;
         TabLayoutPanel.Visibility = tab == "Layout" ? Visibility.Visible : Visibility.Collapsed;
         TabAppearancePanel.Visibility = tab == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
         TabWidgetsPanel.Visibility = tab == "Widgets" ? Visibility.Visible : Visibility.Collapsed;
@@ -197,7 +208,8 @@ public partial class SettingsFlyoutWindow : Window
         foreach (Button btn in SettingsTabs.Children)
         {
             bool selected = (string)btn.Tag == tab;
-            btn.Background = selected ? activeFill : Brushes.Transparent;
+            btn.Background = selected ? new SolidColorBrush(Color.FromRgb(217,236,140)) : Brushes.Transparent;
+            btn.Foreground = selected ? new SolidColorBrush(Color.FromRgb(37,31,42)) : Brushes.WhiteSmoke;
             btn.BorderBrush = selected ? activeBorder : Brushes.Transparent;
         }
     }
@@ -214,6 +226,11 @@ public partial class SettingsFlyoutWindow : Window
         var idleFill = TryFindResource("Kin.PillIdleBrush") as Brush ?? Freeze(new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)));
         var idleBorder = TryFindResource("Kin.SubtleBorderBrush") as Brush ?? Freeze(new SolidColorBrush(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)));
         SelectSettingsTab(_activeSettingsTab);
+        FolioGrouping.IsChecked = !_config.FreeformLayout && (_config.FolioLayout ??
+            _config.ActiveTheme is ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass);
+        SampleClock.Text = DateTime.Now.ToString(_config.Clock12Hour ? "h:mm tt" : "HH:mm");
+        foreach (var button in TrayPanel.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().SelectMany(group => group.Children.OfType<Button>()))
+            SetPillState(button, (string)button.Tag == _config.TrayAction, activeFill, activeBorder, idleFill, idleBorder);
 
         SetPillState(FreeformBtn, _config.FreeformLayout, activeFill, activeBorder, idleFill, idleBorder);
         SetPillState(SignatureBtn, !_config.FreeformLayout && _config.SignatureLayout, activeFill, activeBorder, idleFill, idleBorder);
@@ -229,7 +246,7 @@ public partial class SettingsFlyoutWindow : Window
         bool premium = ThemeManager.IsLivingGlass(_config.ActiveTheme);
         GlassOptions.Visibility = premium ? Visibility.Visible : Visibility.Collapsed;
         SetPillState(ThemePremiumBtn, premium && !ThemeManager.IsSignatureFinish(_config.ActiveTheme), activeFill, activeBorder, idleFill, idleBorder);
-        foreach (var finishBtn in new[] { FinishBlackPearlBtn, FinishChampagneBtn, FinishGlacierBtn, FinishGraphiteBtn, FinishPorcelainBtn, FinishMidnightBtn })
+        foreach (var finishBtn in new[] { FolioLight, FolioSmoke, FinishBlackPearlBtn, FinishChampagneBtn, FinishGlacierBtn, FinishGraphiteBtn, FinishPorcelainBtn, FinishMidnightBtn })
             SetPillState(finishBtn, string.Equals(_config.ActiveTheme.ToString(), finishBtn.Tag as string, StringComparison.OrdinalIgnoreCase), activeFill, activeBorder, idleFill, idleBorder);
         SetPillState(HeightCompactBtn, _config.BarHeight <= 51, activeFill, activeBorder, idleFill, idleBorder);
         SetPillState(HeightSpaciousBtn, _config.BarHeight > 51, activeFill, activeBorder, idleFill, idleBorder);
@@ -303,6 +320,7 @@ public partial class SettingsFlyoutWindow : Window
         _switchingLayout = true;
         try
         {
+            _config.FolioLayout = false;
             if (unified.HasValue) _config.FloatingLayout = !unified.Value;
             _config.FreeformLayout = freeform;
             _config.SignatureLayout = signature;
@@ -338,6 +356,11 @@ public partial class SettingsFlyoutWindow : Window
     {
         if (sender is Button { Tag: string tag } && Enum.TryParse<ThemePreset>(tag, ignoreCase: true, out var preset))
         {
+            if (preset is ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass)
+            {
+                _config.FolioLayout = true;
+                _config.FreeformLayout = false;
+            }
             _config.GlassAccent = ThemeManager.DefaultAccentHex(preset);
             _setTheme(preset);
             SyncUi();
@@ -551,8 +574,60 @@ public partial class SettingsFlyoutWindow : Window
         if (e.Key == Key.Escape) Hide();
     }
 
-    private void OnWindowDeactivated(object sender, EventArgs e)
+    private void DragSettings(object sender, MouseButtonEventArgs e)
     {
-        if (!_allowClose && !_switchingLayout && IsVisible) Hide();
+        if (e.LeftButton == MouseButtonState.Pressed) DragMove();
+    }
+
+    private void CloseSettings(object sender, RoutedEventArgs e) => Hide();
+
+    private void OnTrayAction(object sender, RoutedEventArgs e)
+    {
+        _config.TrayAction = (string)((Button)sender).Tag;
+        _layoutChanged();
+        SyncUi();
+    }
+
+    private void OnPreference(object sender, RoutedEventArgs e)
+    {
+        if (sender == FolioGrouping)
+        {
+            _config.FolioLayout = FolioGrouping.IsChecked == true;
+            if (_config.FolioLayout == true) _config.FreeformLayout = false;
+        }
+        if (sender is CheckBox { Content: "Show seconds" }) _setTheme(_config.ActiveTheme);
+        if (Application.Current is App app) app.RefreshTrayStyle(_config.TrayColour);
+        _metricsChanged();
+        SyncUi();
+    }
+
+    private void RefreshPins()
+    {
+        PinsPanel.Children.Clear();
+        PinsPanel.Children.Add(new TextBlock { Text = "Pin apps from the drawer or a running app’s context menu.", Margin = new Thickness(6,8,6,16) });
+        foreach (var pin in _config.PinnedApps)
+        {
+            var row = new DockPanel { Margin = new Thickness(6) };
+            void ActionButton(string text, int offset)
+            {
+                var b = new Button { Content = text, Style = (Style)FindResource("KinPillButtonStyle"), Margin = new Thickness(3) };
+                b.Click += (_, _) =>
+                {
+                    int index = _config.PinnedApps.IndexOf(pin);
+                    if (index < 0) return;
+                    _config.PinnedApps.RemoveAt(index);
+                    if (offset != 0) _config.PinnedApps.Insert(Math.Clamp(index + offset, 0, _config.PinnedApps.Count), pin);
+                    _metricsChanged();
+                    RefreshPins();
+                };
+                DockPanel.SetDock(b, Dock.Right);
+                row.Children.Add(b);
+            }
+            ActionButton("Unpin", 0);
+            ActionButton("Later", 1);
+            ActionButton("Earlier", -1);
+            row.Children.Add(new TextBlock { Text = pin.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            PinsPanel.Children.Add(row);
+        }
     }
 }

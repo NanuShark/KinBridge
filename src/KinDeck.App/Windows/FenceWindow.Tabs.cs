@@ -71,7 +71,8 @@ public partial class FenceWindow
             .Select((t, i) =>
             {
                 bool isPortal = !string.IsNullOrWhiteSpace(t.PortalFolderPath);
-                return new FenceTabVm(t.Id, t.Title, i == active, isPortal, isPortal ? Visibility.Visible : Visibility.Collapsed, UseCards);
+                string count = isPortal ? "·" : t.Items.Count.ToString();
+                return new FenceTabVm(t.Id, t.Title, i == active, isPortal, isPortal ? Visibility.Visible : Visibility.Collapsed, UseCards, count);
             })
             .ToList();
     }

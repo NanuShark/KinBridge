@@ -223,6 +223,11 @@ input[type=color]::-webkit-color-swatch{border-radius:6px;border:1px solid #fff3
 .studio.reactive .glass:hover{background-image:radial-gradient(circle 140px at var(--x) var(--y),#ffffff42,transparent)}
 .studio.preview-light .glass{color:#0a1d34;background:linear-gradient(150deg,#ffffffb8,#ffffff66),color-mix(in srgb,#eef6ff var(--glass),transparent)}
 .studio.preview-folio .glass{color:var(--preview-ink);background:color-mix(in srgb,var(--surface) var(--glass),transparent);border-color:color-mix(in srgb,var(--preview-ink) 13%,transparent);box-shadow:0 10px 22px #21132940,inset 0 1px #ffffff40}
+.studio.preview-folio .rail>div:nth-child(2){background:linear-gradient(180deg,#2a2230,#17131b);color:#f3ece4;border-color:#ffffff24}
+.studio.preview-folio .rail>div:nth-child(2) .pulse i{background:#d9ec8c}
+.studio.preview-folio .hud-pill{border-radius:22px;font-family:"Cascadia Mono",Consolas,monospace}
+.studio.preview-folio .fence{border-radius:var(--fence-radius)}
+.studio.preview-folio .fence b{font-weight:600;letter-spacing:-.01em}
 .preview-mono .glass{font-family:Consolas,monospace}
 .studio.preview-circadian .glass{filter:sepia(.32)}
 .fences,.rail,.icons{display:flex;gap:2cqw;align-items:center;justify-content:center}
@@ -321,3 +326,15 @@ input[type=color]::-webkit-color-swatch{border-radius:6px;border:1px solid #fff3
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
 @media(forced-colors:active){input[type=range],input[type=checkbox]{appearance:auto}aside button[aria-current],button[aria-pressed=true]{outline:2px solid Highlight}}
+
+/* Folio shell. Keep the manager legible independently of the chosen wallpaper. */
+:root{--base:#2b2431;--paper:#37303d;--ink:#fff4ed;--soft:#cbbccc;--line:#fff2;--gold:#d9ec8c}
+#side{background:#251f2a}
+#side button{border-radius:12px;color:#e2d7e3}
+#side button[aria-current]{background:#d9ec8c;color:#251f2a;border-color:transparent}
+#side button[aria-current] svg{color:inherit}
+.primary{background:#d9ec8c;color:#251f2a}
+main h1{font-family:Georgia,serif;font-weight:400;letter-spacing:-.6px}
+.settings section{background:var(--paper);padding:12px 18px;border-radius:18px}
+.studio.preview-folio .rail>div:nth-child(2){order:-1;border-radius:99px}
+.studio.preview-folio .rail>div{border-radius:var(--radius);align-items:center}

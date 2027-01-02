@@ -90,7 +90,7 @@ public partial class LinkedDockWindow : Window
     public bool PinCenter { get; set; }
     public bool LayoutLocked { get; set; }
 
-    public void SetLinkedWidgets(IReadOnlyList<(string Id, UIElement Content)> widgets)
+    public void SetLinkedWidgets(IReadOnlyList<(string Id, UIElement Content)> widgets, bool folio = false)
     {
         foreach (StackPanel panel in _slotPanels)
         {
@@ -99,6 +99,14 @@ public partial class LinkedDockWindow : Window
         _slotPanels.Clear();
         WidgetRailPanel.Children.Clear();
         _slots.Clear();
+        FolioRail.Children.Clear();
+        FolioHost.Visibility = folio ? Visibility.Visible : Visibility.Collapsed;
+        ShellBorder.Visibility = folio ? Visibility.Collapsed : Visibility.Visible;
+        if (folio)
+        {
+            BuildFolioRail(widgets);
+            return;
+        }
 
         for (int i = 0; i < widgets.Count; i++)
         {

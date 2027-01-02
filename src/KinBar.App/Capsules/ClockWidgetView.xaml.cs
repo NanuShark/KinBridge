@@ -65,9 +65,20 @@ public partial class ClockWidgetView : UserControl
     private void OnThemeChanged(object? sender, ThemeTokens e) =>
         Dispatcher.InvokeAsync(() => UpdateTime(DateTime.Now));
 
+    private KinBarConfig? _config;
+
+    internal void ConfigureClock(KinBarConfig config)
+    {
+        _config = config;
+        UpdateTime(DateTime.Now);
+    }
+
     private void UpdateTime(DateTime now)
     {
-        ClockText.Text = now.ToString(_themeManager.CurrentTokens.ShowClockSeconds ? "HH:mm:ss" : "HH:mm");
+        bool seconds = _config?.ShowClockSeconds ?? _themeManager.CurrentTokens.ShowClockSeconds;
+        ClockText.Text = now.ToString(_config?.Clock12Hour == true
+            ? (seconds ? "h:mm:ss tt" : "h:mm tt") : (seconds ? "HH:mm:ss" : "HH:mm"));
+        DateText.Visibility = _config?.ClockDate == false ? Visibility.Collapsed : Visibility.Visible;
         DateText.Text = HoverCards.ClockDetailCard.FormatCompactDate(DateOnly.FromDateTime(now), CultureInfo.CurrentCulture);
     }
 

@@ -30,7 +30,7 @@ internal static partial class Program
             () => actions.Add("drawer"), () => actions.Add("settings"), () => actions.Add("theme"),
             () => actions.Add("relink"), () => actions.Add("exit"), () => preview, value => preview = value,
             () => trial, () => actions.Add("overview"), () => actions.Add("folder"), () => actions.Add("restart"),
-            () => actions.Add("fences"), () => deck);
+            () => actions.Add("fences"), () => deck, new KinBarConfig(), _ => actions.Add("finish"));
 
         var rows = menu.Items.OfType<Forms.ToolStripMenuItem>().ToArray();
         Forms.ToolStripMenuItem Find(string text) => rows.Single(row => row.Text == text);
@@ -123,6 +123,28 @@ internal static partial class Program
         using var clip = new ClipboardHistoryService();
         using var state = new CenterState(new KinBarConfig());
         var hub = new KinBar.App.Capsules.CenterHubWidgetView(state, media, clip, _ => { }, () => { }, _ => { }, _ => { }, _ => { });
+        var theme = new CoreKin.UI.Tokens.ThemeManager { GlassOpacity = 94, WallpaperEdges = false };
+        theme.ApplyTheme(CoreKin.UI.Tokens.ThemePreset.FolioPorcelain, Application.Current.Resources);
+        state.Config.ActiveTheme = CoreKin.UI.Tokens.ThemePreset.FolioPorcelain;
+        var folioDock = new LinkedDockWindow();
+        var clock = new KinBar.App.Capsules.ClockWidgetView(theme, true, _ => {}, () => {}, () => {}, _ => {}, () => {});
+        var prism = new KinBar.App.Capsules.CenterHubWidgetView(state, media, clip, _ => {}, () => {}, _ => {}, _ => {}, _ => {});
+        folioDock.SetLinkedWidgets([("clock", clock), ("drawer", new KinBar.App.Capsules.DrawerWidgetView(_ => {})),
+            ("center", prism), ("apps", new TextBlock { Text = "Apps" }), ("network", new TextBlock { Text = "Network" })], true);
+        var railPanel = (StackPanel)folioDock.FindName("FolioRail");
+        Require(railPanel.Children.Count == 3 && railPanel.Children[0] == prism, "Prism precedes the launcher and status groups");
+        Require(railPanel.Children.OfType<Border>().All(b => b.Height == 52 && b.CornerRadius.TopLeft == 26), "Folio pill geometry");
+        Require(((StackPanel)((Border)railPanel.Children[2]).Child).Children.Contains((Button)prism.FindName("QuickStatus")), "quick controls join the clock");
+        Capture(railPanel, "FolioRail", 650, 52);
+        folioDock.SetLinkedWidgets([]);
+        Require(railPanel.Children.Count == 0 && !folioDock.HasSlot("center"), "classic layout clears Folio controls");
+        folioDock.Close();
+        using var demoBridge = new CorinBridgeService("folio-review-" + Guid.NewGuid().ToString("N"));
+        var settings = new SettingsFlyoutWindow(state.Config, theme, demoBridge,
+            _ => {}, _ => {}, _ => {}, (_, _) => {}, () => {}, () => {}, _ => {}, _ => {}, _ => {}, () => {}, () => {}, () => {});
+        Capture((FrameworkElement)settings.Content, "FolioSettings", 884, 650);
+        settings.ForceClose();
+        theme.ApplyTheme(CoreKin.UI.Tokens.ThemePreset.PremiumGlass);
         hub.SetFeatured(true);
         ((Button)hub.FindName("CenterPillButton")).BeginAnimation(FrameworkElement.WidthProperty, null);
         var backing = new Border

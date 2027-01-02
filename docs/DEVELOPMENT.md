@@ -48,6 +48,21 @@ dotnet run --project tests\KinBar.Verification\KinBar.Verification.csproj -c Rel
 
 Note: A plain `dotnet build` of `KinBridge.App` compiles the manager UI only. Use `tools/build_setup.py` to bundle the app installers.
 
+### Folio regression checks
+
+From the repository root, render the review in a separate output directory after building Release.
+
+```powershell
+$verify = Resolve-Path tests/KinBar.Verification/bin/Release/net11.0-windows10.0.19041.0/KinBar.Verification.dll
+New-Item -ItemType Directory -Path artifacts/folio-review -Force | Out-Null
+Push-Location artifacts/folio-review
+try { dotnet $verify --kinbar-review --render } finally { Pop-Location }
+```
+
+The review uses in-memory controls and captures the tray, grouped rail, settings window and centre states. Verify that the Prism slot precedes the launcher and status groups, Quick Controls move to the clock, and a return to the classic layout releases all grouped controls. The rail capture uses stand-ins for app and network data.
+
+The grouped rail lives in `LinkedDockWindow.Folio.cs`. Recreate views when the grouping changes because the utility button, Quick Controls and tray expander change parents. Freeform and detached widgets retain their separate windows. Keep the 26 px Folio radius checks distinct from the classic 8 px token checks.
+
 ### Folio themes in KinStudio
 
 KinStudio's Theme presets include **Folio Porcelain** (warm ivory with plum ink) and
@@ -58,8 +73,10 @@ Wallpaper reflections and circadian tint start disabled to preserve the referenc
 These remain editable, and per-fence Appearance overrides still take precedence.
 
 Both presets are shared through the existing KinStudio theme protocol. KinBar, KinDeck,
-and KinPulse must include the updated shared token library to recognise the new preset names.
-Adding the themes does not implement the Folio taskbar or fence layout redesign.
+and KinPulse include the updated shared token library and native Folio UI designs
+(Folio sparkline resource capsule, obsidian Prism pill, Folio KinDesk Overview,
+seamless Folio fences with portal breadcrumbs and footers, and the Folio HUD with
+per-metric readout toggles and inline alert strip).
 
 ## Building Windows Distributions & Releases
 

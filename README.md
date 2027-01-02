@@ -21,6 +21,16 @@ A modern, customisable desktop suite for Windows 10 and 11. Install **KinBridge*
 
 Prefer to try one app by itself? **KinBar**, **KinDeck**, and **KinPulse** also offer standalone installers and portable ZIP downloads under [Windows downloads](downloads/). Removing KinBridge keeps your installed apps working.
 
+## Try Folio
+
+Open **KinBar → Settings → Appearance** and choose **Folio Porcelain** or **Folio Smoked Glass**. You can also apply either preset from KinStudio. Existing profiles keep their preferences until you select a finish. For a freeform desktop, switch on **Folio groups** in KinBar to return to the grouped rail.
+
+Prism opens on the left. The launcher and pinned apps share a pill, and Quick Controls sit with the clock. Choose **Compact Folio** for a smaller bar, or switch off **Folio groups** to return to the previous layout. **Tray icon** controls the icon, left-click action and shortcuts. Right-click always opens the menu.
+
+![KinBar Appearance settings with Folio Porcelain](docs/previews/FolioSettings.png)
+
+See the [Folio guide](docs/FOLIO.md) for automatic widgets and companion settings.
+
 ## What's New in v1.0.3 Beta
 
 > **Upgrading from v1.0.2 Beta or earlier:** Because the repository moved to `CoreKin-Technologies/KinBridge`, automatic in-place updates from `v1.0.2-beta` or older cannot follow GitHub's repository redirect. Download and run `KinBridge-Setup.exe` from `v1.0.3-beta` manually once to resume automatic update checks.
@@ -28,13 +38,14 @@ Prefer to try one app by itself? **KinBar**, **KinDeck**, and **KinPulse** also 
 ### KinBridge v1.0.3 Beta & KinStudio
 - **Standalone branding & grouped navigation:** Refreshed app icons, tray controls, and Overview / Applications / Updates / Diagnostics / Settings / Setup / KinStudio pages.
 - **Live Windows wallpaper preview in KinStudio:** Opens on your current Windows wallpaper or desktop colour with before/after comparison, Revert, and two sample backgrounds.
-- **Six signature glass finishes & Folio themes:** Added **Black Pearl**, **Champagne**, **Glacier**, **Graphite**, **Porcelain**, and **Midnight**, plus **Folio Porcelain** and **Folio Smoked Glass** presets shared across the suite.
+- **Six signature glass finishes & Folio themes:** Added **Black Pearl**, **Champagne**, **Glacier**, **Graphite**, **Porcelain**, and **Midnight**, plus **Folio Porcelain** and **Folio Smoked Glass** presets paired with the native Folio UI designs across KinBar, KinDeck, KinPulse, and KinStudio.
 - **Suite Backup & Restore, staggered startup & power controls:** Export/restore settings as `.zip` archives, enable coordinated staggered startup and system tray mode, and toggle battery-saver, gaming, and low-memory profiles suite-wide.
 - **Diagnostics & taskbar recovery:** Shows live app connection status, per-process pings, expandable technical logs, and one-click Windows taskbar recovery.
 
 ### KinBar v0.5.5 Beta
 - **Dynamic Center & command rail:** Redesigned command rail (`Music`, `Focus`, `Clips`, `Alerts`) with Home via the logo and a configurable utility slot beside it (including Notes, KinDesk, Focus, Sticky Notes, Task Manager, or custom actions).
 - **Silk motion transitions:** Smooth clip/translate openings, crisp fades, zero text scaling, mid-dismissal reversal, and automatic reduced-motion / high-contrast fallback.
+- **Folio taskbar & KinDesk Overview:** 52px rounded Folio capsules, sparkline resource meters (CPU, RAM, GPU) with slim drive bars, obsidian Prism pill, and a redesigned editorial KinDesk Overview with an Ivory Essentials card, 2-column live window thumbnails, and a lime Focus intention card.
 - **Signature finishes & media artwork tinting:** Support for the six new glass finishes and Folio themes with WCAG-checked contrast and optional album-artwork tinting.
 - **Combined notifications (opt-in):** Merged Kin + Windows notification history with `All` / `Kin` / `Windows` filters, `Hide details` toggle, deduplication, and explicit Denied / Unavailable fallback cards.
 - **Clock & interactive calendar:** Month grid adapting to your local date format and week start, keyboard navigation, midnight/year rollover, and local reminders.
@@ -43,11 +54,11 @@ Prefer to try one app by itself? **KinBar**, **KinDeck**, and **KinPulse** also 
 
 ### KinDeck v0.1.11 Beta
 - **Standalone branding & grouped dark-glass tray menu:** Matches KinBar's tray style with quick visibility toggle, layout snapshot Undo, orphaned managed-file recovery, and startup toggle.
-- **Fence & portal polish:** Refined fence headers and edge tabs, missing-portal Retry recovery, and Auto-sort target selector fixes.
+- **Folio fence & portal polish:** Seamless Folio headers with soft accent halos, high-contrast active tab pills with item counts, folder portal breadcrumb bar, bottom status footer with inline action button, minimal edge-docked pill tabs, missing-portal Retry recovery, and Auto-sort target selector fixes.
 - **Shared KinStudio glass themes:** Recognises the new signature glass finishes and Folio themes with per-fence Appearance overrides preserved.
 
 ### KinPulse v0.1.1 Beta
-- **Lightweight click-through HUD overlay:** Displays CPU, GPU, RAM, and temperature metrics with fullscreen game detection, configurable hotkeys, and shared KinStudio themes.
+- **Folio HUD overlay:** 22px rounded Compact Pill and Corner Stack layouts with monospace tabular readouts, per-metric tray toggles (`CPU`, `GPU`, `RAM`, `Temperatures`, `Clock`, `Session`), inline thermal/time-check alert strip, fullscreen game detection, configurable hotkeys, and shared KinStudio themes.
 - **Optional CPU temperature sensor:** Bundles the official, signed, SHA-256-verified **PawnIO** setup (`v2.2.0`) and prompts once via UAC only when needed.
 
 ## Highlights

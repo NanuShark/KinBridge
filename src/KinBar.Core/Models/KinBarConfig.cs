@@ -12,6 +12,19 @@ public sealed class KinBarConfig
     public int ClipboardRetentionMinutes { get; set; }
     public bool? ShowClockSeconds { get; set; }
     public bool? ShowLiveStatusDots { get; set; }
+    // Null follows the shared finish. Explicit choices also support other palettes.
+    public bool? FolioLayout { get; set; }
+    public bool AutoResources { get; set; }
+    public bool AutoWeather { get; set; }
+    public bool CompactFolio { get; set; }
+    public bool TrayColour { get; set; }
+    public string TrayAction { get; set; } = "Menu";
+    public bool TrayDrawer { get; set; } = true;
+    public bool TrayOverview { get; set; } = true;
+    public bool TrayFences { get; set; } = true;
+    public bool TrayLayout { get; set; } = true;
+    public bool Clock12Hour { get; set; }
+    public bool ClockDate { get; set; } = true;
     public int? StudioRadius { get; set; }
     public int GlassOpacity { get; set; } = 8;
     public bool WallpaperEdges { get; set; } = true;

@@ -55,6 +55,8 @@ public sealed class NetworkView : Button
             VerticalAlignment = VerticalAlignment.Center,
             Child = connGlyph
         };
+        if (theme.CurrentPreset is ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass)
+            iconBadge.Visibility = Visibility.Collapsed;
         iconBadge.SetResourceReference(Border.BackgroundProperty, "Kin.WellFillBrush");
         iconBadge.SetResourceReference(Border.BorderBrushProperty, "Kin.SubtleBorderBrush");
 

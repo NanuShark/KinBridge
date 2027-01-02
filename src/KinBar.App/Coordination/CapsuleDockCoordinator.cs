@@ -86,8 +86,12 @@ public sealed class CapsuleDockCoordinator : IDisposable
     private bool _currentSignature;
     private bool _currentEmphasis;
     private bool _currentFreeform;
-    private bool Signature => !_config.FreeformLayout && _config.SignatureLayout;
-    private bool Featured(CapsuleWindow win) => _config.UsesIslands && _config.EmphasizeCenter && win.CapsuleId == "center";
+    private bool Folio => !_config.FreeformLayout &&
+        (_config.FolioLayout ?? _config.ActiveTheme is ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass);
+    private bool UsesIslands => !Folio && _config.UsesIslands;
+    private bool Signature => !Folio && !_config.FreeformLayout && _config.SignatureLayout;
+    private bool _currentFolio;
+    private bool Featured(CapsuleWindow win) => UsesIslands && _config.EmphasizeCenter && win.CapsuleId == "center";
 
     private void StyleIsland(CapsuleWindow win)
     {
@@ -262,6 +266,8 @@ public sealed class CapsuleDockCoordinator : IDisposable
         PositionAllWindows();
 
         _center.Changed += SyncAiVisibility;
+        _systemStatus.TelemetryUpdated += OnFolioTelemetry;
+        _weather.WeatherUpdated += OnFolioWeather;
         _center.Start();
         if (_config.IsWidgetEnabled(WidgetPackRegistry.CapsuleWeather))
             _weather.Start();
@@ -275,7 +281,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         CheckWindowsPins(null, EventArgs.Empty);
         if (savedTheme?.UpdatedByApp != "kinstudio") PublishSharedTheme();
         var activeIds = _registry.ResolveActiveWidgets(_config).Select(w => w.Id);
-        _log($"Initialized {(_config.UsesIslands ? "floating" : "unified")} bar ({string.Join(", ", activeIds)}) | SafePreviewMode={_config.SafePreviewMode} | Theme={_config.ActiveTheme} | Corin={_config.CorinIntegrationEnabled} | PinnedApps={_config.PinnedApps.Count}");
+        _log($"Initialized {(UsesIslands ? "floating" : "unified")} bar ({string.Join(", ", activeIds)}) | SafePreviewMode={_config.SafePreviewMode} | Theme={_config.ActiveTheme} | Corin={_config.CorinIntegrationEnabled} | PinnedApps={_config.PinnedApps.Count}");
     }
 
     public void PlayStartupAnimation()
@@ -289,6 +295,15 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
     public void SetTheme(ThemePreset preset)
     {
+        if (_config.ActiveTheme != preset && preset is (ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass))
+        {
+            _config.FolioLayout = true;
+            _config.StudioRadius = 26;
+            _config.GlassOpacity = preset == ThemePreset.FolioPorcelain ? 94 : 84;
+            _config.GlassAccent = ThemeManager.DefaultAccentHex(preset);
+            _config.WallpaperEdges = _config.CircadianGlass = false;
+            _config.ColorMatchMode = "custom";
+        }
         _config.ActiveTheme = preset;
         _config.ApplyGlassOptions(_themeManager);
         ApplyDynamicGlassState(_windowTracker.HasMaximizedWindow, reapplyTheme: false);
@@ -297,6 +312,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         ApplyDynamicGlassState(_windowTracker.HasMaximizedWindow, reapplyTheme: false);
         _persistence.Save(_config);
         PublishSharedTheme();
+        RefreshFolioLayout();
         PositionAllWindows();
         _log($"Theme switched to {preset}");
     }
@@ -346,6 +362,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
             else if (message.Topic == KinBridgeTopics.ThemeSync && _kinBridge?.LoadSharedTheme() is { UpdatedByApp: "kinstudio" } state)
             {
                 ApplyStudioTheme(state);
+                RefreshFolioLayout();
                 PositionAllWindows();
                 _settingsFlyout?.RefreshMode();
             }
@@ -362,6 +379,8 @@ public sealed class CapsuleDockCoordinator : IDisposable
         if (!Enum.TryParse<ThemePreset>(theme.ActiveTheme, ignoreCase: true, out var preset))
             preset = ThemePreset.PremiumGlass;
 
+        if (_config.ActiveTheme != preset && preset is (ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass))
+            _config.FolioLayout = true;
         _config.ActiveTheme = preset;
         _config.GlassOpacity = Math.Clamp(theme.GlassOpacity, 4, 95);
         _config.GlassAccent = string.IsNullOrWhiteSpace(theme.GlassAccent) ? _config.GlassAccent : theme.GlassAccent;
@@ -422,9 +441,16 @@ public sealed class CapsuleDockCoordinator : IDisposable
         else if (!shouldRun && _circadianTimer.IsEnabled) _circadianTimer.Stop();
     }
 
+    private void RefreshFolioLayout()
+    {
+        if (_currentFolio == Folio) return;
+        _hoverController.HideNow();
+        RebuildWidgets(refreshContent: true);
+    }
+
     private void ApplyBarHeight()
     {
-        int h = Math.Clamp(_config.BarHeight, 48, 60);
+        int h = Folio ? (_config.CompactFolio ? 44 : 52) : Math.Clamp(_config.BarHeight, 48, 60);
         _linkedDock.Height = _linkedDock.MinHeight = _linkedDock.MaxHeight = h;
         foreach (CapsuleWindow fw in _floatingWindows.Values)
         {
@@ -641,7 +667,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
     private int DockHeight()
     {
-        int height = _config.UsesIslands && _floatingWindows.Count > 0
+        int height = UsesIslands && _floatingWindows.Count > 0
             ? _floatingWindows.Values.Where(w => _config.GetOrCreateLayoutState(_config.ActiveProfile, w.CapsuleId, 99).IsLinked)
                 .Select(w => w.GetPhysicalBounds().Height).DefaultIfEmpty(BarHeightPx).Max()
             : _linkedDock.GetPhysicalBounds().Height;
@@ -679,13 +705,14 @@ public sealed class CapsuleDockCoordinator : IDisposable
         RebuildWidgets();
         _persistence.Save(_config);
         PositionAllWindows();
-        if (!_config.UsesIslands) _linkedDock.PlaySnapConfirmShimmer();
+        if (!UsesIslands) _linkedDock.PlaySnapConfirmShimmer();
         _log("Returned all widgets to the dock");
     }
 
     public void ResetLayout()
     {
         _config.FreeformLayout = false;
+        _config.FolioLayout = null;
         _config.FloatingLayout = _config.SignatureLayout = _config.EmphasizeCenter = true;
         _config.IslandSpacing = 10;
         _config.LayoutLocked = false;
@@ -752,7 +779,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
     public void OpenSettings() => OpenSettingsOnTab(null);
 
-    private void OpenSettingsOnTab(string? tab)
+    public void OpenSettingsOnTab(string? tab)
     {
         _hoverController.HideNow();
         _appDrawer?.Hide();
@@ -820,9 +847,10 @@ public sealed class CapsuleDockCoordinator : IDisposable
                 }
             }
         }
-        bool rebuild = _config.UsesIslands != _currentFloating || _config.LayoutLocked != _currentLocked ||
+        bool rebuild = Folio != _currentFolio || UsesIslands != _currentFloating || _config.LayoutLocked != _currentLocked ||
             _config.FreeformLayout != _currentFreeform || Signature != _currentSignature || _config.EmphasizeCenter != _currentEmphasis;
         if (rebuild) RebuildWidgets();
+        else if (Folio) _linkedDock.FolioGap = Math.Clamp(_config.IslandSpacing, 4, 28);
         PositionAllWindows();
         _layoutSave.Stop();
         if (rebuild)
@@ -834,6 +862,35 @@ public sealed class CapsuleDockCoordinator : IDisposable
     }
 
     private bool _aiVisible;
+    private long _lastLoad;
+    private int _busySamples;
+
+    private void OnFolioTelemetry(object? sender, SystemTelemetrySnapshot sample)
+    {
+        if (_disposed || !Folio || !_config.AutoResources) return;
+        _linkedDock.Dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed || !Folio || !_config.AutoResources) return;
+            bool busy = sample.CpuPercent >= 80 || sample.MemoryPercent >= 85 || sample.Performance.GpuPercent >= 80;
+            _busySamples = busy ? Math.Min(2, _busySamples + 1) : 0;
+            if (_busySamples >= 2) _lastLoad = Environment.TickCount64;
+            UpdateFolioWidgets();
+        });
+    }
+
+    private void OnFolioWeather(WeatherSnapshot? sample) =>
+        _linkedDock.Dispatcher.InvokeAsync(UpdateFolioWidgets);
+
+    private void UpdateFolioWidgets()
+    {
+        if (_disposed || !Folio) return;
+        _linkedDock.ShowFolioWidget("system", !_config.AutoResources ||
+            (_lastLoad != 0 && Environment.TickCount64 - _lastLoad < 15000));
+        var weather = _weather.LatestSnapshot;
+        _linkedDock.ShowFolioWidget("weather", !_config.AutoWeather ||
+            weather is { RainChancePercent: >= 60 } or { WeatherCode: >= 51 });
+    }
+
     private void SyncAiVisibility()
     {
         bool visible = _config.IsWidgetEnabled("ai") && _center.ActiveTools.Length > 0;
@@ -851,7 +908,9 @@ public sealed class CapsuleDockCoordinator : IDisposable
         _currentFreeform = _config.FreeformLayout;
         _linkedDock.PinCenter = Signature;
         _currentEmphasis = _config.EmphasizeCenter;
-        _currentFloating = _config.UsesIslands;
+        _currentFloating = UsesIslands;
+        _currentFolio = Folio;
+        ApplyBarHeight();
         _currentLocked = _config.LayoutLocked;
         _linkedDock.LayoutLocked = _currentLocked;
         var active = _registry.ResolveActiveWidgets(_config)
@@ -877,7 +936,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
             CapsuleLayoutState state = _config.GetOrCreateLayoutState(_config.ActiveProfile, desc.Id, desc.DefaultOrder);
 
             if (Signature && desc.Id == "center") state.IsLinked = true;
-            if (state.IsLinked && !_config.UsesIslands)
+            if (state.IsLinked && !UsesIslands)
             {
                 if (_floatingWindows.Remove(desc.Id, out CapsuleWindow? floating))
                 {
@@ -886,7 +945,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
                 }
 
                 var view = CreateWidgetView(desc.Id);
-                if (view is CenterHubWidgetView hub) hub.SetFeatured(_config.EmphasizeCenter);
+                if (view is CenterHubWidgetView hub) hub.SetFeatured(!Folio && _config.EmphasizeCenter);
                 linkedList.Add((desc.Id, state.LinkedOrder, view));
             }
             else
@@ -895,10 +954,13 @@ public sealed class CapsuleDockCoordinator : IDisposable
             }
         }
 
+        _clockView?.ConfigureClock(_config);
         _hasLinkedWidgets = linkedList.Count > 0;
         linkedList.Sort((a, b) => a.Order.CompareTo(b.Order));
 
-        _linkedDock.SetLinkedWidgets(linkedList.Select(x => (x.Id, x.View)).ToList());
+        _linkedDock.FolioGap = Math.Clamp(_config.IslandSpacing, 4, 28);
+        _linkedDock.SetLinkedWidgets(linkedList.Select(x => (x.Id, x.View)).ToList(), Folio);
+        UpdateFolioWidgets();
         if (linkedList.Count > 0)
         {
             _pendingHideEmptyLinkedDock = false;
@@ -1158,12 +1220,12 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
     private void QueueIslandLayout()
     {
-        if (_disposed || _positionQueued || !_config.UsesIslands) return;
+        if (_disposed || _positionQueued || !UsesIslands) return;
         _positionQueued = true;
         Application.Current.Dispatcher.InvokeAsync(() =>
         {
             _positionQueued = false;
-            if (!_disposed && _config.UsesIslands && _draggingId == null) PositionAllWindows();
+            if (!_disposed && UsesIslands && _draggingId == null) PositionAllWindows();
         }, DispatcherPriority.Loaded);
     }
 
@@ -1225,7 +1287,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
             ArrangeIslands();
             return;
         }
-        if (_config.UsesIslands) ArrangeIslands();
+        if (UsesIslands) ArrangeIslands();
         else PositionLinkedDock();
 
         var monitors = DwmGlassHelper.GetMonitors();
@@ -1253,14 +1315,23 @@ public sealed class CapsuleDockCoordinator : IDisposable
             return;
         }
 
-        _linkedDock.UpdateLayout();
         MonitorBounds primary = DockMonitor;
         var bounds = _config.SafePreviewMode ? primary.WorkRect : primary.MonitorRect;
+        _linkedDock.MaxWidth = Folio
+            ? Math.Max(1, bounds.Width - 12) / System.Windows.Media.VisualTreeHelper.GetDpi(_linkedDock).DpiScaleX
+            : double.PositiveInfinity;
+        _linkedDock.UpdateLayout();
         NativeMethods.RECT rect = _linkedDock.GetPhysicalBounds();
         int widthPx = rect.Width > 40 ? rect.Width : 400;
         int minX = bounds.Left + 6;
         int maxX = Math.Max(minX, bounds.Right - widthPx - 6);
         int x = primary.WorkRect.Left + (primary.WorkRect.Width - widthPx) / 2;
+        // Keep the launcher and status groups still as Prism expands to the left.
+        if (Folio && _linkedDock.HasSlot("center"))
+        {
+            var prism = _linkedDock.GetSlotScreenBounds("center");
+            x -= (prism.Width - (int)Math.Round(44 * System.Windows.Media.VisualTreeHelper.GetDpi(_linkedDock).DpiScaleX)) / 2;
+        }
         if (Signature && _linkedDock.HasSlot("center"))
         {
             var slot = _linkedDock.GetSlotScreenBounds("center");
@@ -1453,7 +1524,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         NativeMethods.RECT rect = fw.GetPhysicalBounds();
         int winWidth = Math.Max(60, rect.Width);
         int centerX = newX + winWidth / 2;
-        if (_config.UsesIslands)
+        if (UsesIslands)
         {
             var rows = RailIslands().Where(w => w != fw).Select(w => w.GetPhysicalBounds().Top);
             railY = rows.Append(railY).MinBy(y => Math.Abs(newY - y));
@@ -1465,11 +1536,11 @@ public sealed class CapsuleDockCoordinator : IDisposable
 
         if (nearRail)
         {
-            if (_config.UsesIslands) centerX = newX + _dragStartCursor.X - _dragStartRect.Left;
+            if (UsesIslands) centerX = newX + _dragStartCursor.X - _dragStartRect.Left;
             (int slotX, int slotOrder) = ComputeInsertionSlot(fw.CapsuleId, centerX, primary, railY);
             _pendingSnapOrder = slotOrder;
             _isSnapPreviewVisible = true;
-            int slotWidth = _config.UsesIslands ? Math.Min(winWidth, 60) : winWidth;
+            int slotWidth = UsesIslands ? Math.Min(winWidth, 60) : winWidth;
             _snapGlow.ShowAtPhysical(slotX, railY, slotWidth, rect.Height);
             double proximity = 1.0 - Math.Clamp(Math.Abs(newY - railY) / (double)SnapBackVerticalThresholdPx, 0, 1);
             int targetY = _config.DockEdge == DockEdge.Bottom ? railY : railY + rect.Height;
@@ -1494,7 +1565,7 @@ public sealed class CapsuleDockCoordinator : IDisposable
         {
             state.IsLinked = true;
             ReassignLinkedOrder(fw.CapsuleId, _pendingSnapOrder);
-            if (!_config.UsesIslands)
+            if (!UsesIslands)
             {
                 RebuildWidgets();
                 PositionLinkedDock();
@@ -1532,13 +1603,13 @@ public sealed class CapsuleDockCoordinator : IDisposable
         else state.IsLinked = true;
         RebuildWidgets();
         PositionAllWindows();
-        if (!_config.UsesIslands) _linkedDock.PlaySnapConfirmShimmer();
+        if (!UsesIslands) _linkedDock.PlaySnapConfirmShimmer();
         _persistence.Save(_config);
     }
 
     private (int SlotX, int SlotOrder) ComputeInsertionSlot(string movingId, int cursorX, MonitorBounds primary, int railY = 0)
     {
-        if (_config.UsesIslands)
+        if (UsesIslands)
         {
             var rects = RailIslands().Where(w => w.CapsuleId != movingId).Select(w => w.GetPhysicalBounds()).ToList();
             int index = 0;
@@ -1717,6 +1788,8 @@ public sealed class CapsuleDockCoordinator : IDisposable
         NativeVolumeOsdSuppressor.Stop();
         _volumeMonitor.Dispose();
         _center.Changed -= SyncAiVisibility;
+        _systemStatus.TelemetryUpdated -= OnFolioTelemetry;
+        _weather.WeatherUpdated -= OnFolioWeather;
         _center.Dispose();
         _weather.Dispose();
         _pinTimer.Tick -= CheckWindowsPins;

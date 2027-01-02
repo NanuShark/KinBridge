@@ -72,7 +72,7 @@ public partial class FenceWindow : Window
         }
     }
 
-    private sealed record FenceTabVm(string Id, string Title, bool IsActive, bool IsPortal, Visibility PortalIconVisibility, bool Cards)
+    private sealed record FenceTabVm(string Id, string Title, bool IsActive, bool IsPortal, Visibility PortalIconVisibility, bool Cards, string CountText)
     {
         public double UnderlineWidth => Cards ? 0 : 16;
     }
@@ -637,8 +637,10 @@ public partial class FenceWindow : Window
         UpdateAddButton();
 
         bool isExpanded = !Config.IsRolledUp || _isHoverExpanded || _isPeeking;
-        AddItemBtn.Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed;
         bool isSideDocked = Config.DockedSide is FenceDockSide.Left or FenceDockSide.Right;
+        AddItemBtn.Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed;
+        FooterBorder.Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed;
+        PortalPathBar.Visibility = isExpanded && isPortal ? Visibility.Visible : Visibility.Collapsed;
         TabStripBorder.Visibility = isExpanded && Config.Tabs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         RefreshTabs();
 
@@ -659,14 +661,13 @@ public partial class FenceWindow : Window
         {
             HeaderBorder.Visibility = Visibility.Collapsed;
             BodyHost.Visibility = Visibility.Collapsed;
+            PortalPathBar.Visibility = Visibility.Collapsed;
+            FooterBorder.Visibility = Visibility.Collapsed;
             RevealContent(SideTabHost);
             SideTabHost.Visibility = Visibility.Visible;
 
             SideTitleText.Text = Config.Title;
             SideCountText.Text = CountText.Text;
-            SideAccentBar.HorizontalAlignment = Config.DockedSide == FenceDockSide.Left
-                ? HorizontalAlignment.Right
-                : HorizontalAlignment.Left;
             SideExpandGlyph.Text = Config.DockedSide == FenceDockSide.Left ? "\uE76C" : "\uE76B";
             SideTabHost.ToolTip = Config.Title;
 
@@ -1335,6 +1336,12 @@ public partial class FenceWindow : Window
         }
         ApplyRollUpState();
         _save();
+    }
+
+    private void OnPortalPathClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(ActivePortalFolderPath) && Directory.Exists(ActivePortalFolderPath))
+            DesktopLayerHelper.LaunchTarget(ActivePortalFolderPath!);
     }
 
     private void OnAddItemClick(object sender, RoutedEventArgs e)

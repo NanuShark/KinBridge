@@ -33,6 +33,7 @@ public partial class App : Application
     private TrayHostService? _trayHost;
     private CapsuleDockCoordinator? _coordinator;
     private TrayIconService? _trayIcon;
+    internal void RefreshTrayStyle(bool colour) => _trayIcon?.SetColourIcon(colour);
     private DispatcherTimer? _autoExitTimer;
     private string _logPath = string.Empty;
 
@@ -257,8 +258,12 @@ public partial class App : Application
                     Shutdown(0);
                 },
                 toggleKinDeck: () => _coordinator.ToggleKinDeckFences(),
+                preferences: config,
+                chooseFinish: _coordinator.SetTheme,
+                editLayout: () => _coordinator.OpenSettingsOnTab("Layout"),
                 kinDeckAvailable: () => KinDeckAccess.Running(_kinBridge) != null || KinDeckAccess.FindExecutable() != null);
 
+            RefreshTrayStyle(config.TrayColour);
             Log($"WinEventHook active={_windowTracker.IsHookActive} | FullscreenGuard active={_fullscreenGuard.IsHookActive} | ClipboardListener active={_clipboard.IsListenerActive} | ConfigPath={_persistence.ConfigFilePath}");
 
             ConfigureOptionalExitTimer(e.Args);

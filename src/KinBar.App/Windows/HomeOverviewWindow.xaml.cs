@@ -182,10 +182,19 @@ public partial class HomeOverviewWindow : Window
         RefreshHeaderStatus();
     }
 
+    private void OnCloseOverviewClick(object sender, RoutedEventArgs e) => HideOverview();
+
+    private void OnStartFocus25Click(object sender, RoutedEventArgs e)
+    {
+        if (_center.Focus is null || _center.Focus.Contains("complete", StringComparison.OrdinalIgnoreCase))
+            _center.ToggleFocus();
+        RefreshPresets();
+    }
+
     private void RefreshDesktopStrip()
     {
         DesktopStrip.Children.Clear();
-        string[] labels = ["Desktop 1", "Desktop 2", "Desktop 3"];
+        string[] labels = ["Desk 1", "Desk 2", "Desk 3"];
         for (int i = 0; i < labels.Length; i++)
         {
             int idx = i;
@@ -194,21 +203,21 @@ public partial class HomeOverviewWindow : Window
             {
                 Content = labels[i],
                 Style = (Style)FindResource("KinPillButtonStyle"),
-                Padding = new Thickness(9, 4, 9, 4),
-                Margin = new Thickness(2, 0, 2, 0),
-                FontSize = 10.5
+                Padding = new Thickness(12, 6, 12, 6),
+                Margin = new Thickness(0, 0, 8, 0),
+                FontSize = 11.5
             };
             if (active)
             {
-                btn.SetResourceReference(BackgroundProperty, "Kin.SurfaceActiveBrush");
-                btn.SetResourceReference(BorderBrushProperty, "Kin.AccentBrush");
-                btn.SetResourceReference(ForegroundProperty, "Kin.TextPrimaryBrush");
+                btn.Background = new SolidColorBrush(Color.FromArgb(0x20, 0xD9, 0xEC, 0x8C));
+                btn.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD9, 0xEC, 0x8C));
+                btn.Foreground = new SolidColorBrush(Color.FromRgb(0xF3, 0xEC, 0xE4));
             }
             else
             {
-                btn.Background = Brushes.Transparent;
-                btn.BorderBrush = Brushes.Transparent;
-                btn.SetResourceReference(ForegroundProperty, "Kin.TextSecondaryBrush");
+                btn.Background = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF));
+                btn.BorderBrush = new SolidColorBrush(Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF));
+                btn.Foreground = new SolidColorBrush(Color.FromRgb(0xCF, 0xC3, 0xCB));
             }
             btn.Click += (_, _) =>
             {
@@ -342,7 +351,7 @@ public partial class HomeOverviewWindow : Window
             .ToList();
 
         WindowsList.ItemsSource = running;
-        WindowCountText.Text = running.Count == 1 ? "1 window" : $"{running.Count} windows";
+        WindowCountText.Text = running.Count == 1 ? "1 open" : $"{running.Count} open";
         NoWindowsText.Text = !_tracker.IsHookActive
             ? "Window tracking is unavailable right now."
             : "No open windows yet.";

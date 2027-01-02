@@ -24,8 +24,8 @@ public partial class HudOverlayWindow : Window
     private const uint MDT_EFFECTIVE_DPI = 0;
     private static readonly IntPtr HWND_TOPMOST = new(-1);
 
-    private static readonly SolidColorBrush AmberBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24)));
-    private static readonly SolidColorBrush CoralBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xFB, 0x71, 0x85)));
+    private static readonly SolidColorBrush AmberBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xEF, 0xBC, 0x7B)));
+    private static readonly SolidColorBrush CoralBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF0, 0x8A, 0x6C)));
 
     private readonly PulseConfig _config;
     private readonly Action _save;
@@ -88,17 +88,35 @@ public partial class HudOverlayWindow : Window
         PillPanel.Visibility = isPill ? Visibility.Visible : Visibility.Collapsed;
         StackPanelLayout.Visibility = isPill ? Visibility.Collapsed : Visibility.Visible;
 
+        PillCpuGroup.Visibility = _config.ShowCpu ? Visibility.Visible : Visibility.Collapsed;
+        PillGpuGroup.Visibility = _config.ShowGpu ? Visibility.Visible : Visibility.Collapsed;
+        PillRamGroup.Visibility = _config.ShowRam ? Visibility.Visible : Visibility.Collapsed;
+        StackCpuRow.Visibility = _config.ShowCpu ? Visibility.Visible : Visibility.Collapsed;
+        StackGpuRow.Visibility = _config.ShowGpu ? Visibility.Visible : Visibility.Collapsed;
+        StackRamRow.Visibility = _config.ShowRam ? Visibility.Visible : Visibility.Collapsed;
+
+        // Avoid trailing margin on the last visible metric in pill layout.
+        var lastMetric = _config.ShowRam ? PillRamGroup : _config.ShowGpu ? PillGpuGroup : _config.ShowCpu ? PillCpuGroup : null;
+        bool anyRight = _config.ShowClock || _config.ShowSessionTimer;
+        PillCpuGroup.Margin = new Thickness(0, 0, _config.ShowGpu || _config.ShowRam || anyRight ? 11 : 0, 0);
+        PillGpuGroup.Margin = new Thickness(0, 0, _config.ShowRam || anyRight ? 11 : 0, 0);
+        PillRamGroup.Margin = new Thickness(0, 0, anyRight ? 11 : 0, 0);
+
+        StackCpuRow.Margin = new Thickness(0, 0, 0, _config.ShowGpu || _config.ShowRam ? 7 : 0);
+        StackGpuRow.Margin = new Thickness(0, 0, 0, _config.ShowRam ? 7 : 0);
+
         PillCpuTemp.Visibility = _config.ShowTemps ? Visibility.Visible : Visibility.Collapsed;
         PillGpuTemp.Visibility = _config.ShowTemps ? Visibility.Visible : Visibility.Collapsed;
         StackCpuTemp.Visibility = _config.ShowTemps ? Visibility.Visible : Visibility.Collapsed;
         StackGpuTemp.Visibility = _config.ShowTemps ? Visibility.Visible : Visibility.Collapsed;
 
-        bool anyRight = _config.ShowClock || _config.ShowSessionTimer;
-        PillClockDivider.Visibility = anyRight ? Visibility.Visible : Visibility.Collapsed;
+        PillClockDivider.Visibility = lastMetric != null && anyRight ? Visibility.Visible : Visibility.Collapsed;
         PillClock.Visibility = _config.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         PillSession.Visibility = _config.ShowSessionTimer ? Visibility.Visible : Visibility.Collapsed;
+        PillSession.Margin = new Thickness(_config.ShowClock ? 11 : 0, 0, 0, 0);
         StackClock.Visibility = _config.ShowClock ? Visibility.Visible : Visibility.Collapsed;
         StackSessionRow.Visibility = _config.ShowSessionTimer ? Visibility.Visible : Visibility.Collapsed;
+        StackSessionDivider.Visibility = _config.ShowSessionTimer && lastMetric != null ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateLayout();
         PositionAtAnchor(_config.Anchor);
@@ -226,25 +244,37 @@ public partial class HudOverlayWindow : Window
         PillClock.Text = clockTxt;
         StackClock.Text = clockTxt;
         PillSession.Text = sessionTxt;
-        StackSession.Text = $"Session {sessionTxt}";
+        StackSession.Text = sessionTxt;
 
-        if (remind)
+        bool cpuHot = s.CpuTempC >= 85;
+        bool gpuHot = s.GpuTempC >= 85;
+        bool heatAlert = cpuHot || gpuHot;
+
+        if (heatAlert || remind)
         {
-            PillClock.Foreground = AmberBrush;
-            StackClock.Foreground = AmberBrush;
             PillPulseDot.Fill = AmberBrush;
             StackPulseDot.Fill = AmberBrush;
-            PillTimeCheckBadge.Visibility = Visibility.Visible;
-            StackTimeCheckBadge.Visibility = Visibility.Visible;
+            if (heatAlert)
+            {
+                AlertTitleText.Text = "Temperature elevated";
+                AlertDetailText.Text = cpuHot && gpuHot
+                    ? $"CPU {s.CpuTempC:0}°C · GPU {s.GpuTempC:0}°C"
+                    : cpuHot
+                        ? $"CPU {s.CpuTempC:0}°C"
+                        : $"GPU {s.GpuTempC:0}°C";
+            }
+            else
+            {
+                AlertTitleText.Text = "A little time check";
+                AlertDetailText.Text = $"{sessionTxt} session · take a breather";
+            }
+            AlertBar.Visibility = Visibility.Visible;
         }
         else
         {
-            PillClock.SetResourceReference(TextBlock.ForegroundProperty, "Kin.AccentBrush");
-            StackClock.SetResourceReference(TextBlock.ForegroundProperty, "Kin.AccentBrush");
             PillPulseDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Kin.AccentBrush");
             StackPulseDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Kin.AccentBrush");
-            PillTimeCheckBadge.Visibility = Visibility.Collapsed;
-            StackTimeCheckBadge.Visibility = Visibility.Collapsed;
+            AlertBar.Visibility = Visibility.Collapsed;
         }
     }
 

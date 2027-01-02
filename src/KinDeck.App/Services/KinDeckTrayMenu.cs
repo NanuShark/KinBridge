@@ -44,6 +44,25 @@ internal sealed partial class KinDeckTrayMenu : DesktopTrayMenu
         Add("Recover orphaned files", "\uE777", recoverOrphans);
 
         Group("Preferences");
+        Add("KinDeck settings", "\uE713", () => CoreKin.UI.Tokens.FolioPreferences.Open("KinDeck",
+            ("Fences", page =>
+            {
+                page.Toggle("Show desktop fences", getVisible(), toggleVisible);
+                if (getFenceCount() > 0) page.Toggle("Lock all fences", getAllLocked(), toggleLockAll);
+                page.Toggle("Double-click desktop to toggle", getDoubleClickToggle(), toggleDoubleClickDesktop);
+                page.Row("Desktop fence", "Create", newFence);
+                page.Row("Folder portal", "Choose folder", newPortalFence);
+            }),
+            ("Organisation", page =>
+            {
+                page.Row("Auto-sort rules", "Edit rules", openRules);
+                page.Row("Orphaned managed files", "Recover", recoverOrphans);
+            }),
+            ("System", page =>
+            {
+                page.Row("Shared KinStudio finish", "Refresh", syncThemeFromBridge);
+                page.Toggle("Start with Windows", getStartWithWindows(), toggleStartWithWindows);
+            })));
         var doubleClick = Switch("Double-click to toggle fences", "\uE962", toggleDoubleClickDesktop);
         doubleClick.ToolTipText = "Double-click an empty area of the desktop to hide or show fences.";
         var startup = Switch("Start with Windows", "\uE7F4", toggleStartWithWindows);

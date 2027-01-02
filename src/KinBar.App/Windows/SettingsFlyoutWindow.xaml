@@ -9,79 +9,57 @@
         Background="Transparent"
         ShowInTaskbar="False"
         Topmost="True"
-        Width="432"
-        SizeToContent="Height"
-        UseLayoutRounding="True"
-        SnapsToDevicePixels="True"
-        KeyDown="OnWindowKeyDown"
-        Deactivated="OnWindowDeactivated">
-
-    <local:GlassFrame x:Name="FlyoutBorder"
-            PressScaleEnabled="False"
-            Background="{DynamicResource Kin.SurfaceElevatedBrush}"
-            BorderBrush="{DynamicResource Kin.DirectionalRimBrush}"
-            BorderThickness="1"
-            CornerRadius="{DynamicResource Kin.CapsuleCornerRadius}"
-            Padding="18"
-            ClipToBounds="True">
-        <StackPanel>
-            <!-- Header -->
-            <Grid Margin="0,0,0,14">
-                <Image Source="/KinBar.App;component/Assets/KinBar.png" Width="36" Height="36"
-                       HorizontalAlignment="Left" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <StackPanel Margin="44,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="KinBar"
-                               FontFamily="{DynamicResource Kin.PrimaryFont}"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
-                    <TextBlock x:Name="Tagline" Text="Your desktop. Your flow."
-                               FontFamily="{DynamicResource Kin.PrimaryFont}"
-                               FontSize="11"
-                               Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                </StackPanel>
-                <Border Background="#1A34D399"
-                        BorderBrush="#4834D399"
-                        BorderThickness="1"
-                        CornerRadius="7"
-                        Padding="8,3"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center">
-                    <TextBlock x:Name="ModeBadgeText"
-                               Text="SAFE PREVIEW"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}"
-                               FontSize="8.5"
-                               FontWeight="Bold"
-                               Foreground="{DynamicResource Kin.StatusGoodBrush}" />
-                </Border>
-            </Grid>
-
-            <!-- Segmented Tab Bar -->
-            <Border Background="{DynamicResource Kin.WellFillBrush}"
-                    BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="11"
-                    Padding="3"
-                    Margin="0,0,0,14">
-                <Grid x:Name="SettingsTabs">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="1.12*"/>
-                        <ColumnDefinition Width="1.65*"/>
-                        <ColumnDefinition Width="1.27*"/>
-                        <ColumnDefinition Width="1.1*"/>
-                    </Grid.ColumnDefinitions>
-                    <Button Content="Home" Tag="Home" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" FontSize="11.5" Click="OnSettingsTabClick"/>
-                    <Button Grid.Column="1" x:Name="TabLayoutBtn" Content="Layout" Tag="Layout" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="0,0,2,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                    <Button Grid.Column="2" x:Name="TabAppearanceBtn" Content="Appearance" Tag="Appearance" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="1,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                    <Button Grid.Column="3" x:Name="TabWidgetsBtn" Content="Widgets" Tag="Widgets" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="1,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                    <Button Grid.Column="4" x:Name="TabSystemBtn" Content="System" Tag="System" Style="{StaticResource KinPillButtonStyle}" Padding="2,7" Margin="2,0,0,0" FontSize="11.5" Click="OnSettingsTabClick" />
-                </Grid>
-            </Border>
-
-            <!-- Scrollable Tab Content -->
-            <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" MaxHeight="520" Margin="0,0,-4,0" Padding="0,0,4,0">
-                <StackPanel>
+        Width="884" Height="650" MaxWidth="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Width}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" KeyDown="OnWindowKeyDown">
+    <local:GlassFrame x:Name="FlyoutBorder" PressScaleEnabled="False" CornerRadius="22"
+            Background="{DynamicResource Kin.SurfaceElevatedBrush}" BorderBrush="{DynamicResource Kin.DirectionalRimBrush}" BorderThickness="1" ClipToBounds="True">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Background="#251F2A" CornerRadius="22,0,0,22" Padding="14,20">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,18">
+              <Image Source="/KinBar.App;component/Assets/KinBar.png" Width="38" Height="38"/>
+              <StackPanel Margin="10,0,0,0"><TextBlock Text="KinBar" FontSize="17" FontWeight="SemiBold" Foreground="#FFF4ED"/>
+                <TextBlock x:Name="Tagline" Text="Folio" Foreground="#C8BACA" FontSize="11"/></StackPanel>
+            </StackPanel>
+            <TextBlock x:Name="ModeBadgeText" DockPanel.Dock="Bottom" Foreground="#D9EC8C" Margin="10,12,0,0" FontSize="11" FontWeight="SemiBold"/>
+            <TextBlock Text="PREFERENCES" DockPanel.Dock="Top" FontFamily="Consolas" FontSize="11" Foreground="#BEABBD" Margin="10,5,0,10"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="SettingsTabs">
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Appearance" Tag="Appearance" Click="OnSettingsTabClick"/>
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Layout" Tag="Layout" Click="OnSettingsTabClick"/>
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Pinned apps" Tag="Pinned apps" Click="OnSettingsTabClick"/>
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Widgets" Tag="Widgets" Click="OnSettingsTabClick"/>
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Clock" Tag="Clock" Click="OnSettingsTabClick"/>
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Tray icon" Tag="Tray icon" Click="OnSettingsTabClick"/>
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="System" Tag="System" Click="OnSettingsTabClick"/>
+                <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Home" Tag="Home" Click="OnSettingsTabClick"/>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+        <DockPanel Grid.Column="1" Margin="24,16,24,16" TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16" MouseLeftButtonDown="DragSettings" Background="Transparent">
+            <Button DockPanel.Dock="Right" Content="&#x2715;" ToolTip="Close" AutomationProperties.Name="Close settings" Click="CloseSettings" Style="{StaticResource KinPillButtonStyle}" Width="34" Height="34"/>
+            <TextBlock x:Name="SectionTitle" FontFamily="Georgia" FontSize="30" VerticalAlignment="Center"/>
+          </DockPanel>
+          <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,12,0,0">
+            <Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Re-link all" Tag="" Click="OnRelinkAllClick"/><Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Reset layout" Tag="" Click="OnResetLayoutClick"/><Button x:Name="ExitButton" Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Exit KinBar" Tag="" Click="OnExitClick"/>
+          </UniformGrid>
+          <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+            <StackPanel>
+              <StackPanel x:Name="TrayPanel" Visibility="Collapsed">
+                <TextBlock Text="Left click" FontWeight="SemiBold" Margin="8,8"/>
+                <UniformGrid Columns="3"><Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Menu" Tag="Menu" Click="OnTrayAction"/><Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Settings" Tag="Settings" Click="OnTrayAction"/><Button Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="KinDesk" Tag="KinDesk" Click="OnTrayAction"/></UniformGrid>
+                <TextBlock Text="Right-click always opens the menu." Foreground="{DynamicResource Kin.TextSecondaryBrush}" Margin="8,7"/>
+                <CheckBox Content="Use the colour icon" Margin="8,10" IsChecked="{Binding TrayColour, Mode=TwoWay}" Click="OnPreference"/>
+                <TextBlock Text="Quick actions" FontWeight="SemiBold" Margin="8,20,0,8"/>
+                <CheckBox Content="App drawer" Margin="8,10" IsChecked="{Binding TrayDrawer, Mode=TwoWay}" Click="OnPreference"/><CheckBox Content="KinDesk overview" Margin="8,10" IsChecked="{Binding TrayOverview, Mode=TwoWay}" Click="OnPreference"/><CheckBox Content="Edit layout" Margin="8,10" IsChecked="{Binding TrayLayout, Mode=TwoWay}" Click="OnPreference"/><CheckBox Content="KinDeck fences" Margin="8,10" IsChecked="{Binding TrayFences, Mode=TwoWay}" Click="OnPreference"/>
+              </StackPanel>
+              <StackPanel x:Name="ClockPanel" Visibility="Collapsed">
+                <CheckBox Content="12-hour clock" Margin="8,10" IsChecked="{Binding Clock12Hour, Mode=TwoWay}" Click="OnPreference"/><CheckBox Content="Show seconds" Margin="8,10" IsChecked="{Binding ShowClockSeconds, Mode=TwoWay}" Click="OnPreference"/><CheckBox Content="Show day and date" Margin="8,10" IsChecked="{Binding ClockDate, Mode=TwoWay}" Click="OnPreference"/>
+              </StackPanel>
+              <StackPanel x:Name="PinsPanel" Visibility="Collapsed"/>
                     <UniformGrid x:Name="HomePanel" Columns="2">
                         <Button Content="Appearance" Tag="Appearance" Style="{StaticResource KinPillButtonStyle}" Margin="3" Padding="6,13" Click="OnSettingsTabClick" />
                         <Button Content="Fusion" Tag="Layout" Style="{StaticResource KinPillButtonStyle}" Margin="3" Padding="6,13" Click="OnSettingsTabClick" />
@@ -185,6 +163,25 @@
 
                     <!-- APPEARANCE TAB -->
                     <StackPanel x:Name="TabAppearancePanel" Visibility="Collapsed">
+                        <Border CornerRadius="16" Height="134" Margin="0,0,0,14">
+                          <Border.Background><ImageBrush ImageSource="/KinBar.App;component/Assets/Dusk.png" Stretch="UniformToFill"/></Border.Background>
+                          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,17">
+                            <Border CornerRadius="22" Background="#201924" Width="40" Height="40" Margin="0,0,9,0"><Image Source="/KinBar.App;component/Assets/KinBar.png" Width="28"/></Border>
+                            <Border CornerRadius="24" Background="{DynamicResource Kin.SurfaceBrush}" Padding="19,0" Height="46">
+                              <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center" Text="&#xE71D;    &#xE7F3;    &#xE8B7;    &#xE756;    &#xE8A9;"/>
+                            </Border>
+                            <Border CornerRadius="24" Background="{DynamicResource Kin.SurfaceBrush}" Padding="16,0" Height="46" Margin="9,0,0,0">
+                              <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="&#xE701;    &#xE767;    "/><TextBlock x:Name="SampleClock"/></StackPanel>
+                            </Border>
+                          </StackPanel>
+                        </Border>
+                        <UniformGrid Columns="2" Margin="0,0,0,10">
+                        <Button x:Name="FolioLight" Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Folio Porcelain" Tag="FolioPorcelain" Click="OnFinishClick"/>
+                        <Button x:Name="FolioSmoke" Style="{StaticResource KinPillButtonStyle}" Padding="9,9" Margin="3" Content="Folio Smoked Glass" Tag="FolioSmokedGlass" Click="OnFinishClick"/>
+                        </UniformGrid>
+                        <UniformGrid Columns="2" Margin="0,0,0,10">
+                          <CheckBox x:Name="FolioGrouping" Content="Folio groups" Margin="8,10" Click="OnPreference"/><CheckBox Content="Compact Folio" Margin="8,10" IsChecked="{Binding CompactFolio, Mode=TwoWay}" Click="OnPreference"/>
+                        </UniformGrid>
                         <Border Background="{DynamicResource Kin.TileFillBrush}"
                                 BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
                                 BorderThickness="1"
@@ -344,6 +341,10 @@
 
                     <!-- WIDGETS TAB -->
                     <StackPanel x:Name="TabWidgetsPanel" Visibility="Collapsed">
+                        <TextBlock Text="Automatic Folio widgets" FontWeight="SemiBold" Margin="8,3"/>
+                        <TextBlock Text="Enable the widget below, then choose when its pill appears in Folio." Margin="8,3" TextWrapping="Wrap"/>
+                        <CheckBox Margin="8,6" Content="Resources only during high load" IsChecked="{Binding AutoResources, Mode=TwoWay}" Click="OnPreference" />
+                        <CheckBox Margin="8,6,8,16" Content="Weather only for likely rain or precipitation" IsChecked="{Binding AutoWeather, Mode=TwoWay}" Click="OnPreference" />
                         <Border Background="{DynamicResource Kin.TileFillBrush}"
                                 BorderBrush="{DynamicResource Kin.SubtleBorderBrush}"
                                 BorderThickness="1"
@@ -553,14 +554,7 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Action Footer -->
-            <Border BorderBrush="{DynamicResource Kin.DividerBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,12,0,0">
-                <UniformGrid Columns="3">
-                    <Button Style="{StaticResource KinPillButtonStyle}" Content="Re-link All" Padding="6,6" Margin="0,0,3,0" Click="OnRelinkAllClick" />
-                    <Button Style="{StaticResource KinPillButtonStyle}" Content="Reset Layout" Padding="6,6" Margin="2,0,2,0" Click="OnResetLayoutClick" />
-                    <Button x:Name="ExitButton" Style="{StaticResource KinPillButtonStyle}" Content="Exit KinBar" Padding="6,6" Margin="3,0,0,0" Click="OnExitClick" />
-                </UniformGrid>
-            </Border>
-        </StackPanel>
+        </DockPanel>
+      </Grid>
     </local:GlassFrame>
 </Window>

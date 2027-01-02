@@ -15,7 +15,7 @@ internal class DesktopTrayIcon : IDisposable
     private readonly System.Windows.Threading.Dispatcher _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
     private bool _disposed;
 
-    protected DesktopTrayIcon(string product, string title, DesktopTrayMenu menu, Action? leftClick = null)
+    protected DesktopTrayIcon(string product, string title, DesktopTrayMenu menu, Action? leftClick = null, Func<bool>? showMenuOnLeft = null)
     {
         _product = product;
         _menu = menu;
@@ -35,7 +35,7 @@ internal class DesktopTrayIcon : IDisposable
         {
             if (e.Button == WinForms.MouseButtons.Left)
             {
-                if (leftClick != null)
+                if (leftClick != null && showMenuOnLeft?.Invoke() != true)
                 {
                     leftClick();
                     return;
@@ -79,8 +79,19 @@ internal class DesktopTrayIcon : IDisposable
             previous.Dispose();
         });
 
+    private bool _colour;
+    internal void SetColourIcon(bool colour)
+    {
+        if (_disposed || _colour == colour) return;
+        _colour = colour;
+        var old = _icon;
+        _icon = BuildTrayIcon(WinForms.SystemInformation.SmallIconSize.Width, _lightTaskbar);
+        _notifyIcon.Icon = _icon;
+        old.Dispose();
+    }
+
     private Icon BuildTrayIcon(int size, bool light) =>
-        LoadTrayIcon(_product, size, light);
+        _colour ? LoadIcon(_product, _product, size) : LoadTrayIcon(_product, size, light);
 
     internal static Icon LoadTrayIcon(string product, int size, bool light) =>
         LoadIcon(product, product + (light ? ".TrayLight" : ".TrayDark"), size);

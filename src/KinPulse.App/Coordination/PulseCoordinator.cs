@@ -212,6 +212,21 @@ public sealed class PulseCoordinator : IDisposable
         Save();
     }
 
+    public void ToggleReadout(string key)
+    {
+        switch (key)
+        {
+            case "cpu": _config.ShowCpu = !_config.ShowCpu; break;
+            case "gpu": _config.ShowGpu = !_config.ShowGpu; break;
+            case "ram": _config.ShowRam = !_config.ShowRam; break;
+            case "temps": _config.ShowTemps = !_config.ShowTemps; break;
+            case "clock": _config.ShowClock = !_config.ShowClock; break;
+            case "session": _config.ShowSessionTimer = !_config.ShowSessionTimer; break;
+        }
+        _hud?.ApplyLayoutAndConfig();
+        Save();
+    }
+
     public void ResetSession()
     {
         _sessionStartUtc = DateTime.UtcNow;
@@ -241,6 +256,16 @@ public sealed class PulseCoordinator : IDisposable
             preset = ThemePreset.PremiumGlass;
 
         var opacity = GetTransparencyOpacity();
+        if (preset is ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass)
+        {
+            int folioBase = state.GlassOpacity > 0 ? state.GlassOpacity : (preset == ThemePreset.FolioPorcelain ? 94 : 84);
+            opacity = _config.Transparency switch
+            {
+                PulseTransparency.Sheer => Math.Clamp(folioBase - 18, 45, 95),
+                PulseTransparency.Light => Math.Clamp(folioBase - 10, 55, 95),
+                _ => Math.Clamp(folioBase, 65, 95)
+            };
+        }
         _themeManager.StudioRadius = state.CornerRadius is int r ? Math.Clamp(r, 0, 30) : null;
         _themeManager.GlassOpacity = opacity;
         _themeManager.GlassAccent = string.IsNullOrWhiteSpace(state.GlassAccent) ? "#80E6FF" : state.GlassAccent;

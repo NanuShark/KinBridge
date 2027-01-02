@@ -35,12 +35,11 @@ public partial class FenceWindow
         };
         FenceFrame.SetResourceReference(Border.BackgroundProperty, FrameBrush);
         bool collapsed = Config.IsRolledUp && !_isHoverExpanded && !_isPeeking;
-        HeaderRow.Height = new GridLength(collapsed ? RolledUpHeight - 2 : _clearGlass ? 32 : 36);
-        HeaderBorder.BorderThickness = collapsed ? default : new Thickness(0, 0, 0, 1);
+        HeaderRow.Height = new GridLength(collapsed ? RolledUpHeight - 2 : _clearGlass ? 36 : 42);
+        HeaderBorder.BorderThickness = default;
         HeaderBorder.CornerRadius = collapsed ? FenceFrame.CornerRadius :
             new CornerRadius(FenceFrame.CornerRadius.TopLeft, FenceFrame.CornerRadius.TopRight, 0, 0);
-        if (_clearGlass || collapsed) HeaderBorder.Background = Brushes.Transparent;
-        else HeaderBorder.SetResourceReference(Border.BackgroundProperty, "Kin.PillIdleBrush");
+        HeaderBorder.Background = Brushes.Transparent;
         HeaderBorder.Padding = new Thickness(Math.Max(0, r - 18) / 2, 0, Math.Max(0, r - 18) / 2, 0);
         bool cards = UseCards && TabStripBorder.Visibility == Visibility.Visible;
         Cards.Visibility = cards ? Visibility.Visible : Visibility.Collapsed;
@@ -50,12 +49,11 @@ public partial class FenceWindow
             .Select(i => TabsList.ItemContainerGenerator.ContainerFromIndex(i)).OfType<FrameworkElement>();
         Cards.Refresh();
         BodyHost.Margin = cards ? new Thickness(7, 1, 12, 6) : default;
-        TabStripBorder.Padding = cards ? new Thickness(23, 3, 8, 0) : new Thickness(8, 5, 8, 5);
+        TabStripBorder.Padding = cards ? new Thickness(23, 3, 8, 0) : new Thickness(13, 0, 13, 9);
         TabStripBorder.BorderThickness = cards ? default : new Thickness(0, 0, 0, 1);
-        TabWell.Padding = new Thickness(cards ? 0 : 2);
-        TabWell.BorderThickness = new Thickness(cards ? 0 : 1);
-        if (cards) TabWell.Background = Brushes.Transparent;
-        else TabWell.SetResourceReference(Border.BackgroundProperty, "Kin.WellFillBrush");
+        TabWell.Padding = default;
+        TabWell.BorderThickness = default;
+        TabWell.Background = Brushes.Transparent;
     }
 
     private void OnTabSizeChanged(object sender, SizeChangedEventArgs e) => Cards.Refresh();
@@ -115,7 +113,7 @@ public partial class FenceWindow
             }
         }
         Options<int>("Shape", Config.RadiusOverride, v => Config.RadiusOverride = v,
-            ("Follow KinStudio", null), ("Square", 0), ("Soft", 8), ("Rounded", 18));
+            ("Follow KinStudio", null), ("Square", 0), ("Soft", 8), ("Rounded", 18), ("Folio (22)", 22));
         Options<bool>("Tabs", Config.CardTabsOverride, v => Config.CardTabsOverride = v,
             ("Follow KinStudio", null), ("Pills", false), ("Card Stack", true));
         appearance.Items.Add(new Separator());

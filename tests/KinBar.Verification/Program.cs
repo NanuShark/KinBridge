@@ -458,7 +458,8 @@ internal static partial class Program
         {
             ThemeTokens tokens = manager.ApplyTheme(preset, dict);
             Assert(!string.IsNullOrWhiteSpace(tokens.DisplayName), $"{preset} DisplayName must be populated");
-            Assert(Math.Abs(tokens.CapsuleCornerRadius - 8.0) < 0.01, $"{preset} CapsuleCornerRadius must match DWM native 8px curve");
+            double expectedRadius = preset is ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass ? 26 : 8;
+            Assert(Math.Abs(tokens.CapsuleCornerRadius - expectedRadius) < 0.01, $"{preset} capsule radius is {expectedRadius}");
             Assert(dict["Kin.SurfaceBrush"] is not null, $"{preset} must populate Kin.SurfaceBrush");
             Assert(dict["Kin.DividerBrush"] is not null, $"{preset} must populate Kin.DividerBrush");
             Assert(dict["Kin.AccentBrush"] is not null, $"{preset} must populate Kin.AccentBrush");

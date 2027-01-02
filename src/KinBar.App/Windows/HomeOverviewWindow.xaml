@@ -12,6 +12,7 @@
         Topmost="True"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
+        FontFamily="{DynamicResource Kin.PrimaryFont}"
         KeyDown="OnWindowKeyDown"
         Deactivated="OnWindowDeactivated">
 
@@ -23,108 +24,140 @@
                             CornerRadius="0" />
     </shell:WindowChrome.WindowChrome>
 
-    <!-- Full-monitor frosted Acrylic veil (click empty backdrop to dismiss) -->
+    <!-- Full-monitor warm-plum frosted Folio veil (click empty backdrop to dismiss) -->
     <Grid x:Name="BackdropGrid"
-          Background="#36061326"
+          Background="#B8120E17"
           MouseLeftButtonDown="OnBackdropClick"
-          TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}">
+          TextElement.Foreground="#F3ECE4">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Glanceable Top Header -->
-        <Grid Grid.Row="0" Margin="44,28,44,8">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="KinBar" FontSize="20" FontWeight="SemiBold" Margin="0,0,10,0" />
-                <TextBlock Text="KinDesk Overview" FontSize="12.5" Foreground="{DynamicResource Kin.TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,1,16,0" />
-
-                <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="0,0,8,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="TopVitalsText" Text="CPU — · RAM —" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="10.5" Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
-                </Border>
-
-                <Button x:Name="TopMediaChip" Visibility="Collapsed" Style="{StaticResource KinPillButtonStyle}" Padding="10,4" FontSize="10.5" Click="OnTopMediaClick" ToolTip="Click to play / pause" VerticalAlignment="Center">
-                    <TextBlock x:Name="TopMediaText" TextTrimming="CharacterEllipsis" MaxWidth="210" />
-                </Button>
-            </StackPanel>
-
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock x:Name="TopClockText" FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" FontSize="14" FontWeight="SemiBold" Margin="0,0,14,0" VerticalAlignment="Center" />
-                <TextBlock Text="Esc or click backdrop to close" FontSize="11" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Visual Virtual Desktop Strip + KinDesk Workspace Presets -->
-        <Grid Grid.Row="1" Margin="44,4,44,10" HorizontalAlignment="Center" MouseLeftButtonDown="OnPanelClick">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="5,4" Margin="0,0,12,0">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="‹" Style="{StaticResource KinIconButtonStyle}" Width="24" Height="24" Padding="0" FontSize="13" Click="OnPrevDesktopClick" ToolTip="Previous virtual desktop" />
-                        <StackPanel x:Name="DesktopStrip" Orientation="Horizontal" Margin="4,0" />
-                        <Button Content="+" Style="{StaticResource KinIconButtonStyle}" Width="24" Height="24" Padding="0" FontSize="13" Click="OnNewDesktopClick" ToolTip="New virtual desktop" Margin="2,0" />
-                        <Button Content="›" Style="{StaticResource KinIconButtonStyle}" Width="24" Height="24" Padding="0" FontSize="13" Click="OnNextDesktopClick" ToolTip="Next virtual desktop" />
-                    </StackPanel>
-                </Border>
-
-                <Border Background="{DynamicResource Kin.WellFillBrush}" BorderBrush="{DynamicResource Kin.SubtleBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="8,4">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="WORKSPACES" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" Margin="2,0,8,0" />
-                        <StackPanel x:Name="PresetsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </Grid>
-
-        <!-- 3-Panel Linux/GNOME-inspired Frosted Glass Overview -->
-        <Grid Grid.Row="2" Margin="44,10,44,30" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="1380">
+        <!-- Editorial Folio Header -->
+        <Grid Grid.Row="0" MaxWidth="1260" HorizontalAlignment="Stretch" Margin="48,30,48,18">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="336" />
-                <ColumnDefinition Width="24" />
-                <ColumnDefinition Width="460" />
-                <ColumnDefinition Width="24" />
-                <ColumnDefinition Width="364" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <!-- LEFT: Apps & Smart Search -->
-            <local:GlassFrame Grid.Column="0"
-                    PressScaleEnabled="False"
-                    Background="{DynamicResource Kin.SurfaceElevatedBrush}"
-                    BorderBrush="{DynamicResource Kin.DirectionalRimBrush}"
-                    BorderThickness="1"
-                    CornerRadius="16"
-                    Padding="18"
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock Text="KINDESK" FontFamily="{DynamicResource Kin.MonoFont}" FontSize="10" FontWeight="SemiBold"
+                               Foreground="#D9EC8C" />
+                    <TextBlock Text="  /  YOUR SPACE, IN FOCUS" FontFamily="{DynamicResource Kin.MonoFont}" FontSize="10"
+                               Foreground="#A99CA6" />
+                </StackPanel>
+                <TextBlock FontFamily="{DynamicResource Kin.SerifFont}" FontSize="40" LineHeight="44" Foreground="#F3ECE4">
+                    <Run Text="A fresh " /><Run Text="start." FontStyle="Italic" Foreground="#D9EC8C" />
+                </TextBlock>
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" MouseLeftButtonDown="OnPanelClick">
+                <Border Width="340" Height="44" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                        CornerRadius="22" Padding="18,0,14,0" Margin="0,0,10,0">
+                    <Grid>
+                        <TextBlock x:Name="SearchHint" Text="Find an app or open window…" FontSize="12.5"
+                                   Foreground="#A99CA6" IsHitTestVisible="False" VerticalAlignment="Center" />
+                        <TextBox x:Name="SearchBox" Background="Transparent" Foreground="#F3ECE4" CaretBrush="#D9EC8C"
+                                 ToolTip="Search apps, Windows settings, quick math, or &gt;command"
+                                 BorderThickness="0" FontSize="12.5" VerticalAlignment="Center"
+                                 TextChanged="OnSearchChanged" KeyDown="OnSearchKeyDown" />
+                    </Grid>
+                </Border>
+                <Button Width="38" Height="38" Padding="0" Cursor="Hand" ToolTip="Close (Esc)"
+                        Click="OnCloseOverviewClick">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="#14FFFFFF" CornerRadius="19">
+                                <TextBlock Text="×" FontSize="18" Foreground="#CFC3CB" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Visual Virtual Desktop Cards + Workspace Presets -->
+        <Grid Grid.Row="1" MaxWidth="1260" HorizontalAlignment="Stretch" Margin="48,0,48,20" MouseLeftButtonDown="OnPanelClick">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="‹" Style="{StaticResource KinIconButtonStyle}" Foreground="#CFC3CB"
+                        Width="26" Height="26" Padding="0" FontSize="14" Click="OnPrevDesktopClick" ToolTip="Previous virtual desktop" Margin="0,0,6,0" />
+                <StackPanel x:Name="DesktopStrip" Orientation="Horizontal" />
+                <Button Content="+" Style="{StaticResource KinIconButtonStyle}" Foreground="#CFC3CB"
+                        Width="26" Height="26" Padding="0" FontSize="13" Click="OnNewDesktopClick" ToolTip="New virtual desktop" Margin="6,0,2,0" />
+                <Button Content="›" Style="{StaticResource KinIconButtonStyle}" Foreground="#CFC3CB"
+                        Width="26" Height="26" Padding="0" FontSize="14" Click="OnNextDesktopClick" ToolTip="Next virtual desktop" />
+            </StackPanel>
+
+            <Border Grid.Column="1" Background="#0FFFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="1"
+                    CornerRadius="16" Padding="10,6" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="WORKSPACES" FontFamily="{DynamicResource Kin.MonoFont}" FontSize="8.5" FontWeight="SemiBold"
+                               Foreground="#A99CA6" VerticalAlignment="Center" Margin="2,0,8,0" />
+                    <StackPanel x:Name="PresetsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 3-Column Folio Grid: Ivory Essentials | Open Windows 2-col | Intention + Center Hub -->
+        <Grid Grid.Row="2" MaxWidth="1260" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="48,0,48,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="244" />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition Width="278" />
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT: Porcelain Ivory Essentials Card -->
+            <Border Grid.Column="0"
+                    Background="#F3ECE4"
+                    BorderBrush="#FFFFFFFF"
+                    BorderThickness="0,1,0,0"
+                    CornerRadius="22"
+                    Padding="18,18,18,14"
+                    VerticalAlignment="Top"
                     MaxHeight="520"
-                    VerticalAlignment="Center"
-                    ClipToBounds="True"
                     MouseLeftButtonDown="OnPanelClick">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="APPLICATIONS" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Kin.AccentBrush}" Margin="0,0,0,10" />
+                    <TextBlock Grid.Row="0" Text="YOUR ESSENTIALS" FontFamily="{DynamicResource Kin.MonoFont}" FontSize="9.5" FontWeight="SemiBold"
+                               Foreground="#756574" Margin="0,0,0,8" />
+                    <StackPanel Grid.Row="1" Margin="0,0,0,14">
+                        <TextBlock Text="Within reach." FontFamily="{DynamicResource Kin.SerifFont}" FontSize="25" Foreground="#302833" Margin="0,0,0,5" />
+                        <TextBlock Text="A few favourites. Not another wall of icons." FontSize="11.5" LineHeight="16"
+                                   TextWrapping="Wrap" Foreground="#857681" />
+                    </StackPanel>
 
-                    <Border Grid.Row="1" Background="#1CFFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="10" Padding="10,7" Margin="0,0,0,14">
-                        <Grid>
-                            <TextBlock x:Name="SearchHint" Text="Search apps &amp; settings…" FontSize="12" Foreground="{DynamicResource Kin.TextMutedBrush}" IsHitTestVisible="False" VerticalAlignment="Center" />
-                            <TextBox x:Name="SearchBox" Background="Transparent" Foreground="{DynamicResource Kin.TextPrimaryBrush}" CaretBrush="{DynamicResource Kin.AccentBrush}"
-                                     ToolTip="Search apps, Windows settings, quick math, or &gt;command"
-                                     BorderThickness="0" FontSize="12" VerticalAlignment="Center" TextChanged="OnSearchChanged" KeyDown="OnSearchKeyDown" />
-                        </Grid>
-                    </Border>
-
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="360">
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" MaxHeight="340">
                         <StackPanel>
                             <ItemsControl x:Name="SmartHitsList" Visibility="Collapsed" Margin="0,0,0,8">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Margin="0,1" Padding="9,6" HorizontalContentAlignment="Stretch" Style="{StaticResource KinPillButtonStyle}" Tag="{Binding}" Click="OnSmartHitClick">
+                                        <Button Margin="0,2" Padding="9,6" HorizontalContentAlignment="Stretch" Cursor="Hand"
+                                                Background="#E6DED5" BorderThickness="0" Tag="{Binding}" Click="OnSmartHitClick">
                                             <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Badge}" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Kin.AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                                <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Badge}" FontFamily="{DynamicResource Kin.MonoFont}" FontSize="8.5" FontWeight="Bold" Foreground="#79566F" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" Foreground="#302833" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                         </Button>
                                     </DataTemplate>
@@ -139,18 +172,18 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Margin="3" Padding="6,10" Cursor="Hand" Background="Transparent" BorderThickness="0" Tag="{Binding}" Click="OnPinnedClick">
+                                        <Button Margin="2" Padding="4,8" Cursor="Hand" Background="Transparent" BorderThickness="0" Tag="{Binding}" Click="OnPinnedClick">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="{TemplateBinding Padding}">
                                                         <StackPanel HorizontalAlignment="Center">
-                                                            <Image Source="{Binding Icon}" Width="30" Height="30" Margin="0,0,0,6" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="10.5" Foreground="{DynamicResource Kin.TextPrimaryBrush}" TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxWidth="82" />
+                                                            <Image Source="{Binding Icon}" Width="34" Height="34" Margin="0,0,0,5" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="10" Foreground="#554653" TextTrimming="CharacterEllipsis" TextAlignment="Center" MaxWidth="62" />
                                                         </StackPanel>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                                                            <Setter TargetName="Bd" Property="Background" Value="#E6DED5" />
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
@@ -166,15 +199,15 @@
                                         <Button Margin="0,1" Padding="8,7" HorizontalContentAlignment="Stretch" Cursor="Hand" Background="Transparent" BorderThickness="0" Tag="{Binding}" Click="OnInstalledClick">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
                                                         <StackPanel Orientation="Horizontal">
-                                                            <Image Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="12" Foreground="{DynamicResource Kin.TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            <Image Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                            <TextBlock Text="{Binding DisplayName}" FontSize="11.5" Foreground="#302833" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Kin.SurfaceHoverBrush}" />
+                                                            <Setter TargetName="Bd" Property="Background" Value="#E6DED5" />
                                                         </Trigger>
                                                     </ControlTemplate.Triggers>
                                                 </ControlTemplate>
@@ -185,100 +218,154 @@
                             </ItemsControl>
                             <TextBlock x:Name="EmptyAppsText"
                                        Text="No pinned apps yet."
-                                       FontSize="11.5"
-                                       Foreground="{DynamicResource Kin.TextMutedBrush}"
+                                       FontSize="11"
+                                       Foreground="#857681"
                                        TextWrapping="Wrap"
                                        TextAlignment="Center"
                                        Visibility="Collapsed"
-                                       Margin="8,20" />
+                                       Margin="6,18" />
                         </StackPanel>
                     </ScrollViewer>
+
+                    <Border Grid.Row="3" BorderBrush="#D9CFC8" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
+                        <TextBlock Text="PINNED APPS" FontFamily="{DynamicResource Kin.MonoFont}" FontSize="9" Foreground="#857681" />
+                    </Border>
                 </Grid>
-            </local:GlassFrame>
+            </Border>
 
-            <!-- CENTER: Command Center Hub -->
-            <local:GlassFrame Grid.Column="2"
-                    PressScaleEnabled="False"
-                    Background="{DynamicResource Kin.SurfaceElevatedBrush}"
-                    BorderBrush="{DynamicResource Kin.DirectionalRimBrush}"
-                    BorderThickness="1"
-                    CornerRadius="16"
-                    Padding="18"
-                    VerticalAlignment="Center"
-                    ClipToBounds="True"
-                    MouseLeftButtonDown="OnPanelClick">
-                <ContentPresenter x:Name="CenterHubHost" />
-            </local:GlassFrame>
+            <!-- CENTER: Across your desks (2-column Live DWM Thumbnails) -->
+            <Grid Grid.Column="2" MouseLeftButtonDown="OnPanelClick">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-            <!-- RIGHT: Live DWM Window Switcher -->
-            <local:GlassFrame Grid.Column="4"
-                    PressScaleEnabled="False"
-                    Background="{DynamicResource Kin.SurfaceElevatedBrush}"
-                    BorderBrush="{DynamicResource Kin.DirectionalRimBrush}"
-                    BorderThickness="1"
-                    CornerRadius="16"
-                    Padding="18"
-                    MaxHeight="520"
-                    VerticalAlignment="Center"
-                    ClipToBounds="True"
-                    MouseLeftButtonDown="OnPanelClick">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="2,2,2,14">
+                    <TextBlock x:Name="WindowCountText" DockPanel.Dock="Right"
+                               FontFamily="{DynamicResource Kin.MonoFont}" FontSize="10"
+                               Foreground="#A99CA6" VerticalAlignment="Bottom" Margin="0,0,4,5" />
+                    <TextBlock Text="Across your desks" FontFamily="{DynamicResource Kin.SerifFont}" FontSize="28" Foreground="#F3ECE4" />
+                </DockPanel>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
-                        <TextBlock Text="OPEN WINDOWS" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Kin.AccentBrush}" />
-                        <TextBlock x:Name="WindowCountText" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="10" Foreground="{DynamicResource Kin.TextMutedBrush}" HorizontalAlignment="Right" />
-                    </Grid>
+                <ScrollViewer x:Name="WindowScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="470" ScrollChanged="OnWindowScrollChanged">
+                    <Grid>
+                        <TextBlock x:Name="NoWindowsText" Text="No open windows yet." FontSize="13" Foreground="#A99CA6"
+                                   TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="12,32" Visibility="Collapsed" />
+                        <ItemsControl x:Name="WindowsList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="2" VerticalAlignment="Top" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,12,12" Height="156" Background="#14FFFFFF" BorderBrush="#1FFFFFFF"
+                                            BorderThickness="1" CornerRadius="14" ClipToBounds="True">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="114" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
 
-                    <ScrollViewer x:Name="WindowScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="420" ScrollChanged="OnWindowScrollChanged">
-                        <Grid>
-                            <TextBlock x:Name="NoWindowsText" Text="No open windows yet." FontSize="12" Foreground="{DynamicResource Kin.TextMutedBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="12,28" Visibility="Collapsed" />
-                            <ItemsControl x:Name="WindowsList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="0,0,0,10" Height="134" Background="#16FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="11" ClipToBounds="True">
-                                            <Grid>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="88" />
-                                                    <RowDefinition Height="*" />
-                                                </Grid.RowDefinitions>
+                                            <!-- Live DWM Thumbnail Viewport -->
+                                            <Button Grid.Row="0" Background="#22000000" BorderThickness="0" Padding="0" Cursor="Hand" Tag="{Binding}" Click="OnSwitchWindowClick">
+                                                <Border x:Name="ThumbHost" Tag="{Binding}" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="4,4,4,0" CornerRadius="9" ClipToBounds="True">
+                                                    <Image Source="{Binding Icon}" Width="28" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.45" />
+                                                </Border>
+                                            </Button>
 
-                                                <!-- Live DWM Thumbnail Viewport -->
-                                                <Button Grid.Row="0" Background="#22000000" BorderThickness="0" Padding="0" Cursor="Hand" Tag="{Binding}" Click="OnSwitchWindowClick">
-                                                    <Border x:Name="ThumbHost" Tag="{Binding}" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="4,4,4,0" CornerRadius="7" ClipToBounds="True">
-                                                        <Image Source="{Binding Icon}" Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.45" />
-                                                    </Border>
+                                            <!-- Caption Bar -->
+                                            <DockPanel Grid.Row="1" Margin="10,0,6,0">
+                                                <Button DockPanel.Dock="Right" Content="×" Width="24" Height="24" Padding="0" Style="{StaticResource KinIconButtonStyle}" Foreground="#A99CA6" Tag="{Binding}" Click="OnCloseWindowClick" ToolTip="Close window" />
+                                                <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" Cursor="Hand" Tag="{Binding}" Click="OnSwitchWindowClick">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <DockPanel VerticalAlignment="Center">
+                                                                <Image Source="{Binding Icon}" Width="15" Height="15" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="SemiBold" Foreground="#F3ECE4" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            </DockPanel>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
                                                 </Button>
+                                            </DockPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
 
-                                                <!-- Caption Bar -->
-                                                <DockPanel Grid.Row="1" Margin="8,2,4,2">
-                                                    <Button DockPanel.Dock="Right" Content="×" Width="26" Height="26" Padding="0" Style="{StaticResource KinIconButtonStyle}" Tag="{Binding}" Click="OnCloseWindowClick" ToolTip="Close window" />
-                                                    <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" Cursor="Hand" Tag="{Binding}" Click="OnSwitchWindowClick">
-                                                        <Button.Template>
-                                                            <ControlTemplate TargetType="Button">
-                                                                <DockPanel VerticalAlignment="Center">
-                                                                    <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                                    <StackPanel VerticalAlignment="Center">
-                                                                        <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                                        <TextBlock Text="{Binding StatusText}" FontSize="9.5" Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                                                                    </StackPanel>
-                                                                </DockPanel>
-                                                            </ControlTemplate>
-                                                        </Button.Template>
-                                                    </Button>
-                                                </DockPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Grid>
-                    </ScrollViewer>
-                </Grid>
-            </local:GlassFrame>
+            <!-- RIGHT: Folio Lime Focus Intention Card + Live Center Hub -->
+            <StackPanel Grid.Column="4" MouseLeftButtonDown="OnPanelClick">
+                <Border CornerRadius="22" Padding="18" Margin="0,0,0,12">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#E3EFAD" Offset="0" />
+                            <GradientStop Color="#B8CF85" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <StackPanel>
+                        <TextBlock Text="A LITTLE INTENTION" FontFamily="{DynamicResource Kin.MonoFont}" FontSize="9.5" FontWeight="SemiBold"
+                                   Foreground="#596642" Margin="0,0,0,8" />
+                        <TextBlock Text="Make room for deep work." FontFamily="{DynamicResource Kin.SerifFont}" FontSize="25" LineHeight="28"
+                                   TextWrapping="Wrap" Foreground="#293021" Margin="0,0,0,8" />
+                        <TextBlock Text="One task. Fewer distractions. Start with a 25-minute session." FontSize="11.5" LineHeight="17"
+                                   TextWrapping="Wrap" Foreground="#586548" Margin="0,0,0,14" />
+                        <Button Content="Begin focus · 25 min" HorizontalAlignment="Left" Cursor="Hand"
+                                Click="OnStartFocus25Click">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="#293021" CornerRadius="18" Padding="14,8">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          TextElement.Foreground="#EFF4DF"
+                                                          TextElement.FontSize="11"
+                                                          TextElement.FontWeight="SemiBold" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#3A442F" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Compact Live Dynamic Center Host -->
+                <Border CornerRadius="22" Padding="12"
+                        BorderBrush="#18FFFFFF" BorderThickness="1"
+                        ClipToBounds="True">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#241E2A" Offset="0" />
+                            <GradientStop Color="#17131B" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <ContentPresenter x:Name="CenterHubHost" />
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- Minimal Folio Footer -->
+        <Grid Grid.Row="3" MaxWidth="1260" HorizontalAlignment="Stretch" Margin="48,6,48,22">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="TopVitalsText" Text="CPU — · RAM —"
+                           FontFamily="{DynamicResource Kin.MonoFont}" FontSize="10"
+                           Foreground="#9E929B" VerticalAlignment="Center" Margin="0,0,14,0" />
+                <TextBlock x:Name="TopClockText" FontFamily="{DynamicResource Kin.MonoFont}"
+                           Typography.NumeralAlignment="Tabular" FontSize="10"
+                           Foreground="#C8BCC5" VerticalAlignment="Center" Margin="0,0,14,0" />
+                <Button x:Name="TopMediaChip" Visibility="Collapsed" Style="{StaticResource KinPillButtonStyle}"
+                        Padding="10,4" FontSize="10.5" Click="OnTopMediaClick" ToolTip="Click to play / pause" VerticalAlignment="Center">
+                    <TextBlock x:Name="TopMediaText" TextTrimming="CharacterEllipsis" MaxWidth="220" />
+                </Button>
+            </StackPanel>
+
+            <TextBlock Text="Esc or click outside to return" FontSize="10.5" Foreground="#8E828B"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" />
         </Grid>
     </Grid>
 </Window>

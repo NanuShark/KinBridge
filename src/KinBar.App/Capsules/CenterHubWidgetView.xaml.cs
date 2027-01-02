@@ -17,6 +17,32 @@ namespace KinBar.App.Capsules;
 public partial class CenterHubWidgetView : UserControl
 {
     private static readonly Color FocusAmber = Color.FromRgb(0xFB, 0xBF, 0x24);
+    private static readonly Color FolioLime = Color.FromRgb(0xD9, 0xEC, 0x8C);
+    private static readonly Brush FolioPrismBg = FreezeBrush(new LinearGradientBrush(
+        Color.FromRgb(0x2A, 0x22, 0x30), Color.FromRgb(0x17, 0x13, 0x1B), 90));
+    private static readonly SolidColorBrush FolioPrismRim = Freeze(new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)));
+    private static readonly SolidColorBrush FolioPrismFg = Freeze(new SolidColorBrush(Color.FromRgb(0xF3, 0xEC, 0xE4)));
+    private static readonly SolidColorBrush FolioPrismMuted = Freeze(new SolidColorBrush(Color.FromRgb(0xA9, 0x9C, 0xA6)));
+    private static readonly SolidColorBrush FolioLimeBrush = Freeze(new SolidColorBrush(FolioLime));
+    private static Brush FreezeBrush(Brush b) { b.Freeze(); return b; }
+    private bool _folioPrism;
+    private bool IsFolio => _folioPrism || TryFindResource("Kin.IsFolioTheme") is true;
+
+    internal bool IsOverviewShortcut => _state.Config.CenterUtility == "KinDesk";
+
+    internal void UseFolioPrism()
+    {
+        _folioPrism = true;
+        ((StackPanel)UtilityShortcut.Parent).Children.Remove(UtilityShortcut);
+        ((Grid)QuickStatus.Parent).Children.Remove(QuickStatus);
+        foreach (var divider in ((Grid)Content).Children.OfType<Border>())
+            divider.Visibility = Visibility.Collapsed;
+        CenterPillButton.Height = 44;
+        CenterPillButton.Resources["Kin.TextPrimaryBrush"] = FolioPrismFg;
+        CenterPillButton.Resources["Kin.TextSecondaryBrush"] = FolioPrismMuted;
+        CenterPillButton.Resources["Kin.SurfaceHoverBrush"] = FolioPrismBg;
+        Refresh();
+    }
     private static readonly SolidColorBrush FocusAmberBrush = Freeze(new SolidColorBrush(FocusAmber));
     private static readonly Geometry MusicGeometry = Geometry.Parse("M10,4 L20,2 L20,16 A4,4 0 1 1 18,12.5 L18,7 L10,9 L10,18 A4,4 0 1 1 8,14.5 L8,4 Z");
     private static readonly Geometry SparkGeometry = Geometry.Parse("M2,6 H7 V14 H2 Z M9,4 H15 V14 H9 Z M17,6 H22 V14 H17 Z M1,16 H23 V18 H1 Z");
@@ -240,10 +266,25 @@ public partial class CenterHubWidgetView : UserControl
             PrimaryLabel.Visibility = Visibility.Collapsed;
             SubLabel.Visibility = Visibility.Collapsed;
 
-            Color accent = TryFindResource("Kin.AccentColor") is Color c ? c : Color.FromRgb(0x80, 0xE6, 0xFF);
+            bool folio = IsFolio;
+            Color accent = folio ? FolioLime : TryFindResource("Kin.AccentColor") is Color c ? c : Color.FromRgb(0x80, 0xE6, 0xFF);
             var brushes = GetTintBrushes(accent);
-            CenterPillButton.BorderBrush = brushes.Border;
-            CenterPillButton.Background = brushes.Bg;
+            if (folio)
+            {
+                CenterPillButton.Background = FolioPrismBg;
+                CenterPillButton.BorderBrush = FolioPrismRim;
+                VolumeHudText.Foreground = FolioPrismFg;
+                VolumeHudIcon.Foreground = FolioLimeBrush;
+                VolumeHudBar.Foreground = FolioLimeBrush;
+            }
+            else
+            {
+                CenterPillButton.BorderBrush = brushes.Border;
+                CenterPillButton.Background = brushes.Bg;
+                VolumeHudText.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+                VolumeHudIcon.SetResourceReference(TextBlock.ForegroundProperty, "Kin.AccentBrush");
+                VolumeHudBar.SetResourceReference(ProgressBar.ForegroundProperty, "Kin.AccentBrush");
+            }
 
             VolumeHudPanel.Visibility = Visibility.Visible;
             VolumeHudIcon.Text = snapshot.IsMuted || snapshot.Percent == 0 ? "\uE74F"
@@ -282,7 +323,7 @@ public partial class CenterHubWidgetView : UserControl
 
             var accentBrush = Freeze(new SolidColorBrush(accent));
             CenterPillButton.BorderBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xB8, accent.R, accent.G, accent.B)));
-            CenterPillButton.Background = Freeze(new SolidColorBrush(Color.FromArgb(0x28, accent.R, accent.G, accent.B)));
+            CenterPillButton.Background = _folioPrism ? FolioPrismBg : Freeze(new SolidColorBrush(Color.FromArgb(0x28, accent.R, accent.G, accent.B)));
 
             if (thumbnail is not null)
             {
@@ -371,34 +412,50 @@ public partial class CenterHubWidgetView : UserControl
         SubLabel.Text = activeMedia ? m.Artist : "";
         SubLabel.Visibility = string.IsNullOrWhiteSpace(SubLabel.Text) ? Visibility.Collapsed : Visibility.Visible;
 
-        Color defaultAccent = TryFindResource("Kin.AccentColor") is Color ac ? ac : Color.FromRgb(0x80, 0xE6, 0xFF);
+        bool folio = IsFolio;
+        Color defaultAccent = folio ? FolioLime : TryFindResource("Kin.AccentColor") is Color ac ? ac : Color.FromRgb(0x80, 0xE6, 0xFF);
         Color tint = defaultAccent;
 
-        if (activeMedia && m.Thumbnail is not null && _state.Config.AdaptiveMediaColors)
+        if (folio && (_folioPrism || activeMedia || focusActive))
         {
-            bool isLight = TryFindResource("Kin.IsLightTheme") is true;
-            string key = $"{m.Title}|{m.Artist}|{isLight}";
-            if (!string.Equals(_cachedArtKey, key, StringComparison.Ordinal))
-            {
-                _cachedArtKey = key;
-                _cachedArtAccent = WallpaperAccentSampler.SampleBitmapAccent(m.Thumbnail, forLightSurface: isLight);
-            }
-            tint = _cachedArtAccent ?? defaultAccent;
-            var brushes = GetTintBrushes(tint);
-            CenterPillButton.BorderBrush = brushes.Border;
-            CenterPillButton.Background = brushes.Bg;
-        }
-        else if (focusActive)
-        {
-            tint = FocusAmber;
-            var brushes = GetTintBrushes(tint);
-            CenterPillButton.BorderBrush = brushes.FocusBorder;
-            CenterPillButton.Background = brushes.FocusBg;
+            // Signature Folio obsidian Prism capsule against Ivory or Smoked Glass bars.
+            CenterPillButton.Background = FolioPrismBg;
+            CenterPillButton.BorderBrush = FolioPrismRim;
+            PrimaryLabel.Foreground = FolioPrismFg;
+            SubLabel.Foreground = FolioPrismMuted;
+            PlayPauseGlyph.Foreground = FolioPrismFg;
         }
         else
         {
-            CenterPillButton.BorderBrush = Brushes.Transparent;
-            CenterPillButton.Background = Brushes.Transparent;
+            PrimaryLabel.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+            SubLabel.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextSecondaryBrush");
+            PlayPauseGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Kin.TextPrimaryBrush");
+            if (activeMedia && m.Thumbnail is not null && _state.Config.AdaptiveMediaColors)
+            {
+                bool isLight = TryFindResource("Kin.IsLightTheme") is true;
+                string key = $"{m.Title}|{m.Artist}|{isLight}";
+                if (!string.Equals(_cachedArtKey, key, StringComparison.Ordinal))
+                {
+                    _cachedArtKey = key;
+                    _cachedArtAccent = WallpaperAccentSampler.SampleBitmapAccent(m.Thumbnail, forLightSurface: isLight);
+                }
+                tint = _cachedArtAccent ?? defaultAccent;
+                var brushes = GetTintBrushes(tint);
+                CenterPillButton.BorderBrush = brushes.Border;
+                CenterPillButton.Background = brushes.Bg;
+            }
+            else if (focusActive)
+            {
+                tint = FocusAmber;
+                var brushes = GetTintBrushes(tint);
+                CenterPillButton.BorderBrush = brushes.FocusBorder;
+                CenterPillButton.Background = brushes.FocusBg;
+            }
+            else
+            {
+                CenterPillButton.BorderBrush = Brushes.Transparent;
+                CenterPillButton.Background = Brushes.Transparent;
+            }
         }
 
         var tintBrushes = GetTintBrushes(tint);

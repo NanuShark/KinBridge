@@ -22,7 +22,7 @@
   <ItemGroup>
     <ApplicationDefinition Remove="App.xaml" />
     <Page Include="App.xaml" />
-    <Resource Include="Assets\KinPulse.ico" />
+    <Resource Include="Assets\KinPulse*.ico;Assets\KinPulse.png" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>

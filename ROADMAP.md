@@ -1,6 +1,10 @@
 # Kin apps roadmap — CoreKin Technologies
 
-## Current work — pre-ecosystem refinement
+## Folio beta · 2 January 2027
+
+The grouped KinBar rail, tray preferences, pinned-app editor and companion settings are part of the 1.0.3 beta. See the [Folio guide](docs/FOLIO.md). Follow-up work includes a shared in-window app switcher, direct group dragging in Folio and additional contextual widgets. Check mixed-DPI monitor transitions and high-contrast keyboard navigation on physical devices.
+
+## Earlier development notes
 
 **Last reviewed 1 January 2027** · **Phase 5d in progress** · **KinBar** · Drawer, Home Overview and Clips now expose explicit empty/unavailable states and Home app search refreshes after asynchronous indexing; isolated Debug build and Release verification remain green. Center dismissal now uses a corner-led vortex prototype, and Prism sweeps are triggered on opened glass panels rather than selected bar pills. Exit the running Debug KinBar to test Phase 5d live. KinDeck desktop checks remain open. KinBridge and KinStudio remain in review.
 

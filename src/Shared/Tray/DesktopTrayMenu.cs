@@ -8,13 +8,13 @@ namespace CoreKin.Desktop;
 // Both apps compile these controls locally. Each supplies its own actions and palette.
 internal abstract class DesktopTrayMenu : Forms.ContextMenuStrip
 {
-    private static readonly Color Paper = Color.FromArgb(23, 25, 27);
+    private static readonly Color Paper = Color.FromArgb(35, 29, 41);
     private static readonly Color Ink = Color.FromArgb(244, 244, 240);
     private Color Accent { get; }
     private Color HeaderColor { get; }
     private Color HeaderHover { get; }
-    private static readonly Color Muted = Color.FromArgb(174, 180, 181);
-    private static readonly Color Line = Color.FromArgb(52, 55, 57);
+    private static readonly Color Muted = Color.FromArgb(198, 182, 201);
+    private static readonly Color Line = Color.FromArgb(74, 61, 80);
     private static bool Contrast => Forms.SystemInformation.HighContrast;
     private readonly Icon _logo;
     private readonly Font _font = new("Segoe UI", 10f);
@@ -104,7 +104,8 @@ internal abstract class DesktopTrayMenu : Forms.ContextMenuStrip
         // ContextMenuStrip's built-in size calculation measures only the main
         // text of an owner-drawn item. Reserve space for switches and hints.
         var rows = Items.OfType<Row>().Where(row => row.Available).ToArray();
-        int rowWidth = rows.Max(row => row.MeasureContent().Width);
+        int rowWidth = Math.Max(ScalePixels(286), rows.Max(row => row.MeasureContent().Width));
+        foreach (var host in Items.OfType<Forms.ToolStripControlHost>()) host.Width = rowWidth;
         foreach (var row in rows) row.RowWidth = rowWidth;
         // Clear the previous opening's constraint before shrinking or growing.
         MaximumSize = Size.Empty;

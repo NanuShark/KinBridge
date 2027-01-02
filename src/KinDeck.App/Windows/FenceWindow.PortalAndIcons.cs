@@ -14,8 +14,19 @@ public partial class FenceWindow
     private void UpdateAddButton()
     {
         bool portal = !string.IsNullOrWhiteSpace(ActivePortalFolderPath);
-        AddGlyph.Text = PortalNeedsRetry ? "\uE72C" : portal ? "\uE8E5" : "\uE710";
+        AddGlyph.Text = PortalNeedsRetry ? "\uE72C" : portal ? "\uE8A7" : "\uE710";
+        AddLabel.Text = PortalNeedsRetry ? "Retry folder" : portal ? "Open folder" : "Add item";
         AddItemBtn.ToolTip = PortalNeedsRetry ? "Retry folder connection" : portal ? "Open portal folder" : "Add file or app";
+    }
+
+    private static string FormatPortalBreadcrumb(string path)
+    {
+        string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string folder = Path.GetFileName(trimmed);
+        string? parentDir = Path.GetDirectoryName(trimmed);
+        string parent = string.IsNullOrEmpty(parentDir) ? string.Empty : Path.GetFileName(parentDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.IsNullOrEmpty(folder)) return $"‹  {path}";
+        return string.IsNullOrEmpty(parent) ? $"‹  {folder}" : $"‹  {parent} › {folder}";
     }
 
     public void RefreshItems()
@@ -86,6 +97,20 @@ public partial class FenceWindow
         SideCountText.Text = CountText.Text;
         CountText.ToolTip = SideCountText.ToolTip = unavailable ? "Folder unavailable" :
             truncated ? "Showing the first 120 items" : tiles.Count == 1 ? "1 item" : $"{tiles.Count} items";
+        bool isExpanded = !Config.IsRolledUp || _isHoverExpanded || _isPeeking;
+        PortalPathBar.Visibility = isExpanded && isPortal ? Visibility.Visible : Visibility.Collapsed;
+        if (isPortal) PortalPathText.Text = FormatPortalBreadcrumb(portalPath!);
+        FooterStatusText.Text = unavailable
+            ? "Folder unavailable"
+            : isPortal
+                ? "Linked folder · live portal"
+                : Config.IsRolledUp && _isHoverExpanded
+                    ? "Hover to peek · pin to keep open"
+                    : tiles.Count == 1
+                        ? "1 item · your collection"
+                        : $"{tiles.Count} items · your collection";
+        FooterBorder.Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed;
+
         EmptyHint.Visibility = tiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyHint.Text = unavailable ? "Folder unavailable. Check the path or reconnect the drive." :
             isPortal ? "This folder is empty" : "Drop files, folders or apps here";

@@ -4,58 +4,126 @@
              VerticalAlignment="Center">
     <Border x:Name="RootArea"
             Background="Transparent"
-            CornerRadius="8"
+            CornerRadius="12"
             Padding="3,2">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <!-- CPU Ring -->
-            <Grid x:Name="CpuBlock" Width="32" Height="32" Margin="1,0" Cursor="Hand" Background="Transparent">
-                <Ellipse Stroke="#22FFFFFF" StrokeThickness="2.4" />
-                <Ellipse x:Name="CpuArc" Stroke="#60E5BB" StrokeThickness="2.4" StrokeDashCap="Round"
-                         StrokeDashArray="0 60" RenderTransformOrigin="0.5,0.5">
-                    <Ellipse.RenderTransform><RotateTransform Angle="-90" /></Ellipse.RenderTransform>
-                </Ellipse>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="CPU" FontSize="7" HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                    <TextBlock x:Name="CpuText" Text="—" FontSize="10" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+            <!-- CPU Metric + Sparkline (Folio) -->
+            <Border x:Name="CpuBlock" Width="56" CornerRadius="11" Padding="6,4" Margin="1,0"
+                    Cursor="Hand" Background="Transparent">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Kin.WellFillBrush}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="CPU" FontSize="8.5" FontWeight="SemiBold"
+                                   FontFamily="{DynamicResource Kin.MonoFont}"
+                                   Foreground="{DynamicResource Kin.TextMutedBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBlock x:Name="CpuText" Text="—" FontSize="11.5" FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Polyline x:Name="CpuSpark" Height="9" Width="42" Margin="0,3,0,0"
+                              Stroke="{DynamicResource Kin.TextPrimaryBrush}" Opacity="0.72"
+                              StrokeThickness="1.35" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              HorizontalAlignment="Left" />
                 </StackPanel>
-            </Grid>
+            </Border>
 
-            <Border x:Name="Div1" Width="1" Height="18" Margin="3,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
+            <Border x:Name="Div1" Width="1" Height="20" Margin="1,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" Opacity="0.55" />
 
-            <!-- RAM Ring -->
-            <Grid x:Name="RamBlock" Width="32" Height="32" Margin="1,0" Cursor="Hand" Background="Transparent">
-                <Ellipse Stroke="#22FFFFFF" StrokeThickness="2.4" />
-                <Ellipse x:Name="RamArc" Stroke="{DynamicResource Kin.AccentBrush}" StrokeThickness="2.4" StrokeDashCap="Round"
-                         StrokeDashArray="0 60" RenderTransformOrigin="0.5,0.5">
-                    <Ellipse.RenderTransform><RotateTransform Angle="-90" /></Ellipse.RenderTransform>
-                </Ellipse>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="RAM" FontSize="7" HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                    <TextBlock x:Name="RamText" Text="—" FontSize="10" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+            <!-- RAM Metric + Sparkline (Folio) -->
+            <Border x:Name="RamBlock" Width="56" CornerRadius="11" Padding="6,4" Margin="1,0"
+                    Cursor="Hand" Background="Transparent">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Kin.WellFillBrush}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="RAM" FontSize="8.5" FontWeight="SemiBold"
+                                   FontFamily="{DynamicResource Kin.MonoFont}"
+                                   Foreground="{DynamicResource Kin.TextMutedBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBlock x:Name="RamText" Text="—" FontSize="11.5" FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Polyline x:Name="RamSpark" Height="9" Width="42" Margin="0,3,0,0"
+                              Stroke="{DynamicResource Kin.AccentBrush}" Opacity="0.8"
+                              StrokeThickness="1.35" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              HorizontalAlignment="Left" />
                 </StackPanel>
-            </Grid>
+            </Border>
 
-            <Border x:Name="Div2" Width="1" Height="18" Margin="3,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
+            <Border x:Name="Div2" Width="1" Height="20" Margin="1,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" Opacity="0.55" />
 
-            <!-- GPU Ring -->
-            <Grid x:Name="GpuBlock" Width="32" Height="32" Margin="1,0" Cursor="Hand" Background="Transparent">
-                <Ellipse Stroke="#22FFFFFF" StrokeThickness="2.4" />
-                <Ellipse x:Name="GpuArc" Stroke="#BDABFF" StrokeThickness="2.4" StrokeDashCap="Round"
-                         StrokeDashArray="0 60" RenderTransformOrigin="0.5,0.5">
-                    <Ellipse.RenderTransform><RotateTransform Angle="-90" /></Ellipse.RenderTransform>
-                </Ellipse>
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="GPU" FontSize="7" HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                    <TextBlock x:Name="GpuText" Text="—" FontSize="10" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+            <!-- GPU Metric + Sparkline (Folio) -->
+            <Border x:Name="GpuBlock" Width="56" CornerRadius="11" Padding="6,4" Margin="1,0"
+                    Cursor="Hand" Background="Transparent">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Kin.WellFillBrush}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="GPU" FontSize="8.5" FontWeight="SemiBold"
+                                   FontFamily="{DynamicResource Kin.MonoFont}"
+                                   Foreground="{DynamicResource Kin.TextMutedBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBlock x:Name="GpuText" Text="—" FontSize="11.5" FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Polyline x:Name="GpuSpark" Height="9" Width="42" Margin="0,3,0,0"
+                              Stroke="{DynamicResource Kin.TextPrimaryBrush}" Opacity="0.72"
+                              StrokeThickness="1.35" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              HorizontalAlignment="Left" />
                 </StackPanel>
-            </Grid>
+            </Border>
 
-            <Border x:Name="Div3" Width="1" Height="18" Margin="3,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
+            <Border x:Name="Div3" Width="1" Height="20" Margin="1,0" Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" Opacity="0.55" />
 
-            <!-- Installed Drives Line Bars -->
-            <Grid x:Name="DriveBlock" Margin="2,0,1,0" Cursor="Hand" Background="Transparent" VerticalAlignment="Center">
-                <StackPanel x:Name="DrivesStack" VerticalAlignment="Center" MinWidth="58" />
-            </Grid>
+            <!-- Installed Drives Line Bars (Folio) -->
+            <Border x:Name="DriveBlock" CornerRadius="11" Padding="6,3" Margin="1,0"
+                    Cursor="Hand" Background="Transparent" VerticalAlignment="Center">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="Transparent" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Kin.WellFillBrush}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel x:Name="DrivesStack" VerticalAlignment="Center" MinWidth="62" />
+            </Border>
 
             <TextBlock x:Name="SummaryText" Visibility="Collapsed" Margin="6,0" FontFamily="{DynamicResource Kin.ReadoutFont}" FontSize="11" Foreground="{DynamicResource Kin.TextPrimaryBrush}" VerticalAlignment="Center" Cursor="Hand" />
         </StackPanel>

@@ -53,6 +53,7 @@ public partial class App : Application
             _coordinator.SetAnchor,
             _coordinator.SetTransparency,
             _coordinator.SetReminderMinutes,
+            _coordinator.ToggleReadout,
             _coordinator.ResetSession,
             _coordinator.SyncThemeFromBridge,
             _coordinator.SetupOrRepairSensors,

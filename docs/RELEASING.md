@@ -1,6 +1,6 @@
 # Signing and publishing KinBridge for Windows
 
-## Next beta versions
+## Folio beta versions
 
 | Product | Version | Pre-release tag |
 | --- | --- | --- |
@@ -9,9 +9,10 @@
 | KinDeck | 0.1.11 Beta | `kindeck-v0.1.11-beta` |
 | KinPulse | 0.1.1 Beta | `kinpulse-v0.1.1-beta` |
 
-Keep all releases marked **Pre-release**. The Folio themes are implemented, but the
-Folio layout mockups and KinPulse FPS feed are not native release features yet.
-Update the download pages to `v1.0.3-beta` in the release commit so links resolve as soon as the GitHub pre-release assets are uploaded.
+Keep all releases marked **Pre-release**. The Folio designs and themes are now
+implemented natively across KinBar (including KinDesk Overview), KinDeck, KinPulse,
+and KinStudio. KinPulse's native FPS feed is not a release feature yet.
+The download pages point to `v1.0.3-beta`. Verify all four installers, all four detached signatures and all three standalone archives against local SHA-256 digests before publishing the detached-signature prerelease. Check the public release tag against the release commit afterwards.
 
 ## Signing identity
 
@@ -38,9 +39,9 @@ python tools/build_setup.py --sign --smoke
 if ($LASTEXITCODE -ne 0) { throw 'Build failed. Do not publish.' }
 ```
 
-The build signs the CoreKin executables and DLLs before archiving them. Inno Setup signs the uninstallers and setup programs, including the two embedded installers before KinBridge bundles them. SignTool verifies the app binaries and setup EXEs with the Windows Authenticode policy and checks for timestamps. The certificate thumbprint selects the key. File and timestamp digests use SHA-256.
+The build signs the CoreKin executables and DLLs before archiving them. Inno Setup signs the uninstallers and setup programs, including the three embedded installers before KinBridge bundles them. SignTool verifies the app binaries and setup EXEs with the Windows Authenticode policy and checks for timestamps. The certificate thumbprint selects the key. File and timestamp digests use SHA-256.
 
-Only publish files from a successful run in `artifacts/signed`. ZIPs contain signed binaries. The ZIP container itself has no Authenticode signature. The smoke tests use separate unsigned test installers with isolated shortcuts.
+For Authenticode builds, publish only files from a successful run in `artifacts/signed`. For the detached-signature beta process, use the separate instructions below. ZIPs contain signed binaries. The ZIP container itself has no Authenticode signature. The smoke tests use separate unsigned test installers with isolated shortcuts.
 
 ```powershell
 Get-ChildItem .\artifacts\signed\*-Setup.exe |
@@ -54,7 +55,7 @@ Check every setup has status **Valid** and the intended publisher. Test on a cle
 
 1. Push the reviewed source and download pages to the repository. Keep the large release assets under the ignored `artifacts` directory.
 2. [Draft a release](https://github.com/CoreKin-Technologies/KinBridge/releases/new) using tag `v1.0.3-beta` on the reviewed commit. Select **Set as a pre-release**. For future versions, update the tag in the download pages and the displayed app versions together.
-3. Attach exactly these files from `artifacts/signed` without renaming them.
+3. For Authenticode releases, attach these files from `artifacts/signed`. For detached-signature betas, use the same seven files from `artifacts/` and the four corresponding `.exe.sig` files. Keep all filenames unchanged.
    - `KinBridge-Setup.exe`
    - `KinBar-Setup.exe`
    - `KinBar-Portable.zip`

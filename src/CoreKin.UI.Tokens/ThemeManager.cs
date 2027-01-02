@@ -416,6 +416,7 @@ public sealed class ThemeManager
 
         bool light = tokens.IsLightTheme || tokens.TextPrimaryColor.R < 100;
         target["Kin.IsLightTheme"] = light;
+        target["Kin.IsFolioTheme"] = tokens.Preset is ThemePreset.FolioPorcelain or ThemePreset.FolioSmokedGlass;
         target["Kin.PrimaryActionBrush"] = Freeze(new SolidColorBrush(tokens.PrimaryActionColor));
         target["Kin.PrimaryActionForegroundBrush"] = Freeze(new SolidColorBrush(tokens.PrimaryActionForegroundColor));
         target["Kin.AmbientWashColor"] = tokens.AmbientWashColor;
@@ -768,6 +769,7 @@ public sealed class ThemeManager
         return tokens with
         {
             DockCornerRadius = 26,
+            CapsuleCornerRadius = 26,
             SurfaceFallbackColor = surface,
             SurfaceColor = Color.FromArgb(tokens.SurfaceColor.A, surface.R, surface.G, surface.B),
             SurfaceElevatedColor = Color.FromArgb(tokens.SurfaceColor.A, surface.R, surface.G, surface.B)

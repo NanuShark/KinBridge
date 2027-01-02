@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using KinPulse.App.Models;
+using Microsoft.Win32;
 using WinForms = System.Windows.Forms;
 
 namespace KinPulse.App.Services;
@@ -11,7 +12,10 @@ public sealed class PulseTrayService : IDisposable
     private readonly WinForms.NotifyIcon _notifyIcon;
     private readonly WinForms.ContextMenuStrip _menu;
     private readonly Font _font = new("Segoe UI", 10f);
-    private readonly Icon _icon;
+    private readonly Icon _logoIcon;
+    private Icon _trayIcon;
+    private bool _lightTaskbar;
+    private readonly System.Windows.Threading.Dispatcher _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
     private bool _disposed;
 
     public PulseTrayService(
@@ -23,6 +27,7 @@ public sealed class PulseTrayService : IDisposable
         Action<PulseAnchor> setAnchor,
         Action<PulseTransparency> setTransparency,
         Action<int> setReminderMinutes,
+        Action<string> toggleReadout,
         Action resetSession,
         Action syncTheme,
         Action setupSensors,
@@ -31,7 +36,9 @@ public sealed class PulseTrayService : IDisposable
         Action toggleStartWithWindows,
         Action exitApp)
     {
-        _icon = BuildIcon();
+        _logoIcon = LoadIcon("KinPulse", 32);
+        _lightTaskbar = UsesLightTaskbar();
+        _trayIcon = BuildTrayIcon(WinForms.SystemInformation.SmallIconSize.Width, _lightTaskbar);
 
         _menu = new WinForms.ContextMenuStrip
         {
@@ -54,7 +61,7 @@ public sealed class PulseTrayService : IDisposable
         void Divide() => _menu.Items.Add(new WinForms.ToolStripSeparator());
 
         var header = Add("KinPulse HUD", "", toggleVisible);
-        header.Logo = _icon;
+        header.Logo = _logoIcon;
         Divide();
         var visRow = Add("Hide HUD (Ctrl+Alt+G)", "\uED1A", toggleVisible);
         var lockRow = Add("Lock click-through (Ctrl+Alt+L)", "\uE72E", toggleLock);
@@ -105,6 +112,27 @@ public sealed class PulseTrayService : IDisposable
         }
         _menu.Items.Add(transRow);
 
+        var readoutsRow = new MenuRow("Readouts", "\uE9D9");
+        readoutsRow.DropDown = BuildSubmenu();
+        var readoutItems = new (string Label, string Key)[]
+        {
+            ("CPU", "cpu"),
+            ("GPU", "gpu"),
+            ("RAM", "ram"),
+            ("Temperatures", "temps"),
+            ("Clock", "clock"),
+            ("Session timer", "session")
+        };
+        var readoutMap = new List<(MenuRow Row, string Key)>();
+        foreach (var (lbl, key) in readoutItems)
+        {
+            var r = new MenuRow(lbl, "\uE9D9") { IsCheckable = true };
+            r.Click += (_, _) => toggleReadout(key);
+            readoutsRow.DropDown.Items.Add(r);
+            readoutMap.Add((r, key));
+        }
+        _menu.Items.Add(readoutsRow);
+
         var remRow = new MenuRow("Playtime reminder", "\uE823");
         remRow.DropDown = BuildSubmenu();
         var remItems = new (string Label, int Mins)[]
@@ -127,6 +155,38 @@ public sealed class PulseTrayService : IDisposable
         resetRow.Click += (_, _) => resetSession();
         remRow.DropDown.Items.Add(resetRow);
         _menu.Items.Add(remRow);
+
+        Add("KinPulse settings", "\uE713", () => CoreKin.UI.Tokens.FolioPreferences.Open("KinPulse",
+            ("Overlay", page =>
+            {
+                page.Toggle("Show HUD", config.IsVisible, toggleVisible);
+                page.Toggle("Lock click-through", config.IsClickThrough, toggleLock);
+                page.Toggle("Auto-show in games", config.AutoShowInGames, toggleAutoShowInGames);
+                page.Row("Layout", config.Layout == PulseLayout.CompactPill ? "Compact pill" : "Corner stack",
+                    () => setLayout(config.Layout == PulseLayout.CompactPill ? PulseLayout.CornerStack : PulseLayout.CompactPill));
+                page.Row("Position", config.Anchor.ToString(), () => setAnchor(posItems[(Array.FindIndex(posItems, item => item.Anchor == config.Anchor) + 1) % posItems.Length].Anchor));
+                page.Row("Transparency", config.Transparency.ToString(), () => setTransparency(transItems[(Array.FindIndex(transItems, item => item.Level == config.Transparency) + 1) % transItems.Length].Level));
+            }),
+            ("Metrics", page =>
+            {
+                foreach (var (label, key) in readoutItems)
+                    page.Toggle(label, key switch
+                    {
+                        "cpu" => config.ShowCpu, "gpu" => config.ShowGpu, "ram" => config.ShowRam,
+                        "temps" => config.ShowTemps, "clock" => config.ShowClock, _ => config.ShowSessionTimer
+                    }, () => toggleReadout(key));
+            }),
+            ("Reminders", page =>
+            {
+                foreach (var (label, minutes) in remItems)
+                    page.Row(label, config.ReminderMinutes == minutes ? "Selected" : "Select", () => setReminderMinutes(minutes));
+                page.Row("Session timer", "Reset", resetSession);
+            }),
+            ("System", page =>
+            {
+                page.Row("Shared KinStudio finish", "Refresh", syncTheme);
+                page.Toggle("Start with Windows", getStartWithWindows(), toggleStartWithWindows);
+            })));
 
         var sensorRow = new MenuRow("CPU temp sensor", "\uE9CA");
         sensorRow.DropDown = BuildSubmenu();
@@ -160,15 +220,30 @@ public sealed class PulseTrayService : IDisposable
             foreach (var (r, anc) in posMap) r.IsChecked = config.Anchor == anc;
             foreach (var (r, lvl) in transMap) r.IsChecked = config.Transparency == lvl;
             foreach (var (r, mins) in remMap) r.IsChecked = config.ReminderMinutes == mins;
+            foreach (var (r, key) in readoutMap)
+            {
+                r.IsChecked = key switch
+                {
+                    "cpu" => config.ShowCpu,
+                    "gpu" => config.ShowGpu,
+                    "ram" => config.ShowRam,
+                    "temps" => config.ShowTemps,
+                    "clock" => config.ShowClock,
+                    "session" => config.ShowSessionTimer,
+                    _ => true
+                };
+            }
         };
 
         _notifyIcon = new WinForms.NotifyIcon
         {
-            Icon = _icon,
+            Icon = _trayIcon,
             Text = "KinPulse Gaming HUD (CoreKin Technologies)",
             ContextMenuStrip = _menu,
             Visible = true
         };
+        SystemEvents.UserPreferenceChanged += OnAppearanceChanged;
+        SystemEvents.DisplaySettingsChanged += OnAppearanceChanged;
         _notifyIcon.MouseUp += (_, e) =>
         {
             if (e.Button == WinForms.MouseButtons.Left)
@@ -189,11 +264,44 @@ public sealed class PulseTrayService : IDisposable
         Font = _font
     };
 
-    private static Icon BuildIcon()
+    private static bool UsesLightTaskbar()
+    {
+        if (WinForms.SystemInformation.HighContrast)
+            return SystemColors.Window.GetBrightness() > .5f;
+        try
+        {
+            return Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "SystemUsesLightTheme", 0) is 1;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+        {
+            return false;
+        }
+    }
+
+    private void OnAppearanceChanged(object? sender, EventArgs e) =>
+        _dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            bool light = UsesLightTaskbar();
+            int size = WinForms.SystemInformation.SmallIconSize.Width;
+            if (_lightTaskbar == light && _trayIcon.Width == size) return;
+            var previous = _trayIcon;
+            _trayIcon = BuildTrayIcon(size, light);
+            _notifyIcon.Icon = _trayIcon;
+            _lightTaskbar = light;
+            previous.Dispose();
+        });
+
+    private static Icon BuildTrayIcon(int size, bool light) =>
+        LoadIcon(light ? "KinPulse.TrayLight" : "KinPulse.TrayDark", size);
+
+    private static Icon LoadIcon(string resource, int size)
     {
         using var stream = System.Windows.Application.GetResourceStream(
-            new Uri("pack://application:,,,/KinPulse.App;component/Assets/KinPulse.ico")).Stream;
-        using var icon = new Icon(stream, 32, 32);
+            new Uri($"pack://application:,,,/KinPulse.App;component/Assets/{resource}.ico")).Stream;
+        using var icon = new Icon(stream, size, size);
         return (Icon)icon.Clone();
     }
 
@@ -306,10 +414,13 @@ public sealed class PulseTrayService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        SystemEvents.UserPreferenceChanged -= OnAppearanceChanged;
+        SystemEvents.DisplaySettingsChanged -= OnAppearanceChanged;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _menu.Dispose();
         _font.Dispose();
-        _icon.Dispose();
+        _trayIcon.Dispose();
+        _logoIcon.Dispose();
     }
 }

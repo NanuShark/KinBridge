@@ -12,6 +12,7 @@
         SizeToContent="WidthAndHeight"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
+        FontFamily="{DynamicResource Kin.PrimaryFont}"
         TextElement.Foreground="{DynamicResource Kin.TextPrimaryBrush}"
         MouseLeftButtonDown="OnOverlayMouseLeftButtonDown">
 
@@ -19,161 +20,182 @@
             Background="{DynamicResource Kin.SurfaceBrush}"
             BorderBrush="{DynamicResource Kin.DirectionalRimBrush}"
             BorderThickness="1"
-            CornerRadius="12"
+            CornerRadius="22"
             ClipToBounds="True">
         <StackPanel>
             <!-- Crisp top specular highlight -->
-            <Border Height="1" Margin="10,0" Opacity="0.30"
+            <Border Height="1" Margin="16,0" Opacity="0.34"
                     Background="{DynamicResource Kin.RimLightBrush}"
                     IsHitTestVisible="False" />
 
-            <!-- Compact Horizontal Pill Layout -->
+            <!-- Compact Horizontal Pill Layout (Folio HUD) -->
             <StackPanel x:Name="PillPanel" Orientation="Horizontal" VerticalAlignment="Center"
-                        Margin="11,6,11,6">
-                <Ellipse x:Name="PillPulseDot" Width="6" Height="6" Margin="0,0,8,0"
+                        Height="43" Margin="13,0">
+                <Ellipse x:Name="PillPulseDot" Width="6" Height="6" Margin="0,0,11,0"
                          VerticalAlignment="Center" Fill="{DynamicResource Kin.AccentBrush}" />
 
                 <!-- CPU -->
-                <TextBlock Text="CPU" FontSize="9.5" FontWeight="Bold"
-                           Foreground="{DynamicResource Kin.TextMutedBrush}"
-                           VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBlock x:Name="PillCpuVal" Text="0%" FontSize="11" FontWeight="SemiBold"
-                           FontFamily="{DynamicResource Kin.ReadoutFont}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource Kin.TextPrimaryBrush}"
-                           VerticalAlignment="Center" MinWidth="28" TextAlignment="Right" />
-                <TextBlock x:Name="PillCpuTemp" Text="" FontSize="10"
-                           FontFamily="{DynamicResource Kin.ReadoutFont}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource Kin.TextSecondaryBrush}"
-                           VerticalAlignment="Center" Margin="4,0,0,0" />
-
-                <TextBlock Text="·" FontSize="11" Foreground="{DynamicResource Kin.TextMutedBrush}"
-                           VerticalAlignment="Center" Margin="7,0" />
-
-                <!-- GPU -->
-                <TextBlock Text="GPU" FontSize="9.5" FontWeight="Bold"
-                           Foreground="{DynamicResource Kin.TextMutedBrush}"
-                           VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBlock x:Name="PillGpuVal" Text="—" FontSize="11" FontWeight="SemiBold"
-                           FontFamily="{DynamicResource Kin.ReadoutFont}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource Kin.TextPrimaryBrush}"
-                           VerticalAlignment="Center" MinWidth="28" TextAlignment="Right" />
-                <TextBlock x:Name="PillGpuTemp" Text="" FontSize="10"
-                           FontFamily="{DynamicResource Kin.ReadoutFont}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource Kin.TextSecondaryBrush}"
-                           VerticalAlignment="Center" Margin="4,0,0,0" />
-
-                <TextBlock Text="·" FontSize="11" Foreground="{DynamicResource Kin.TextMutedBrush}"
-                           VerticalAlignment="Center" Margin="7,0" />
-
-                <!-- RAM -->
-                <TextBlock Text="RAM" FontSize="9.5" FontWeight="Bold"
-                           Foreground="{DynamicResource Kin.TextMutedBrush}"
-                           VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBlock x:Name="PillRamVal" Text="0%" FontSize="11" FontWeight="SemiBold"
-                           FontFamily="{DynamicResource Kin.ReadoutFont}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource Kin.TextPrimaryBrush}"
-                           VerticalAlignment="Center" MinWidth="28" TextAlignment="Right" />
-
-                <!-- Clock & Session Timer -->
-                <Border x:Name="PillClockDivider" Width="1" Height="14" Margin="9,0"
-                        Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
-                <TextBlock x:Name="PillClock" Text="00:00" FontSize="11.5" FontWeight="SemiBold"
-                           FontFamily="{DynamicResource Kin.ReadoutFont}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource Kin.AccentBrush}"
-                           VerticalAlignment="Center" />
-                <TextBlock x:Name="PillSession" Text="0m" FontSize="10"
-                           FontFamily="{DynamicResource Kin.ReadoutFont}"
-                           Typography.NumeralAlignment="Tabular"
-                           Foreground="{DynamicResource Kin.TextSecondaryBrush}"
-                           VerticalAlignment="Center" Margin="7,0,0,0" />
-                <Border x:Name="PillTimeCheckBadge" Visibility="Collapsed"
-                        Margin="7,0,0,0" Padding="5,1" CornerRadius="5"
-                        Background="#33FBBF24" BorderBrush="#88FBBF24" BorderThickness="1"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="Time check" FontSize="9" FontWeight="SemiBold" Foreground="#FBBF24" />
-                </Border>
-            </StackPanel>
-
-            <!-- Compact Vertical Corner Stack Layout -->
-            <StackPanel x:Name="StackPanelLayout" Visibility="Collapsed" Width="168" Margin="11,8,11,9">
-                <DockPanel Margin="0,0,0,5">
-                    <Ellipse x:Name="StackPulseDot" Width="6" Height="6" Margin="0,0,6,0"
-                             VerticalAlignment="Center" Fill="{DynamicResource Kin.AccentBrush}" />
-                    <TextBlock x:Name="StackClock" DockPanel.Dock="Right" Text="00:00"
-                               FontSize="12" FontWeight="SemiBold"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}"
+                <StackPanel x:Name="PillCpuGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,11,0">
+                    <TextBlock Text="CPU" FontSize="9" FontWeight="Bold"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <TextBlock x:Name="PillCpuVal" Text="0%" FontSize="12" FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
                                Typography.NumeralAlignment="Tabular"
-                               Foreground="{DynamicResource Kin.AccentBrush}" />
-                    <TextBlock Text="KinPulse" FontSize="10" FontWeight="SemiBold"
-                               Foreground="{DynamicResource Kin.TextSecondaryBrush}"
-                               VerticalAlignment="Center" />
-                </DockPanel>
-                <Border Height="1" Background="{DynamicResource Kin.DividerBrush}" Margin="0,0,0,6" />
-                <Grid Margin="0,0,0,3">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="34" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="CPU" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                    <TextBlock x:Name="StackCpuVal" Grid.Column="1" Text="0%" FontSize="11" FontWeight="SemiBold"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" />
-                    <TextBlock x:Name="StackCpuTemp" Grid.Column="2" Text="" FontSize="10"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular"
-                               Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
-                </Grid>
-                <Grid Margin="0,0,0,3">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="34" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="GPU" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                    <TextBlock x:Name="StackGpuVal" Grid.Column="1" Text="—" FontSize="11" FontWeight="SemiBold"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" />
-                    <TextBlock x:Name="StackGpuTemp" Grid.Column="2" Text="" FontSize="10"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular"
-                               Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="34" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="RAM" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Kin.TextMutedBrush}" />
-                    <TextBlock x:Name="StackRamVal" Grid.Column="1" Text="0%" FontSize="11" FontWeight="SemiBold"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular" />
-                    <TextBlock x:Name="StackRamGb" Grid.Column="2" Text="" FontSize="10"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}" Typography.NumeralAlignment="Tabular"
-                               Foreground="{DynamicResource Kin.TextSecondaryBrush}" />
-                </Grid>
-                <DockPanel x:Name="StackSessionRow" Margin="0,6,0,0">
-                    <Border x:Name="StackTimeCheckBadge" DockPanel.Dock="Right" Visibility="Collapsed"
-                            Padding="5,1" CornerRadius="5"
-                            Background="#33FBBF24" BorderBrush="#88FBBF24" BorderThickness="1">
-                        <TextBlock Text="Time check" FontSize="8.5" FontWeight="SemiBold" Foreground="#FBBF24" />
-                    </Border>
-                    <TextBlock x:Name="StackSession" Text="Session 0m" FontSize="9.5"
-                               FontFamily="{DynamicResource Kin.ReadoutFont}"
+                               Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                               VerticalAlignment="Center" MinWidth="31" TextAlignment="Right" />
+                    <TextBlock x:Name="PillCpuTemp" Text="" FontSize="10"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
                                Typography.NumeralAlignment="Tabular"
                                Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="5,0,0,0" />
+                </StackPanel>
+
+                <!-- GPU -->
+                <StackPanel x:Name="PillGpuGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,11,0">
+                    <TextBlock Text="GPU" FontSize="9" FontWeight="Bold"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <TextBlock x:Name="PillGpuVal" Text="—" FontSize="12" FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                               VerticalAlignment="Center" MinWidth="31" TextAlignment="Right" />
+                    <TextBlock x:Name="PillGpuTemp" Text="" FontSize="10"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="5,0,0,0" />
+                </StackPanel>
+
+                <!-- RAM -->
+                <StackPanel x:Name="PillRamGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,11,0">
+                    <TextBlock Text="RAM" FontSize="9" FontWeight="Bold"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <TextBlock x:Name="PillRamVal" Text="0%" FontSize="12" FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                               VerticalAlignment="Center" MinWidth="31" TextAlignment="Right" />
+                </StackPanel>
+
+                <!-- Clock & Session Timer -->
+                <Border x:Name="PillClockDivider" Width="1" Height="14" Margin="0,0,11,0"
+                        Background="{DynamicResource Kin.DividerBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="PillClock" Text="00:00" FontSize="11" FontWeight="SemiBold"
+                           FontFamily="{DynamicResource Kin.MonoFont}"
+                           Typography.NumeralAlignment="Tabular"
+                           Foreground="{DynamicResource Kin.TextPrimaryBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="PillSession" Text="0m" FontSize="10"
+                           FontFamily="{DynamicResource Kin.MonoFont}"
+                           Typography.NumeralAlignment="Tabular"
+                           Foreground="{DynamicResource Kin.TextMutedBrush}"
+                           VerticalAlignment="Center" Margin="11,0,0,0" />
+            </StackPanel>
+
+            <!-- Compact Vertical Corner Stack Layout (Folio HUD) -->
+            <StackPanel x:Name="StackPanelLayout" Visibility="Collapsed" Width="180" Margin="13,12">
+                <DockPanel Margin="0,0,0,9">
+                    <Ellipse x:Name="StackPulseDot" Width="6" Height="6" Margin="0,0,7,0"
+                             VerticalAlignment="Center" Fill="{DynamicResource Kin.AccentBrush}" />
+                    <TextBlock x:Name="StackClock" DockPanel.Dock="Right" Text="00:00"
+                               FontSize="11" FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextPrimaryBrush}" />
+                    <TextBlock Text="KinPulse" FontSize="10" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Kin.TextPrimaryBrush}"
                                VerticalAlignment="Center" />
                 </DockPanel>
+                <Border Height="1" Background="{DynamicResource Kin.DividerBrush}" Margin="0,0,0,9" />
+                <Grid x:Name="StackCpuRow" Margin="0,0,0,7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="34" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="CPU" FontSize="9" FontWeight="Bold" FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StackCpuVal" Grid.Column="1" Text="0%" FontSize="12" FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Kin.MonoFont}" Typography.NumeralAlignment="Tabular"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="StackCpuTemp" Grid.Column="2" Text="" FontSize="10"
+                               FontFamily="{DynamicResource Kin.MonoFont}" Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+                <Grid x:Name="StackGpuRow" Margin="0,0,0,7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="34" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="GPU" FontSize="9" FontWeight="Bold" FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StackGpuVal" Grid.Column="1" Text="—" FontSize="12" FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Kin.MonoFont}" Typography.NumeralAlignment="Tabular"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="StackGpuTemp" Grid.Column="2" Text="" FontSize="10"
+                               FontFamily="{DynamicResource Kin.MonoFont}" Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+                <Grid x:Name="StackRamRow">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="34" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="RAM" FontSize="9" FontWeight="Bold" FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StackRamVal" Grid.Column="1" Text="0%" FontSize="12" FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Kin.MonoFont}" Typography.NumeralAlignment="Tabular"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="StackRamGb" Grid.Column="2" Text="" FontSize="10"
+                               FontFamily="{DynamicResource Kin.MonoFont}" Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+                <Border x:Name="StackSessionDivider" Height="1" Background="{DynamicResource Kin.DividerBrush}" Margin="0,9,0,8" />
+                <DockPanel x:Name="StackSessionRow">
+                    <TextBlock Text="Session" FontSize="9" FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StackSession" Text="0m" FontSize="10"
+                               FontFamily="{DynamicResource Kin.MonoFont}"
+                               Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </DockPanel>
             </StackPanel>
+
+            <!-- Folio Inline Alert Strip (thermal warning or time check) -->
+            <Border x:Name="AlertBar" Visibility="Collapsed"
+                    Background="{DynamicResource Kin.WellFillBrush}"
+                    BorderBrush="{DynamicResource Kin.DividerBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="13,7">
+                <DockPanel LastChildFill="True">
+                    <TextBlock x:Name="AlertDetailText" DockPanel.Dock="Right"
+                               FontSize="9" FontFamily="{DynamicResource Kin.MonoFont}"
+                               Foreground="{DynamicResource Kin.TextMutedBrush}"
+                               VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="5" Height="5" Fill="#EFBC7B" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="AlertTitleText" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="#EFBC7B" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
             <!-- Unlocked move mode micro-hint -->
             <Border x:Name="MoveHintBar" Visibility="Collapsed"
-                    Background="{DynamicResource Kin.SurfaceActiveBrush}"
-                    Padding="8,2">
+                    BorderBrush="{DynamicResource Kin.DividerBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="12,5">
                 <TextBlock Text="Drag to move · Ctrl+Alt+L to lock"
-                           FontSize="9" FontWeight="SemiBold"
+                           FontSize="9" FontFamily="{DynamicResource Kin.MonoFont}"
                            HorizontalAlignment="Center"
                            Foreground="{DynamicResource Kin.AccentBrush}" />
             </Border>

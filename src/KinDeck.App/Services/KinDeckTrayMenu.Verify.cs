@@ -43,7 +43,7 @@ internal sealed partial class KinDeckTrayMenu
         }
         Layout("TrayMenu");
         var undo = Find("Undo layout change");
-        Require(rows.Length == 12 && rows[0].Hint == "Hide" && undo.Hint == "2 saved", "initial state");
+        Require(rows.Length == 13 && rows[0].Hint == "Hide" && undo.Hint == "2 saved", "initial state");
         undo.PerformClick();
         Require(restored == 1, "undo");
         foreach (var item in rows.Where(r => r.IsSwitch)) item.PerformClick();
